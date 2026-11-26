@@ -1,0 +1,243 @@
+// Durable Object「GameRoom」：全員が接続する部屋（1つだけ作る）
+// - 状態は Session（engine/session.ts）が持ち、ここは通信と保存だけを担当する
+// - WebSocket Hibernation API を使う（接続中でも処理がなければ休止でき、無料枠を節約できる）
+import { DurableObject } from "cloudflare:workers";
+import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { Role, UserId } from "../shared/types";
+import type { View } from "../shared/views";
+import type { Actor } from "./engine/actor";
+import { GameError } from "./engine/errors";
+import { Session, type HistoryEntry, type SessionData } from "./engine/session";
+import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
+
+/** 各接続に付けておく情報（休止から復帰しても残る） */
+interface Attachment {
+  role: Role;
+  userId?: UserId;
+}
+
+interface Meta {
+  seq: number;
+  nextHistoryId: number;
+  historyIds: number[];
+  playerActedSinceAdmin: boolean;
+}
+
+/** 画面への一斉送信をまとめる間隔（ms）。投票が集中しても送信回数を抑える */
+const BROADCAST_DELAY = 50;
+/** プレイヤー操作の保存をまとめる間隔（ms）。書き込み回数（無料枠）を抑える */
+const PLAYER_SAVE_DELAY = 2000;
+
+const histKey = (id: number) => `hist:${id}`;
+
+export class GameRoom extends DurableObject<Env> {
+  private session = new Session();
+  private storedHistoryIds: number[] = [];
+  private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(() => this.load());
+    // 接続維持用の ping には、休止中の Durable Object を起こさずに自動で応答する
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
+  }
+
+  // ---------- 保存と読み込み ----------
+
+  private async load(): Promise<void> {
+    const meta = await this.ctx.storage.get<Meta>("meta");
+    if (!meta) return; // 初回起動
+    const state = await this.ctx.storage.get<SessionData["state"]>("state");
+    const logs = (await this.ctx.storage.get<SessionData["logs"]>("logs")) ?? [];
+    const hist = await this.ctx.storage.get<HistoryEntry["state"]>(meta.historyIds.map(histKey));
+    if (!state) return;
+    const history: HistoryEntry[] = meta.historyIds
+      .filter((id) => hist.has(histKey(id)))
+      .map((id) => ({ id, state: hist.get(histKey(id))! }));
+    this.session = new Session({
+      state,
+      logs,
+      history,
+      seq: meta.seq,
+      nextHistoryId: meta.nextHistoryId,
+      playerActedSinceAdmin: meta.playerActedSinceAdmin,
+    });
+    this.storedHistoryIds = history.map((h) => h.id);
+  }
+
+  private async save(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const d = this.session.data;
+    const currentIds = d.history.map((h) => h.id);
+    const stored = new Set(this.storedHistoryIds);
+    const toWrite = d.history.filter((h) => !stored.has(h.id));
+    const toDelete = this.storedHistoryIds.filter((id) => !currentIds.includes(id));
+
+    const meta: Meta = {
+      seq: d.seq,
+      nextHistoryId: d.nextHistoryId,
+      historyIds: currentIds,
+      playerActedSinceAdmin: d.playerActedSinceAdmin,
+    };
+    const entries: Record<string, unknown> = { state: d.state, logs: d.logs, meta };
+    for (const h of toWrite) entries[histKey(h.id)] = h.state;
+    await this.ctx.storage.put(entries);
+    if (toDelete.length > 0) await this.ctx.storage.delete(toDelete.map(histKey));
+    this.storedHistoryIds = currentIds;
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.save();
+    }, PLAYER_SAVE_DELAY);
+  }
+
+  // ---------- 接続 ----------
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("WebSocket で接続してください", { status: 426 });
+    }
+    const url = new URL(request.url);
+    const role = url.searchParams.get("role");
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+
+    const reject = (reason: Extract<ServerMessage, { type: "rejected" }>["reason"]) => {
+      server.accept();
+      this.send(server, { type: "rejected", reason });
+      server.close(4000, reason);
+      return new Response(null, { status: 101, webSocket: client });
+    };
+
+    let attachment: Attachment;
+    if (role === "player") {
+      const userId = url.searchParams.get("id") ?? "";
+      if (!this.session.state.users[userId]) return reject("unknown_user");
+      attachment = { role: "player", userId };
+    } else if (role === "admin" || role === "screen") {
+      // ADMIN_KEY が未設定なら管理画面には入れない
+      if (!this.env.ADMIN_KEY || url.searchParams.get("key") !== this.env.ADMIN_KEY) return reject("bad_key");
+      attachment = { role };
+    } else {
+      return reject("bad_role");
+    }
+
+    this.ctx.acceptWebSocket(server, [attachment.role]);
+    server.serializeAttachment(attachment);
+    // 接続直後に現在の状態を丸ごと送る（再接続時の復元もこれで行う）
+    this.sendView(server, attachment);
+    if (attachment.role === "player") this.scheduleBroadcast(); // 管理画面のオンライン表示を更新
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return this.send(ws, { type: "error", message: "メッセージを読み取れませんでした" });
+    }
+    if (msg.type === "ping") return this.send(ws, { type: "pong" });
+    if (msg.type !== "command") return;
+
+    const att = ws.deserializeAttachment() as Attachment;
+    const actor: Actor =
+      att.role === "player" ? { role: "player", userId: att.userId! } : att.role === "admin" ? { role: "admin" } : { role: "screen" };
+
+    try {
+      this.session.dispatch(actor, msg.command);
+    } catch (e) {
+      const message = e instanceof GameError ? e.message : "コマンドを処理できませんでした";
+      if (!(e instanceof GameError)) console.error(e);
+      return this.send(ws, { type: "error", message, requestId: msg.requestId });
+    }
+
+    if (actor.role === "admin") await this.save();
+    else this.scheduleSave();
+    this.closeDeletedUsers();
+    this.scheduleBroadcast();
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code === 1005 ? 1000 : code);
+    } catch {
+      // すでに閉じている
+    }
+    this.scheduleBroadcast();
+  }
+
+  async webSocketError(): Promise<void> {
+    this.scheduleBroadcast();
+  }
+
+  // ---------- 送信 ----------
+
+  private send(ws: WebSocket, msg: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // 切断済みの接続は無視する
+    }
+  }
+
+  private onlineUserIds(): Set<UserId> {
+    const ids = new Set<UserId>();
+    for (const ws of this.ctx.getWebSockets("player")) {
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att?.userId && ws.readyState === WebSocket.OPEN) ids.add(att.userId);
+    }
+    return ids;
+  }
+
+  private buildView(att: Attachment, cache: Map<string, View | null>): View | null {
+    const key = att.role === "player" ? `player:${att.userId}` : att.role;
+    if (cache.has(key)) return cache.get(key)!;
+    let view: View | null;
+    if (att.role === "player") view = buildPlayerView(this.session.state, att.userId!);
+    else if (att.role === "screen") view = buildScreenView(this.session.state);
+    else view = buildAdminView(this.session, this.onlineUserIds());
+    cache.set(key, view);
+    return view;
+  }
+
+  private sendView(ws: WebSocket, att: Attachment, cache = new Map<string, View | null>()): void {
+    const view = this.buildView(att, cache);
+    if (view) this.send(ws, { type: "view", view });
+  }
+
+  private scheduleBroadcast(): void {
+    if (this.broadcastTimer) return;
+    this.broadcastTimer = setTimeout(() => {
+      this.broadcastTimer = null;
+      this.broadcast();
+    }, BROADCAST_DELAY);
+  }
+
+  /** 全接続に、それぞれの役割に合わせた最新データを送る */
+  private broadcast(): void {
+    const cache = new Map<string, View | null>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att) this.sendView(ws, att, cache);
+    }
+  }
+
+  /** 削除されたユーザーの接続を切る */
+  private closeDeletedUsers(): void {
+    for (const ws of this.ctx.getWebSockets("player")) {
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att?.userId && !this.session.state.users[att.userId]) {
+        this.send(ws, { type: "rejected", reason: "deleted" });
+        ws.close(4001, "deleted");
+      }
+    }
+  }
+}

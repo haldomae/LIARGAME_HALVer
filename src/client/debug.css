@@ -1,0 +1,21 @@
+/* デバッグ用の最低限の見た目。Figmaのデザインができたら差し替える */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; font-size: 15px; color: #222; background: #f6f6f6; }
+header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #333; color: #fff; position: sticky; top: 0; }
+header .grow { flex: 1; }
+main { padding: 12px; max-width: 1100px; margin: 0 auto; }
+section { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+section h2 { font-size: 16px; margin: 0 0 8px; }
+button { padding: 6px 10px; margin: 2px; cursor: pointer; }
+button.active { background: #333; color: #fff; }
+input, select, textarea { padding: 5px; margin: 2px; font-size: 15px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; }
+.muted { color: #888; }
+.invalid { color: #aaa; text-decoration: line-through; }
+.error { position: fixed; bottom: 12px; left: 12px; right: 12px; background: #c33; color: #fff; padding: 10px; border-radius: 6px; }
+.status { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #666; }
+.status.open { background: #2a7; }
+.panel { position: fixed; top: 48px; right: 8px; left: 8px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid #999; border-radius: 6px; padding: 12px; box-shadow: 0 4px 16px #0003; z-index: 10; }
+.big { font-size: 28px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

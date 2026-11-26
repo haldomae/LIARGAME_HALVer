@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { GameError } from "../errors";
+import { player, run, sessionWithUsers } from "../testing";
+import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
+
+describe("ユーザー", () => {
+  it("作成すると自分のメダルを初期枚数ぶん持つ", () => {
+    const s = sessionWithUsers(["a", "b"], 60);
+    expect(s.state.medals.holdings.a).toEqual({ a: 60 });
+    expect(s.state.users.b?.status).toBe("active");
+  });
+
+  it("IDの重複は作成できない", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(() => run(s, { type: "user/create", users: [{ id: "a", name: "x" }] })).toThrow(GameError);
+  });
+
+  it("削除すると、他の人が持っているそのユーザーのメダルも消える", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 3 }, { type: "user/delete", userId: "a" });
+    expect(s.state.medals.holdings.b).toEqual({ b: 10 });
+    expect(s.state.userOrder).toEqual(["b"]);
+  });
+
+  it("プレイヤーは管理者用の操作ができない", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(() => s.dispatch(player("a"), { type: "user/delete", userId: "a" })).toThrow("管理者のみ");
+  });
+});
+
+describe("メダル", () => {
+  it("移動できる。持っている以上は移動できない", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 4 });
+    expect(s.state.medals.holdings.a).toEqual({ a: 6 });
+    expect(s.state.medals.holdings.b).toEqual({ b: 10, a: 4 });
+    expect(() => run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 7 })).toThrow(GameError);
+  });
+
+  it("交換は両方の移動がまとめて行われ、片方が失敗したら何も変わらない", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "medal/exchange", a: "a", b: "b", aGives: { owner: "a", count: 2 }, bGives: { owner: "b", count: 5 } });
+    expect(s.state.medals.holdings.a).toEqual({ a: 8, b: 5 });
+    const before = structuredClone(s.state);
+    expect(() =>
+      run(s, { type: "medal/exchange", a: "a", b: "b", aGives: { owner: "a", count: 1 }, bGives: { owner: "b", count: 99 } }),
+    ).toThrow(GameError);
+    expect(s.state).toEqual(before);
+  });
+
+  it("持ち主が敗退すると、誰が持っていても無効になる。復活すれば戻る", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 3 }, { type: "user/setStatus", userId: "a", status: "eliminated" });
+    const medals = buildPlayerView(s.state, "b")!.medals;
+    expect(medals.find((m) => m.ownerId === "a")).toMatchObject({ count: 3, valid: false });
+    expect(medals.find((m) => m.ownerId === "b")).toMatchObject({ count: 10, valid: true });
+    run(s, { type: "user/setStatus", userId: "a", status: "active" });
+    expect(buildPlayerView(s.state, "b")!.medals.every((m) => m.valid)).toBe(true);
+  });
+
+  it("投影用のランキングは有効なメダルだけを数える", () => {
+    const s = sessionWithUsers(["a", "b", "c"]);
+    run(s, { type: "medal/transfer", from: "a", to: "c", owner: "a", count: 10 }, { type: "user/setStatus", userId: "a", status: "eliminated" });
+    const ranking = buildScreenView(s.state).medalRanking;
+    expect(ranking.find((r) => r.userId === "c")?.validCount).toBe(10);
+  });
+});
+
+describe("進行と取り消し", () => {
+  it("画面を切り替えると全員の画面データが変わる", () => {
+    const s = sessionWithUsers(["a"]);
+    run(s, { type: "flow/setScreen", screen: "game2" });
+    expect(buildPlayerView(s.state, "a")!.game.screen).toBe("game2");
+    expect(buildScreenView(s.state).screen).toBe("game2");
+  });
+
+  it("直前の管理者の操作を取り消せる", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 4 }, { type: "admin/undo" });
+    expect(s.state.medals.holdings.a).toEqual({ a: 10 });
+    expect(s.data.logs.at(-1)?.summary).toContain("取り消し");
+  });
+
+  it("管理者の操作の後にプレイヤーが操作していたら取り消せない", () => {
+    const s = sessionWithUsers(["a"]);
+    run(s, { type: "flow/setScreen", screen: "game1" });
+    // 失敗したプレイヤー操作は数えない
+    expect(() => s.dispatch(player("a"), { type: "game1/setPhase", phase: "voting" })).toThrow(GameError);
+    expect(s.canUndo).toBe(true);
+    // TODO: game1/vote ができたら、実際の投票で置き換える
+    s.data.playerActedSinceAdmin = true;
+    expect(s.canUndo).toBe(false);
+    expect(() => run(s, { type: "admin/undo" })).toThrow("プレイヤーの操作があった");
+  });
+
+  it("管理画面には操作ログとオンライン状態が入る", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    const view = buildAdminView(s, new Set(["a"]));
+    expect(view.users.map((u) => u.online)).toEqual([true, false]);
+    expect(view.logs[0]?.summary).toContain("作成");
+    expect(view.canUndo).toBe(true);
+  });
+});

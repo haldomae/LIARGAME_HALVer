@@ -1,0 +1,96 @@
+// メダル：保有枚数の操作と、有効・無効の判定
+import type { MedalCommand } from "../../../shared/commands";
+import type { UserId } from "../../../shared/types";
+import type { MedalEntry, MedalRankingEntry } from "../../../shared/views";
+import { requireAdmin, type Actor } from "../actor";
+import { GameError } from "../errors";
+import type { RootState } from "../state";
+
+export function getCount(state: RootState, holder: UserId, owner: UserId): number {
+  return state.medals.holdings[holder]?.[owner] ?? 0;
+}
+
+/** 保有枚数を書き換える。0枚になった種類は消す */
+export function setCount(draft: RootState, holder: UserId, owner: UserId, count: number): void {
+  const map = (draft.medals.holdings[holder] ??= {});
+  if (count <= 0) delete map[owner];
+  else map[owner] = count;
+}
+
+/** メダルが有効か = そのメダルの持ち主が敗退していないか（誰が持っていても同じ） */
+export function isMedalValid(state: RootState, owner: UserId): boolean {
+  return state.users[owner]?.status === "active";
+}
+
+export function medalEntries(state: RootState, holder: UserId): MedalEntry[] {
+  const map = state.medals.holdings[holder] ?? {};
+  return state.userOrder
+    .filter((owner) => (map[owner] ?? 0) > 0)
+    .map((owner) => ({
+      ownerId: owner,
+      ownerName: state.users[owner]?.name ?? owner,
+      count: map[owner] ?? 0,
+      valid: isMedalValid(state, owner),
+    }));
+}
+
+export function validMedalCount(state: RootState, holder: UserId): number {
+  return medalEntries(state, holder)
+    .filter((m) => m.valid)
+    .reduce((sum, m) => sum + m.count, 0);
+}
+
+export function medalRanking(state: RootState, limit = 10): MedalRankingEntry[] {
+  return state.userOrder
+    .map((id) => ({ userId: id, name: state.users[id]?.name ?? id, validCount: validMedalCount(state, id) }))
+    .sort((a, b) => b.validCount - a.validCount)
+    .slice(0, limit);
+}
+
+function assertUser(state: RootState, userId: UserId): void {
+  if (!state.users[userId]) throw new GameError(`ユーザー「${userId}」は存在しません`);
+}
+
+function assertCount(count: number): void {
+  if (!Number.isInteger(count) || count < 0) throw new GameError("枚数は0以上の整数で指定してください");
+}
+
+function move(draft: RootState, from: UserId, to: UserId, owner: UserId, count: number): void {
+  assertUser(draft, from);
+  assertUser(draft, to);
+  assertUser(draft, owner);
+  assertCount(count);
+  if (count === 0) throw new GameError("1枚以上を指定してください");
+  if (from === to) throw new GameError("同じユーザーの間では移動できません");
+  const have = getCount(draft, from, owner);
+  if (have < count) throw new GameError(`${from} は ${owner} のメダルを ${have} 枚しか持っていません`);
+  setCount(draft, from, owner, have - count);
+  setCount(draft, to, owner, getCount(draft, to, owner) + count);
+}
+
+export function handleMedalCommand(draft: RootState, actor: Actor, cmd: MedalCommand): string {
+  requireAdmin(actor);
+  switch (cmd.type) {
+    case "medal/setInitialCount":
+      assertCount(cmd.count);
+      draft.medals.initialCount = cmd.count;
+      return `初期枚数を ${cmd.count} 枚に設定`;
+    case "medal/resetAll":
+      draft.medals.holdings = {};
+      for (const id of draft.userOrder) setCount(draft, id, id, draft.medals.initialCount);
+      return `全員のメダルを初期状態（${draft.medals.initialCount}枚）に戻した`;
+    case "medal/transfer":
+      move(draft, cmd.from, cmd.to, cmd.owner, cmd.count);
+      return `${cmd.from} → ${cmd.to}：${cmd.owner}のメダル ${cmd.count}枚`;
+    case "medal/exchange":
+      move(draft, cmd.a, cmd.b, cmd.aGives.owner, cmd.aGives.count);
+      move(draft, cmd.b, cmd.a, cmd.bGives.owner, cmd.bGives.count);
+      return `交換 ${cmd.a}（${cmd.aGives.owner}×${cmd.aGives.count}）⇔ ${cmd.b}（${cmd.bGives.owner}×${cmd.bGives.count}）`;
+    case "medal/set":
+      assertUser(draft, cmd.holder);
+      assertUser(draft, cmd.owner);
+      assertCount(cmd.count);
+      setCount(draft, cmd.holder, cmd.owner, cmd.count);
+      return `${cmd.holder} が持つ ${cmd.owner}のメダルを ${cmd.count}枚に変更`;
+  }
+}

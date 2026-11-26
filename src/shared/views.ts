@@ -1,0 +1,69 @@
+// サーバーから役割ごとに送られる「画面に必要なデータ」
+// 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
+import type { LogEntry, ScreenId, User, UserId } from "./types";
+import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
+import type { Game2AdminView, Game2PlayerView, Game2ScreenView } from "./games/game2";
+import type { Game3AdminView, Game3PlayerView, Game3ScreenView } from "./games/game3";
+
+/** メダル1種類ぶんの保有情報 */
+export interface MedalEntry {
+  ownerId: UserId;
+  ownerName: string;
+  count: number;
+  /** 持ち主が敗退していれば false（グレーアウト表示） */
+  valid: boolean;
+}
+
+export interface WaitingView {
+  screen: "waiting";
+}
+
+export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView;
+export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView;
+
+export interface PlayerView {
+  role: "player";
+  me: User;
+  screen: ScreenId;
+  /** 右上ボタンで見るメダル一覧（0枚の種類は含めない） */
+  medals: MedalEntry[];
+  game: PlayerGameView;
+}
+
+/** 有効なメダルの保有枚数ランキング */
+export interface MedalRankingEntry {
+  userId: UserId;
+  name: string;
+  validCount: number;
+}
+
+export interface ScreenView {
+  role: "screen";
+  screen: ScreenId;
+  game: ScreenGameView;
+  medalRanking: MedalRankingEntry[];
+}
+
+export interface AdminUserRow extends User {
+  online: boolean;
+  /** 保有している有効なメダルの合計 */
+  validMedalCount: number;
+}
+
+export interface AdminView {
+  role: "admin";
+  screen: ScreenId;
+  users: AdminUserRow[];
+  medals: {
+    initialCount: number;
+    /** holder → owner → 枚数 */
+    holdings: Record<UserId, Record<UserId, number>>;
+  };
+  game1: Game1AdminView;
+  game2: Game2AdminView;
+  game3: Game3AdminView;
+  logs: LogEntry[];
+  canUndo: boolean;
+}
+
+export type View = PlayerView | ScreenView | AdminView;

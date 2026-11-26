@@ -1,0 +1,34 @@
+// コマンドを担当モジュールへ振り分ける
+import type { Command } from "../../shared/commands";
+import type { Actor } from "./actor";
+import { handleFlowCommand } from "./core/flow";
+import { handleMedalCommand } from "./core/medals";
+import { handleUserCommand } from "./core/users";
+import { GameError } from "./errors";
+import { game1 } from "./games/game1";
+import { game2 } from "./games/game2";
+import { game3 } from "./games/game3";
+import type { RootState } from "./state";
+
+type Without<T, K extends string> = T extends { type: K } ? never : T;
+
+/** draft を書き換え、操作ログ用の要約を返す。admin/undo は Session が扱う */
+export function applyCommand(draft: RootState, actor: Actor, cmd: Without<Command, "admin/undo">): string {
+  const category = cmd.type.split("/")[0];
+  switch (category) {
+    case "user":
+      return handleUserCommand(draft, actor, cmd as Parameters<typeof handleUserCommand>[2]);
+    case "medal":
+      return handleMedalCommand(draft, actor, cmd as Parameters<typeof handleMedalCommand>[2]);
+    case "flow":
+      return handleFlowCommand(draft, actor, cmd as Parameters<typeof handleFlowCommand>[2]);
+    case "game1":
+      return game1.handle(draft, actor, cmd as Parameters<typeof game1.handle>[2]);
+    case "game2":
+      return game2.handle(draft, actor, cmd as Parameters<typeof game2.handle>[2]);
+    case "game3":
+      return game3.handle(draft, actor, cmd as Parameters<typeof game3.handle>[2]);
+    default:
+      throw new GameError(`不明なコマンドです: ${cmd.type}`);
+  }
+}
