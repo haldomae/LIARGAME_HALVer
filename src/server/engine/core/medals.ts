@@ -4,7 +4,7 @@ import type { UserId } from "../../../shared/types";
 import type { MedalEntry, MedalRankingEntry } from "../../../shared/views";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
-import type { RootState } from "../state";
+import { userName, type RootState } from "../state";
 
 export function getCount(state: RootState, holder: UserId, owner: UserId): number {
   return state.medals.holdings[holder]?.[owner] ?? 0;
@@ -22,16 +22,18 @@ export function isMedalValid(state: RootState, owner: UserId): boolean {
   return state.users[owner]?.status === "active";
 }
 
+/** 保有メダルの一覧。有効なメダルが先、その中で枚数の多い順（同数なら作成順） */
 export function medalEntries(state: RootState, holder: UserId): MedalEntry[] {
   const map = state.medals.holdings[holder] ?? {};
   return state.userOrder
     .filter((owner) => (map[owner] ?? 0) > 0)
     .map((owner) => ({
       ownerId: owner,
-      ownerName: state.users[owner]?.name ?? owner,
+      ownerName: userName(state, owner),
       count: map[owner] ?? 0,
       valid: isMedalValid(state, owner),
-    }));
+    }))
+    .sort((a, b) => Number(b.valid) - Number(a.valid) || b.count - a.count);
 }
 
 export function validMedalCount(state: RootState, holder: UserId): number {
@@ -63,7 +65,7 @@ function move(draft: RootState, from: UserId, to: UserId, owner: UserId, count: 
   if (count === 0) throw new GameError("1枚以上を指定してください");
   if (from === to) throw new GameError("同じユーザーの間では移動できません");
   const have = getCount(draft, from, owner);
-  if (have < count) throw new GameError(`${from} は ${owner} のメダルを ${have} 枚しか持っていません`);
+  if (have < count) throw new GameError(`${userName(draft, from)} は ${userName(draft, owner)} のメダルを ${have} 枚しか持っていません`);
   setCount(draft, from, owner, have - count);
   setCount(draft, to, owner, getCount(draft, to, owner) + count);
 }
@@ -79,18 +81,22 @@ export function handleMedalCommand(draft: RootState, actor: Actor, cmd: MedalCom
       draft.medals.holdings = {};
       for (const id of draft.userOrder) setCount(draft, id, id, draft.medals.initialCount);
       return `全員のメダルを初期状態（${draft.medals.initialCount}枚）に戻した`;
-    case "medal/transfer":
+    case "medal/transfer": {
       move(draft, cmd.from, cmd.to, cmd.owner, cmd.count);
-      return `${cmd.from} → ${cmd.to}：${cmd.owner}のメダル ${cmd.count}枚`;
-    case "medal/exchange":
+      const n = (id: UserId) => userName(draft, id);
+      return `${n(cmd.from)} → ${n(cmd.to)}：${n(cmd.owner)}のメダル ${cmd.count}枚`;
+    }
+    case "medal/exchange": {
       move(draft, cmd.a, cmd.b, cmd.aGives.owner, cmd.aGives.count);
       move(draft, cmd.b, cmd.a, cmd.bGives.owner, cmd.bGives.count);
-      return `交換 ${cmd.a}（${cmd.aGives.owner}×${cmd.aGives.count}）⇔ ${cmd.b}（${cmd.bGives.owner}×${cmd.bGives.count}）`;
+      const n = (id: UserId) => userName(draft, id);
+      return `交換 ${n(cmd.a)}（${n(cmd.aGives.owner)}×${cmd.aGives.count}）⇔ ${n(cmd.b)}（${n(cmd.bGives.owner)}×${cmd.bGives.count}）`;
+    }
     case "medal/set":
       assertUser(draft, cmd.holder);
       assertUser(draft, cmd.owner);
       assertCount(cmd.count);
       setCount(draft, cmd.holder, cmd.owner, cmd.count);
-      return `${cmd.holder} が持つ ${cmd.owner}のメダルを ${cmd.count}枚に変更`;
+      return `${userName(draft, cmd.holder)} が持つ ${userName(draft, cmd.owner)}のメダルを ${cmd.count}枚に変更`;
   }
 }

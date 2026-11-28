@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ConnectionStatus } from "../lib/connection";
 
 export function StatusBadge({ status }: { status: ConnectionStatus }) {
@@ -38,5 +38,31 @@ export function Section({ title, children }: { title: string; children: ReactNod
       <h2>{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** 閉じやすいモーダル：背景のクリック・右上の×・下の「閉じる」・Esc キーで閉じる */
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className="overlay" onClick={onClose} />
+      <div className="panel" role="dialog" aria-label={title}>
+        <button className="close" aria-label="閉じる" onClick={onClose}>
+          ×
+        </button>
+        <h2>{title}</h2>
+        {children}
+        <p style={{ textAlign: "center" }}>
+          <button onClick={onClose} style={{ width: "100%", padding: 12 }}>
+            閉じる
+          </button>
+        </p>
+      </div>
+    </>
   );
 }

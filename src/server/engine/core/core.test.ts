@@ -101,3 +101,30 @@ describe("進行と取り消し", () => {
     expect(view.canUndo).toBe(true);
   });
 });
+
+describe("名前の重複とメダルの並び順", () => {
+  it("名前が他のユーザーと重複するユーザーは作成できない（名前を省略した場合はIDが名前になる）", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "名前a" }] })).toThrow("名前「名前a」はすでに使われています");
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "山田" }, { id: "y", name: "山田" }] })).toThrow("名前「山田」");
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "" }, { id: "y", name: "x" }] })).toThrow("名前「x」");
+    expect(s.state.userOrder).toEqual(["a"]);
+  });
+
+  it("保有メダルは、有効なものが先・枚数の多い順に並ぶ", () => {
+    const s = sessionWithUsers(["a", "b", "c", "d"]);
+    run(
+      s,
+      { type: "medal/set", holder: "a", owner: "b", count: 3 },
+      { type: "medal/set", holder: "a", owner: "c", count: 30 },
+      { type: "medal/set", holder: "a", owner: "d", count: 50 },
+      { type: "user/setStatus", userId: "d", status: "eliminated" },
+    );
+    expect(buildPlayerView(s.state, "a")!.medals.map((m) => [m.ownerId, m.count])).toEqual([
+      ["c", 30],
+      ["a", 10],
+      ["b", 3],
+      ["d", 50],
+    ]);
+  });
+});

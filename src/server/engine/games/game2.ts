@@ -13,7 +13,7 @@ import type {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin } from "../actor";
 import { GameError } from "../errors";
-import { activeUserIds, type RootState } from "../state";
+import { activeUserIds, userName, type RootState } from "../state";
 import type { GameModule } from "./types";
 
 export interface Game2State {
@@ -85,11 +85,11 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         if (!draft.users[cmd.userId]) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
         if (cmd.group === null) {
           delete g.groups[cmd.userId];
-          return `${cmd.userId} をグループから外した`;
+          return `${userName(draft, cmd.userId)} をグループから外した`;
         }
         assertGroup(cmd.group);
         g.groups[cmd.userId] = cmd.group;
-        return `${cmd.userId} を${GROUP_NAMES[cmd.group]}に変更`;
+        return `${userName(draft, cmd.userId)} を${GROUP_NAMES[cmd.group]}に変更`;
       }
       case "game2/setAmount":
         assertGroup(cmd.group);
