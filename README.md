@@ -41,10 +41,29 @@ npm run loadtest -- http://localhost:5173 100 admin
 
 ## デプロイ（Cloudflare）
 
-```bash
-npx wrangler login                     # 初回のみ
-npm run deploy
-npx wrangler secret put ADMIN_KEY      # 本番用の管理キーを設定（初回のみ。admin 以外にする）
-```
+**master に取り込まれると、GitHub Actions が自動でデプロイします**（`.github/workflows/deploy.yml`）。
+Pull Request を作ると、型チェック・テスト・ビルドが自動で走ります（`.github/workflows/ci.yml`）。
 
-管理キーを設定するまでは、本番の管理画面・投影用画面には入れません。
+### 初回だけ必要な設定
+
+1. Cloudflare のダッシュボードで、Workers の `workers.dev` サブドメインを登録する（未登録の場合）
+2. Cloudflare の［My Profile］→［API Tokens］で、テンプレート「Edit Cloudflare Workers」からトークンを作る
+3. GitHub のリポジトリの［Settings］→［Secrets and variables］→［Actions］に次を登録する
+
+| 名前 | 値 |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | 2 で作ったトークン |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウントID（ダッシュボードの右側などに表示） |
+| `ADMIN_KEY` | 本番の管理画面に入るためのキー（`admin` 以外にする） |
+
+登録前に master へ取り込んだ場合、デプロイは警告を出してスキップされます。
+登録後に GitHub の［Actions］→［Deploy］→［Run workflow］（または `gh workflow run deploy.yml`）で手動実行できます。
+
+デプロイ先の URL は `https://liargame-halver.<サブドメイン>.workers.dev` です。
+
+### 手元から直接デプロイする場合
+
+```bash
+npx wrangler login
+npm run deploy
+```

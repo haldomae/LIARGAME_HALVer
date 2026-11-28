@@ -9,6 +9,7 @@
 - `npm test` … エンジンのテスト
 - `npm run typecheck` … 型チェック
 - `npm run loadtest -- http://localhost:5173 100 admin` … 100人同時接続のテスト（dev 起動中に別ターミナルで）
+- `npm run deploy` … 手元から直接デプロイ（通常は master へのマージで自動デプロイされるので使わない）
 - `npm run cf-typegen` … `wrangler.jsonc` を変えたら実行（`worker-configuration.d.ts` を再生成）
 
 作業の最後に必ず `npm run typecheck` と `npm test` を通すこと。
@@ -39,4 +40,7 @@
 
 - `master` に直接コミットしない。`feature/<内容>` ブランチを作り、Pull Request でマージする
 - 1つの PR は1つの機能に絞る。PR の説明に「何を・なぜ・どう確認したか」を書く
+- PR を作ったら CI（型チェック・テスト・ビルド）の結果を `gh pr checks` で確認し、失敗していれば直す
+- マージの指示を受けたら `gh pr merge <番号> --squash --delete-branch` でマージする
+- **master に取り込まれると Cloudflare へ自動デプロイされる。** マージ後は `gh run watch` でデプロイの成否を確認し、結果を報告する
 - 担当ゲームを分けて作業する（例：ゲーム1 と ゲーム3）。共通ファイルの変更は小さく、早めにマージする
