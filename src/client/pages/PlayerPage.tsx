@@ -139,9 +139,12 @@ function Game1Area({ game, send }: { game: Game1PlayerView; send: (c: Command) =
         <p>あなたはどの部屋にも入っていません</p>
       ) : (
         <>
+          {game.myResult === "winner" && <div className="result-banner win">🏆 あなたは勝者です</div>}
+          {game.myResult === "loser" && <div className="result-banner lose">あなたは敗者です（メダルが無効になりました）</div>}
           <p>
             あなたは <b>{game.myRoomName}</b> です。配られた票：{game.ballots}票
           </p>
+          {game.winnersPerRoom > 0 && game.phase !== "finished" && <p className="muted">各部屋の勝者：{game.winnersPerRoom} 人</p>}
           {game.phase === "voting" && (
             <>
               <table>

@@ -18,6 +18,10 @@ export type Game1Command =
   | { type: "game1/assign"; userId: UserId; room: Game1RoomNo | null }
   /** 配る票数を設定する（人ごとに違ってよい。次に変えるまで毎ターン同じ票数） */
   | { type: "game1/setBallots"; userIds: UserId[]; count: number }
+  /** 配る票を from から to へ移す（管理者による票数の変更） */
+  | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number }
+  /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
+  | { type: "game1/setWinnersPerRoom"; count: number }
   /** 次のターンの投票を始める */
   | { type: "game1/startTurn" }
   /** 投票を締め切り、このターンの得票を確定して結果発表にする */
@@ -71,6 +75,10 @@ export interface Game1PlayerView {
   progress: Game1Progress | null;
   /** 自分の部屋の、締め切ったターンまでの得票（少ない順） */
   ranking: Game1RankEntry[];
+  /** 各部屋の勝者の人数（0 は未設定） */
+  winnersPerRoom: number;
+  /** 勝者の確定後だけ入る。部屋に入っていない人は null */
+  myResult: "winner" | "loser" | null;
 }
 
 export interface Game1ScreenRoom {
@@ -114,4 +122,5 @@ export interface Game1AdminView {
   turn: number;
   rooms: Game1AdminRoom[];
   winners: UserId[];
+  winnersPerRoom: number;
 }

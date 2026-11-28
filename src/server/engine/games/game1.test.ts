@@ -136,7 +136,7 @@ describe("ゲーム1：英雄ゲーム", () => {
 
   it("勝者を確定すると、部屋にいるそれ以外のユーザーが敗退する", () => {
     const s = votingSession();
-    run(s, { type: "game1/close" }, { type: "game1/settle", winners: ["a", "d"] });
+    run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["a", "d"] });
     expect(s.state.users.a?.status).toBe("active");
     expect(s.state.users.d?.status).toBe("active");
     for (const id of ["b", "c", "e"]) expect(s.state.users[id]).toMatchObject({ status: "eliminated", eliminatedIn: "game1" });
@@ -154,5 +154,35 @@ describe("ゲーム1：英雄ゲーム", () => {
   it("管理者は投票できない", () => {
     const s = votingSession();
     expect(() => run(s, { type: "game1/vote", votes: { b: 1 } })).toThrow("プレイヤーのみ");
+  });
+
+  it("勝者の人数が未設定、または部屋ごとの人数に合わないと勝者を確定できない", () => {
+    const s = votingSession();
+    run(s, { type: "game1/close" });
+    expect(() => run(s, { type: "game1/settle", winners: ["a", "d"] })).toThrow("勝者の人数");
+    run(s, { type: "game1/setWinnersPerRoom", count: 1 });
+    expect(() => run(s, { type: "game1/settle", winners: ["a"] })).toThrow("部屋2の勝者が 0 人です");
+    expect(() => run(s, { type: "game1/settle", winners: ["a", "b", "d"] })).toThrow("部屋1の勝者が 2 人です");
+    expect(s.state.users.c?.status).toBe("active");
+    expect(s.state.game1.phase).toBe("result");
+  });
+
+  it("勝者の確定後、プレイヤーには自分の勝ち負けが届く（確定前は null）", () => {
+    const s = votingSession();
+    run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 });
+    expect(playerGame(s, "a").myResult).toBeNull();
+    run(s, { type: "game1/settle", winners: ["a", "d"] });
+    expect(playerGame(s, "a").myResult).toBe("winner");
+    expect(playerGame(s, "b").myResult).toBe("loser");
+  });
+
+  it("管理者は配る票を人から人へ移動できる。持っている以上は移動できない", () => {
+    const s = votingSession();
+    run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 4 });
+    expect(playerGame(s, "a").ballots).toBe(6);
+    expect(playerGame(s, "b").ballots).toBe(14);
+    expect(() => run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 7 })).toThrow("6 票しかありません");
+    expect(() => s.dispatch(player("a"), { type: "game1/transferBallots", from: "b", to: "a", count: 1 })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "game1/setWinnersPerRoom", count: 1 })).toThrow("管理者のみ");
   });
 });
