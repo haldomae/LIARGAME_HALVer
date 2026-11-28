@@ -1,0 +1,114 @@
+// 密輸ゲームの金額表示（投影用画面で盛り上げるための演出つき）
+// 表示するデータはサーバーから届いたものだけ。ここでは見せ方だけを決める
+import { useEffect, useRef, useState } from "react";
+import type { Game2GroupNo, Game2GroupView, Game2SmuggleEvent } from "../../shared/games/game2";
+
+/** 値が変わったら、前の値から新しい値まで数字を動かす */
+function useCountUp(value: number, ms = 900): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = performance.now();
+    const begin = from.current;
+    let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const v = Math.round(begin + (value - begin) * eased);
+      setShown(v);
+      from.current = v;
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return shown;
+}
+
+/** 金額1つ。増減したら一瞬だけ差分を表示する */
+function Amount({ label, value }: { label: string; value: number }) {
+  const shown = useCountUp(value);
+  const prev = useRef(value);
+  const [delta, setDelta] = useState<{ n: number; key: number } | null>(null);
+  useEffect(() => {
+    if (value !== prev.current) {
+      setDelta({ n: value - prev.current, key: Date.now() });
+      prev.current = value;
+      const t = setTimeout(() => setDelta(null), 2500);
+      return () => clearTimeout(t);
+    }
+  }, [value]);
+  return (
+    <div className="g2-amount">
+      <div className="g2-label">{label}</div>
+      <div className={`g2-value ${delta ? (delta.n > 0 ? "up" : "down") : ""}`} key={delta?.key}>
+        {shown.toLocaleString()}
+      </div>
+      {delta && (
+        <div className={`g2-delta ${delta.n > 0 ? "up" : "down"}`} key={`d${delta.key}`}>
+          {delta.n > 0 ? "+" : ""}
+          {delta.n.toLocaleString()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 密輸成功の大きな告知。画面を開いた後に起きた成功だけを数秒間出す */
+function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
+  const firstNo = useRef(event?.no ?? 0);
+  const [visible, setVisible] = useState<Game2SmuggleEvent | null>(null);
+  useEffect(() => {
+    if (!event || event.no <= firstNo.current) return;
+    setVisible(event);
+    const t = setTimeout(() => setVisible(null), 6000);
+    return () => clearTimeout(t);
+  }, [event?.no]);
+  if (!visible) return null;
+  return (
+    <div className="g2-banner" key={visible.no}>
+      🚨 {visible.groupName} 密輸成功！ <span className="g2-banner-amount">{visible.amount.toLocaleString()}</span>
+    </div>
+  );
+}
+
+export function Game2Board(props: {
+  groups: Game2GroupView[];
+  winner: Game2GroupNo | null;
+  lastSmuggle: Game2SmuggleEvent | null;
+  myGroup?: Game2GroupNo | null;
+}) {
+  const { groups, winner, lastSmuggle, myGroup } = props;
+  const totals = groups.map((g) => g.cash + g.smuggled);
+  const sum = totals.reduce((a, b) => a + b, 0);
+  return (
+    <div className="g2-board">
+      <SmuggleBanner event={lastSmuggle} />
+      <div className="g2-groups">
+        {groups.map((g) => (
+          <div
+            key={g.no}
+            className={`g2-group g2-group-${g.no} ${winner === g.no ? "win" : ""} ${winner !== null && winner !== g.no ? "lose" : ""} ${myGroup === g.no ? "mine" : ""}`}
+          >
+            <div className="g2-name">
+              {g.name}
+              {winner === g.no && " 🏆 勝利"}
+              {myGroup === g.no && <span className="g2-mine">あなたのグループ</span>}
+            </div>
+            <Amount label="所持金" value={g.cash} />
+            <Amount label="密輸額" value={g.smuggled} />
+            <div className="g2-members">{g.members.length} 人</div>
+          </div>
+        ))}
+      </div>
+      {/* 所持金＋密輸額の合計の比較バー */}
+      <div className="g2-bar" title="所持金＋密輸額の合計の比較">
+        {groups.map((g, i) => (
+          <div key={g.no} className={`g2-bar-${g.no}`} style={{ flexGrow: sum > 0 ? totals[i]! : 1 }}>
+            {g.name} {totals[i]!.toLocaleString()}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { RULES } from "../../shared/rules";
 import type { ScreenView } from "../../shared/views";
 import { SingleInputLogin, StatusBadge } from "../components/Common";
+import { Game2Board } from "../components/Game2Board";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 
@@ -23,20 +24,7 @@ export function ScreenPage() {
         <StatusBadge status={conn.status} />
       </p>
       <h1>{RULES[view.screen].title}</h1>
-      {game.screen === "game2" && (
-        <div className="grid2">
-          {game.groups.map((g) => (
-            <section key={g.no}>
-              <h2>
-                {g.name}
-                {game.winner === g.no && " 🏆"}
-              </h2>
-              <p>所持金：{g.cash}</p>
-              <p>密輸額：{g.smuggled}</p>
-            </section>
-          ))}
-        </div>
-      )}
+      {game.screen === "game2" && <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} />}
       {game.screen === "game1" && (
         <>
           <p>
