@@ -1,6 +1,7 @@
 // 管理画面（デバッグ用）。サーバーの機能を一通り操作できることが目的で、見た目は後で作り直す
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
+import type { Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
 import type { AdminView } from "../../shared/views";
@@ -66,11 +67,12 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
 
       <UsersSection view={view} send={send} />
       <MedalsSection view={view} send={send} userIds={userIds} />
+      <Game1Section view={view} send={send} />
       <Game2Section view={view} send={send} />
 
-      <Section title="英雄ゲーム / 少数決（未実装）">
+      <Section title="少数決（未実装）">
         <p className="muted">
-          英雄ゲーム：{view.game1.phase}（turn {view.game1.turn}）／ 少数決：{view.game3.phase}（turn {view.game3.turn}）
+          少数決：{view.game3.phase}（turn {view.game3.turn}）
         </p>
       </Section>
 
@@ -293,6 +295,118 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
           .filter((u) => !assigned.has(u.id))
           .map((u) => (
             <button key={u.id} onClick={() => send({ type: "game2/assign", userId: u.id, group: 0 })}>
+              {u.name}
+            </button>
+          ))}
+      </p>
+    </Section>
+  );
+}
+
+function Game1Section({ view, send }: { view: AdminView; send: Send }) {
+  const g = view.game1;
+  const [ballots, setBallots] = useState("15");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  return (
+    <Section title={`英雄ゲーム（ターン${g.turn} / ${g.phase}）`}>
+      <div>
+        <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
+        <button onClick={() => send({ type: "game1/startTurn" })}>次のターンの投票を開始</button>
+        <button onClick={() => send({ type: "game1/close" })}>投票を締め切る</button>
+        ｜フェーズを直接変更：
+        {(["setup", "voting", "result", "finished"] as const).map((p) => (
+          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game1/setPhase", phase: p })}>
+            {p}
+          </button>
+        ))}
+      </div>
+      <div>
+        票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
+        <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>部屋にいる全員に設定</button>
+        <button disabled={selected.size === 0} onClick={() => send({ type: "game1/setBallots", userIds: [...selected], count: Number(ballots) })}>
+          選択した人（{selected.size}人）に設定
+        </button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+        {g.rooms.map((room) => (
+          <div key={room.no} style={{ border: "1px solid #ccc", padding: 8 }}>
+            <b>{room.name}</b>（{room.members.length}人）
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>名前</th>
+                  <th title="使った票 / 配った票">票</th>
+                  <th title="今のターンの得票（途中経過）">今</th>
+                  <th>累計</th>
+                  <th>部屋</th>
+                </tr>
+              </thead>
+              <tbody>
+                {room.members.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
+                    </td>
+                    <td title={`投票内容：${JSON.stringify(m.votes)}`}>
+                      {m.name}
+                      {m.winner && " 🏆"}
+                      {m.voted ? "" : <span className="muted">（未投票）</span>}
+                    </td>
+                    <td>
+                      {m.used}/{m.ballots}
+                    </td>
+                    <td>{m.currentReceived}</td>
+                    <td
+                      style={{ cursor: "pointer" }}
+                      title={`調整 ${m.adjustment}。クリックで直接編集`}
+                      onClick={() => {
+                        const v = prompt(`${m.name} の累計得票`, String(m.total));
+                        if (v !== null) send({ type: "game1/setTotal", userId: m.id, total: Number(v) });
+                      }}
+                    >
+                      {m.total}
+                    </td>
+                    <td>
+                      <select value={room.no} onChange={(e) => send({ type: "game1/assign", userId: m.id, room: e.target.value === "" ? null : (Number(e.target.value) as Game1RoomNo) })}>
+                        <option value="0">1</option>
+                        <option value="1">2</option>
+                        <option value="2">3</option>
+                        <option value="">外す</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+      <div>
+        <button
+          disabled={selected.size === 0}
+          onClick={() =>
+            confirm(`選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）`) &&
+            send({ type: "game1/settle", winners: [...selected] })
+          }
+        >
+          選択した人を勝者に確定
+        </button>
+        <button onClick={() => setSelected(new Set())}>選択を解除</button>
+      </div>
+      <p className="muted">
+        未所属：
+        {view.users
+          .filter((u) => !assigned.has(u.id))
+          .map((u) => (
+            <button key={u.id} onClick={() => send({ type: "game1/assign", userId: u.id, room: 0 })}>
               {u.name}
             </button>
           ))}
