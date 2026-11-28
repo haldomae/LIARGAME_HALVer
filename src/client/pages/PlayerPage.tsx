@@ -1,5 +1,7 @@
 // プレイヤー画面（デバッグ用）。動きの確認だけが目的で、見た目は Figma のデザインで作り直す
 import { useState } from "react";
+import type { Command } from "../../shared/commands";
+import type { Game1PlayerView } from "../../shared/games/game1";
 import { RULES } from "../../shared/rules";
 import type { PlayerView } from "../../shared/views";
 import { ErrorToast, SingleInputLogin, StatusBadge } from "../components/Common";
@@ -69,7 +71,7 @@ export function PlayerPage() {
         </div>
       )}
 
-      <main>{view ? <GameArea view={view} /> : <p>読み込み中…</p>}</main>
+      <main>{view ? <GameArea view={view} send={conn.send} /> : <p>読み込み中…</p>}</main>
       <p className="muted" style={{ textAlign: "center" }}>
         <button onClick={logout}>ログアウト</button>
       </p>
@@ -78,7 +80,7 @@ export function PlayerPage() {
   );
 }
 
-function GameArea({ view }: { view: PlayerView }) {
+function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void }) {
   const game = view.game;
   switch (game.screen) {
     case "waiting":
@@ -106,6 +108,8 @@ function GameArea({ view }: { view: PlayerView }) {
         </section>
       );
     case "game1":
+      // ターンが変わったら入力欄を作り直す
+      return <Game1Area key={game.turn} game={game} send={send} />;
     case "game3":
       return (
         <section>
@@ -116,4 +120,78 @@ function GameArea({ view }: { view: PlayerView }) {
         </section>
       );
   }
+}
+
+function Game1Area({ game, send }: { game: Game1PlayerView; send: (c: Command) => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries(game.candidates.map((c) => [c.id, String(game.myVotes[c.id] ?? 0)])),
+  );
+  // 部屋の移動で投票先が変わることがあるので、今の投票先の分だけ数える・送る
+  const votes = Object.fromEntries(game.candidates.map((c) => [c.id, Number(draft[c.id]) || 0]));
+  const used = Object.values(votes).reduce((a, v) => a + v, 0);
+  const submit = () => send({ type: "game1/vote", votes });
+  return (
+    <section>
+      <h2>
+        英雄ゲーム（ターン{game.turn} / {game.phase}）
+      </h2>
+      {game.myRoom === null ? (
+        <p>あなたはどの部屋にも入っていません</p>
+      ) : (
+        <>
+          <p>
+            あなたは <b>{game.myRoomName}</b> です。配られた票：{game.ballots}票
+          </p>
+          {game.phase === "voting" && (
+            <>
+              <table>
+                <tbody>
+                  {game.candidates.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.name}</td>
+                      <td>
+                        <input type="number" min={0} value={draft[c.id] ?? "0"} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} style={{ width: 70 }} />票
+                      </td>
+                      <td className="muted">送信済み：{game.myVotes[c.id] ?? 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>
+                入力中：{used} / {game.ballots}票 <button onClick={submit}>この内容で投票する</button>
+              </p>
+            </>
+          )}
+          <h3>得票（締め切ったターンまで・少ない順）</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>名前</th>
+                <th>前ターン</th>
+                <th>累計</th>
+              </tr>
+            </thead>
+            <tbody>
+              {game.ranking.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.name}
+                    {r.winner && " 🏆"}
+                  </td>
+                  <td>{r.lastTurn}</td>
+                  <td>{r.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {/* 投票状況（表示場所は当面フッター） */}
+          {game.progress && (
+            <p className="muted">
+              投票状況：{game.progress.voted} / {game.progress.total} 人が投票済み
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
 }

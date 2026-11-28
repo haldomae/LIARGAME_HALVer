@@ -37,7 +37,33 @@ export function ScreenPage() {
           ))}
         </div>
       )}
-      {(game.screen === "game1" || game.screen === "game3") && <p className="muted">未実装（phase: {game.phase}）</p>}
+      {game.screen === "game1" && (
+        <>
+          <p>
+            ターン{game.turn}（{game.phase}）
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+            {game.rooms.map((room) => (
+              <section key={room.no}>
+                <h2>{room.name}</h2>
+                {room.progress && (
+                  <p className="muted">
+                    投票済み {room.progress.voted} / {room.progress.total}
+                  </p>
+                )}
+                <ol>
+                  {room.ranking.map((r) => (
+                    <li key={r.id}>
+                      {r.name}：{r.total} 票{r.winner && " 🏆"}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      {game.screen === "game3" && <p className="muted">未実装（phase: {game.phase}）</p>}
       {game.screen === "waiting" && (
         <section>
           <h2>有効メダル ランキング</h2>

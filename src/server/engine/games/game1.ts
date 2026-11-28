@@ -1,40 +1,303 @@
 // ゲーム1：英雄ゲーム
-// TODO: 未実装。docs/requirements.md の「ゲーム1」と、見本の game2.ts を参考に実装する
+// 参加者は全ユーザー。3部屋に分かれ、配られた票を同じ部屋の自分以外に振り分ける。
+// 投票 → 結果発表 を数ターン繰り返し、累計得票の少ない人が勝者（勝者は管理者が選ぶ）
 import type {
+  Game1AdminMember,
   Game1AdminView,
   Game1Command,
+  Game1Member,
   Game1Phase,
   Game1PlayerView,
+  Game1Progress,
+  Game1RankEntry,
+  Game1RoomNo,
   Game1ScreenView,
+  Game1VoteMap,
 } from "../../../shared/games/game1";
-import { requireAdmin } from "../actor";
+import type { UserId } from "../../../shared/types";
+import { requireAdmin, requirePlayer } from "../actor";
+import { GameError } from "../errors";
+import type { RootState } from "../state";
 import type { GameModule } from "./types";
 
 export interface Game1State {
   phase: Game1Phase;
+  /** 今のターン番号（最初の投票開始で1になる） */
   turn: number;
+  /** ユーザーID → 部屋番号 */
+  rooms: Record<UserId, Game1RoomNo>;
+  /** ユーザーID → 配る票数 */
+  ballots: Record<UserId, number>;
+  /** 今のターンの投票。投票者ID → 投票先ID → 票数（投票した人は空でもキーがある） */
+  votes: Record<UserId, Game1VoteMap>;
+  /** 締め切ったターンごとの得票。投票先ID → 票数 */
+  results: Record<UserId, number>[];
+  /** 管理者が直接操作した票数（累計得票に足す） */
+  adjustments: Record<UserId, number>;
+  winners: UserId[];
 }
 
 export function createGame1State(): Game1State {
-  return { phase: "setup", turn: 0 };
+  return { phase: "setup", turn: 0, rooms: {}, ballots: {}, votes: {}, results: [], adjustments: {}, winners: [] };
+}
+
+const ROOM_NOS = [0, 1, 2] as const;
+const ROOM_NAMES = ["部屋1", "部屋2", "部屋3"] as const;
+
+function assertRoom(room: number): asserts room is Game1RoomNo {
+  if (room !== 0 && room !== 1 && room !== 2) throw new GameError("部屋は0〜2で指定してください");
+}
+
+function assertCount(n: number, label: string): void {
+  if (!Number.isInteger(n) || n < 0) throw new GameError(`${label}は0以上の整数で指定してください`);
+}
+
+function assertUser(state: RootState, userId: UserId): void {
+  if (!state.users[userId]) throw new GameError(`ユーザー「${userId}」は存在しません`);
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+function sum(map: Record<string, number>): number {
+  return Object.values(map).reduce((a, b) => a + b, 0);
+}
+
+/** 部屋のメンバー（作成順。削除済みのユーザーは除く） */
+function roomMembers(state: RootState, room: Game1RoomNo): UserId[] {
+  return state.userOrder.filter((id) => state.game1.rooms[id] === room);
+}
+
+/** 今のターンの、同じ部屋の人からの得票 */
+function currentReceived(state: RootState, target: UserId): number {
+  const g = state.game1;
+  const room = g.rooms[target];
+  let n = 0;
+  for (const [voter, map] of Object.entries(g.votes)) {
+    if (voter !== target && g.rooms[voter] === room) n += map[target] ?? 0;
+  }
+  return n;
+}
+
+function lastTurn(state: RootState, id: UserId): number {
+  const last = state.game1.results.at(-1);
+  return last?.[id] ?? 0;
+}
+
+function total(state: RootState, id: UserId): number {
+  const g = state.game1;
+  return g.results.reduce((a, r) => a + (r[id] ?? 0), 0) + (g.adjustments[id] ?? 0);
+}
+
+function rankEntry(state: RootState, id: UserId): Game1RankEntry {
+  return {
+    id,
+    name: state.users[id]?.name ?? id,
+    lastTurn: lastTurn(state, id),
+    total: total(state, id),
+    winner: state.game1.winners.includes(id),
+  };
+}
+
+/** 累計得票の少ない順（同数なら作成順） */
+function ranking(state: RootState, room: Game1RoomNo): Game1RankEntry[] {
+  return roomMembers(state, room)
+    .map((id) => rankEntry(state, id))
+    .sort((a, b) => a.total - b.total);
+}
+
+/** 投票中だけ、部屋の投票済み人数を返す。誰が投票したかは含めない */
+function progress(state: RootState, room: Game1RoomNo): Game1Progress | null {
+  if (state.game1.phase !== "voting") return null;
+  const ids = roomMembers(state, room);
+  return { voted: ids.filter((id) => state.game1.votes[id]).length, total: ids.length };
+}
+
+function member(state: RootState, id: UserId): Game1Member {
+  return { id, name: state.users[id]?.name ?? id };
+}
+
+/** 投票中に部屋を移ったユーザーの、今のターンの投票と、その人への投票を取り消す */
+function clearVotesOf(draft: RootState, userId: UserId): void {
+  const g = draft.game1;
+  delete g.votes[userId];
+  for (const map of Object.values(g.votes)) delete map[userId];
 }
 
 export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, Game1AdminView> = {
   handle(draft, actor, cmd) {
+    const g = draft.game1;
+
+    if (cmd.type === "game1/vote") {
+      const voter = requirePlayer(actor);
+      if (draft.screen !== "game1") throw new GameError("今は英雄ゲームの時間ではありません");
+      if (g.phase !== "voting") throw new GameError("今は投票できません");
+      const room = g.rooms[voter];
+      if (room === undefined) throw new GameError("あなたはどの部屋にも入っていません");
+      if (typeof cmd.votes !== "object" || cmd.votes === null) throw new GameError("投票の内容を読み取れませんでした");
+
+      const votes: Game1VoteMap = {};
+      for (const [target, count] of Object.entries(cmd.votes)) {
+        assertCount(count, "票数");
+        if (count === 0) continue;
+        if (target === voter) throw new GameError("自分には投票できません");
+        if (!draft.users[target] || g.rooms[target] !== room) throw new GameError("同じ部屋の人にだけ投票できます");
+        votes[target] = count;
+      }
+      const ballots = g.ballots[voter] ?? 0;
+      const used = sum(votes);
+      if (used > ballots) throw new GameError(`票が足りません（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
+      g.votes[voter] = votes;
+      return `${voter} が投票（${used}票）`;
+    }
+
+    requireAdmin(actor);
     switch (cmd.type) {
+      case "game1/autoAssign": {
+        const ids = shuffle(draft.userOrder);
+        if (ids.length < ROOM_NOS.length) throw new GameError("ユーザーが3人以上必要です");
+        g.rooms = {};
+        g.votes = {};
+        ids.forEach((id, i) => (g.rooms[id] = (i % ROOM_NOS.length) as Game1RoomNo));
+        return `ユーザー ${ids.length} 人を3部屋に自動で振り分け`;
+      }
+      case "game1/assign": {
+        assertUser(draft, cmd.userId);
+        if (cmd.room !== null) assertRoom(cmd.room);
+        const before = g.rooms[cmd.userId];
+        if (cmd.room === null) delete g.rooms[cmd.userId];
+        else g.rooms[cmd.userId] = cmd.room;
+        const moved = before !== (cmd.room ?? undefined);
+        const cleared = moved && g.phase === "voting";
+        if (cleared) clearVotesOf(draft, cmd.userId);
+        const where = cmd.room === null ? "部屋から外した" : `${ROOM_NAMES[cmd.room]}に変更`;
+        return `${cmd.userId} を${where}${cleared ? "（今のターンの投票を取り消し）" : ""}`;
+      }
+      case "game1/setBallots": {
+        assertCount(cmd.count, "票数");
+        if (cmd.userIds.length === 0) throw new GameError("票数を設定するユーザーを選んでください");
+        for (const id of cmd.userIds) assertUser(draft, id);
+        for (const id of cmd.userIds) g.ballots[id] = cmd.count;
+        return cmd.userIds.length === 1
+          ? `${cmd.userIds[0]} の票数を ${cmd.count} 票に設定`
+          : `${cmd.userIds.length} 人の票数を ${cmd.count} 票に設定`;
+      }
+      case "game1/startTurn": {
+        if (g.phase === "voting") throw new GameError("すでに投票中です");
+        if (g.phase === "finished") throw new GameError("勝者が確定しています。続ける場合はフェーズを戻してください");
+        if (Object.keys(g.rooms).length === 0) throw new GameError("先に部屋を割り当ててください");
+        g.turn += 1;
+        g.votes = {};
+        g.phase = "voting";
+        return `英雄ゲーム ターン${g.turn} の投票を開始`;
+      }
+      case "game1/close": {
+        if (g.phase !== "voting") throw new GameError("投票中ではありません");
+        const result: Record<UserId, number> = {};
+        for (const id of draft.userOrder) {
+          if (g.rooms[id] === undefined) continue;
+          const n = currentReceived(draft, id);
+          if (n > 0) result[id] = n;
+        }
+        g.results.push(result);
+        g.phase = "result";
+        return `英雄ゲーム ターン${g.turn} の投票を締め切り`;
+      }
+      case "game1/adjustVotes": {
+        assertUser(draft, cmd.userId);
+        if (!Number.isInteger(cmd.delta)) throw new GameError("票数は整数で指定してください");
+        g.adjustments[cmd.userId] = (g.adjustments[cmd.userId] ?? 0) + cmd.delta;
+        return `${cmd.userId} の累計得票を ${cmd.delta >= 0 ? "+" : ""}${cmd.delta}`;
+      }
+      case "game1/setTotal": {
+        assertUser(draft, cmd.userId);
+        if (!Number.isInteger(cmd.total)) throw new GameError("票数は整数で指定してください");
+        const delta = cmd.total - total(draft, cmd.userId);
+        g.adjustments[cmd.userId] = (g.adjustments[cmd.userId] ?? 0) + delta;
+        return `${cmd.userId} の累計得票を ${cmd.total} に設定`;
+      }
       case "game1/setPhase":
-        requireAdmin(actor);
-        draft.game1.phase = cmd.phase;
+        g.phase = cmd.phase;
+        if (cmd.phase !== "finished") g.winners = [];
         return `英雄ゲームのフェーズを ${cmd.phase} に変更`;
+      case "game1/settle": {
+        if (cmd.winners.length === 0) throw new GameError("勝者を1人以上選んでください");
+        for (const id of cmd.winners) {
+          assertUser(draft, id);
+          if (g.rooms[id] === undefined) throw new GameError(`${id} はどの部屋にも入っていません`);
+        }
+        const winners = new Set(cmd.winners);
+        const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));
+        for (const id of losers) {
+          const user = draft.users[id]!;
+          if (user.status === "active") {
+            user.status = "eliminated";
+            user.eliminatedIn = "game1";
+          }
+        }
+        g.winners = [...winners];
+        g.phase = "finished";
+        return `英雄ゲームの勝者を確定（勝者 ${winners.size} 人 / ${losers.length} 人が敗退）`;
+      }
     }
   },
-  playerView(state) {
-    return { screen: "game1", phase: state.game1.phase, turn: state.game1.turn };
+
+  playerView(state, userId) {
+    const g = state.game1;
+    const room = g.rooms[userId] ?? null;
+    return {
+      screen: "game1",
+      phase: g.phase,
+      turn: g.turn,
+      myRoom: room,
+      myRoomName: room === null ? null : ROOM_NAMES[room],
+      ballots: g.ballots[userId] ?? 0,
+      // 他人の投票内容は送らない。自分の投票だけ
+      myVotes: g.votes[userId] ?? {},
+      candidates: room === null ? [] : roomMembers(state, room).filter((id) => id !== userId).map((id) => member(state, id)),
+      progress: room === null ? null : progress(state, room),
+      ranking: room === null ? [] : ranking(state, room),
+    };
   },
+
   screenView(state) {
-    return { screen: "game1", phase: state.game1.phase, turn: state.game1.turn };
+    const g = state.game1;
+    return {
+      screen: "game1",
+      phase: g.phase,
+      turn: g.turn,
+      rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no), progress: progress(state, no) })),
+    };
   },
+
   adminView(state) {
-    return { phase: state.game1.phase, turn: state.game1.turn };
+    const g = state.game1;
+    return {
+      phase: g.phase,
+      turn: g.turn,
+      winners: g.winners,
+      rooms: ROOM_NOS.map((no) => ({
+        no,
+        name: ROOM_NAMES[no],
+        members: ranking(state, no).map((r): Game1AdminMember => {
+          const votes = g.votes[r.id] ?? {};
+          return {
+            ...r,
+            ballots: g.ballots[r.id] ?? 0,
+            used: sum(votes),
+            voted: g.votes[r.id] !== undefined,
+            currentReceived: currentReceived(state, r.id),
+            votes,
+            adjustment: g.adjustments[r.id] ?? 0,
+          };
+        }),
+      })),
+    };
   },
 };
