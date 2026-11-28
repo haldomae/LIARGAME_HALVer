@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { createInitialState, normalizeState } from "./state";
+import { Session, createSessionData } from "./session";
+import { buildAdminView, buildPlayerView, buildScreenView } from "./views";
+import { run } from "./testing";
+
+/** 古いバージョンで保存された形（後から増えた項目がない）を作る */
+function oldShapeState(): unknown {
+  const s = createInitialState() as unknown as Record<string, Record<string, unknown>>;
+  delete s.game1!.winnersPerRoom;
+  delete s.game2!.lastSmuggle;
+  s.game3 = { phase: "setup", turn: 0 };
+  s.users = { u1: { id: "u1", name: "一郎", status: "active", eliminatedIn: null } };
+  (s as Record<string, unknown>).userOrder = ["u1"];
+  return s;
+}
+
+describe("保存データの互換", () => {
+  it("古い形の保存データのままだと、管理画面のデータを作れない（不具合の再現）", () => {
+    const data = createSessionData();
+    data.state = oldShapeState() as typeof data.state;
+    expect(() => buildAdminView(new Session(data), new Set())).toThrow(TypeError);
+  });
+
+  it("読み込み時に足りない項目を初期値で補うと、全画面のデータを作れて、元のデータは残る", () => {
+    const state = normalizeState(oldShapeState());
+    expect(state.game1.winnersPerRoom).toBe(0);
+    expect(state.game2.lastSmuggle).toBeNull();
+    expect(state.game3).toMatchObject({ totalTurns: 0, ownerId: null, answers: {}, results: [] });
+    expect(state.users.u1?.name).toBe("一郎");
+
+    const data = createSessionData();
+    data.state = state;
+    const s = new Session(data);
+    expect(() => buildAdminView(s, new Set())).not.toThrow();
+    expect(buildPlayerView(s.state, "u1")).not.toBeNull();
+    for (const screen of ["game1", "game2", "game3"] as const) {
+      run(s, { type: "flow/setScreen", screen });
+      expect(() => buildScreenView(s.state)).not.toThrow();
+      expect(() => buildPlayerView(s.state, "u1")).not.toThrow();
+    }
+  });
+
+  it("今の形の保存データは変わらない", () => {
+    const state = createInitialState();
+    expect(normalizeState(structuredClone(state))).toEqual(state);
+  });
+});
