@@ -41,3 +41,33 @@ button.eliminated { background: #fde8e8; border: 1px solid #d66; color: #a00; }
 .result-banner { text-align: center; font-size: 32px; font-weight: bold; padding: 16px; border-radius: 8px; margin: 8px 0; }
 .result-banner.win { background: #fff4c2; color: #8a6d00; }
 .result-banner.lose { background: #fde8e8; color: #a00; }
+/* 密輸ゲーム（投影用画面の演出） */
+.g2-board { position: relative; }
+.g2-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.g2-group { border-radius: 12px; padding: 16px; color: #fff; text-align: center; transition: transform .3s, opacity .3s; }
+.g2-group-0 { background: linear-gradient(135deg, #1f4fbf, #3b82f6); }
+.g2-group-1 { background: linear-gradient(135deg, #b91c1c, #f97316); }
+.g2-group.win { transform: scale(1.03); box-shadow: 0 0 0 6px #ffd54a; }
+.g2-group.lose { opacity: .45; }
+.g2-group.mine { box-shadow: 0 0 0 4px #222; }
+.g2-name { font-size: 1.3em; font-weight: bold; margin-bottom: 8px; }
+.g2-mine { display: inline-block; margin-left: 8px; font-size: 12px; background: #fff; color: #222; border-radius: 4px; padding: 1px 6px; vertical-align: middle; }
+.g2-amount { position: relative; margin: 8px 0; }
+.g2-label { font-size: .8em; opacity: .85; }
+.g2-value { font-size: 2.4em; font-weight: bold; font-variant-numeric: tabular-nums; }
+.g2-value.up { animation: g2-pop .6s; }
+.g2-value.down { animation: g2-shake .5s; }
+.g2-delta { position: absolute; right: 8px; top: 0; font-weight: bold; animation: g2-float 2.5s forwards; }
+.g2-delta.up { color: #b6ffb0; }
+.g2-delta.down { color: #ffe0e0; }
+.g2-members { font-size: .8em; opacity: .85; }
+.g2-bar { display: flex; height: 36px; margin-top: 16px; border-radius: 18px; overflow: hidden; font-size: 14px; color: #fff; font-weight: bold; }
+.g2-bar > div { display: flex; align-items: center; justify-content: center; transition: flex-grow .9s; white-space: nowrap; overflow: hidden; }
+.g2-bar-0 { background: #2563eb; }
+.g2-bar-1 { background: #dc2626; }
+.g2-banner { position: absolute; left: 0; right: 0; top: 30%; z-index: 5; text-align: center; font-size: 2em; font-weight: bold; color: #222; background: #ffd54a; padding: 16px; border-radius: 12px; box-shadow: 0 8px 32px #0005; animation: g2-banner 6s forwards; }
+.g2-banner-amount { font-size: 1.4em; color: #b91c1c; }
+@keyframes g2-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes g2-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+@keyframes g2-float { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+@keyframes g2-banner { 0% { opacity: 0; transform: scale(.6); } 8% { opacity: 1; transform: scale(1.08); } 14% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }

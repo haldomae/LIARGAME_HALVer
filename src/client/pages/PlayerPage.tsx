@@ -5,6 +5,7 @@ import type { Game1PlayerView } from "../../shared/games/game1";
 import { RULES } from "../../shared/rules";
 import type { PlayerView } from "../../shared/views";
 import { ErrorToast, Modal, SingleInputLogin, StatusBadge } from "../components/Common";
+import { Game2Board } from "../components/Game2Board";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 
@@ -95,16 +96,7 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
         <section>
           <h2>密輸ゲーム（{game.phase}）</h2>
           <p>{game.myGroup === null ? "あなたは観戦中です" : `あなたは ${game.groups[game.myGroup]?.name} です`}</p>
-          <div className="grid2">
-            {game.groups.map((g) => (
-              <div key={g.no} style={{ border: "1px solid #ccc", padding: 8, fontWeight: g.no === game.myGroup ? "bold" : undefined }}>
-                <div>{g.name}{game.winner === g.no && " 🏆"}</div>
-                <div>所持金：{g.cash}</div>
-                <div>密輸額：{g.smuggled}</div>
-                <div className="muted">{g.members.length} 人</div>
-              </div>
-            ))}
-          </div>
+          <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} myGroup={game.myGroup} />
         </section>
       );
     case "game1":

@@ -9,6 +9,7 @@ import type {
   Game2Phase,
   Game2PlayerView,
   Game2ScreenView,
+  Game2SmuggleEvent,
 } from "../../../shared/games/game2";
 import type { UserId } from "../../../shared/types";
 import { requireAdmin } from "../actor";
@@ -22,6 +23,7 @@ export interface Game2State {
   groups: Record<UserId, Game2GroupNo>;
   amounts: [{ cash: number; smuggled: number }, { cash: number; smuggled: number }];
   winner: Game2GroupNo | null;
+  lastSmuggle: Game2SmuggleEvent | null;
 }
 
 export function createGame2State(): Game2State {
@@ -33,6 +35,7 @@ export function createGame2State(): Game2State {
       { cash: 0, smuggled: 0 },
     ],
     winner: null,
+    lastSmuggle: null,
   };
 }
 
@@ -101,6 +104,20 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         assertAmount(cmd.delta);
         g.amounts[cmd.group][cmd.kind] += cmd.delta;
         return `${GROUP_NAMES[cmd.group]}の${KIND_NAMES[cmd.kind]}を ${cmd.delta >= 0 ? "+" : ""}${cmd.delta}`;
+      case "game2/smuggle": {
+        assertGroup(cmd.group);
+        assertAmount(cmd.amount);
+        if (cmd.amount <= 0) throw new GameError("密輸額は1以上で指定してください");
+        const other = (1 - cmd.group) as Game2GroupNo;
+        const otherCash = g.amounts[other].cash;
+        if (cmd.amount > otherCash) {
+          throw new GameError(`${GROUP_NAMES[other]}の所持金（${otherCash}）を超える額は密輸できません`);
+        }
+        g.amounts[other].cash -= cmd.amount;
+        g.amounts[cmd.group].smuggled += cmd.amount;
+        g.lastSmuggle = { no: (g.lastSmuggle?.no ?? 0) + 1, group: cmd.group, groupName: GROUP_NAMES[cmd.group], amount: cmd.amount };
+        return `${GROUP_NAMES[cmd.group]}の密輸成功：${GROUP_NAMES[other]}の所持金 -${cmd.amount} → 密輸額 +${cmd.amount}`;
+      }
       case "game2/setPhase":
         g.phase = cmd.phase;
         if (cmd.phase !== "finished") g.winner = null;
@@ -130,14 +147,15 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       myGroup: g.groups[userId] ?? null,
       groups: groupViews(state),
       winner: g.winner,
+      lastSmuggle: g.lastSmuggle,
     };
   },
 
   screenView(state) {
-    return { screen: "game2", phase: state.game2.phase, groups: groupViews(state), winner: state.game2.winner };
+    return { screen: "game2", phase: state.game2.phase, groups: groupViews(state), winner: state.game2.winner, lastSmuggle: state.game2.lastSmuggle };
   },
 
   adminView(state) {
-    return { phase: state.game2.phase, groups: groupViews(state), winner: state.game2.winner };
+    return { phase: state.game2.phase, groups: groupViews(state), winner: state.game2.winner, lastSmuggle: state.game2.lastSmuggle };
   },
 };

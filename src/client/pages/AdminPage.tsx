@@ -264,6 +264,7 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
 function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game2;
   const [amount, setAmount] = useState({ group: "0", kind: "cash", value: "0" });
+  const [smuggle, setSmuggle] = useState({ group: "0", amount: "100" });
   const assigned = new Set(g.groups.flatMap((gr) => gr.members.map((m) => m.id)));
   return (
     <Section title={`密輸ゲーム（${g.phase}）`}>
@@ -309,6 +310,18 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
         </button>
         <button onClick={() => send({ type: "game2/addAmount", group: Number(amount.group) as Game2GroupNo, kind: amount.kind as Game2AmountKind, delta: Number(amount.value) })}>
           この値を足す
+        </button>
+      </div>
+      <div>
+        密輸成功：
+        <select value={smuggle.group} onChange={(e) => setSmuggle({ ...smuggle, group: e.target.value })}>
+          <option value="0">Aグループ</option>
+          <option value="1">Bグループ</option>
+        </select>
+        が
+        <input type="number" value={smuggle.amount} onChange={(e) => setSmuggle({ ...smuggle, amount: e.target.value })} style={{ width: 100 }} />
+        <button onClick={() => send({ type: "game2/smuggle", group: Number(smuggle.group) as Game2GroupNo, amount: Number(smuggle.amount) })}>
+          密輸成功（相手の所持金 → 自分の密輸額）
         </button>
       </div>
       <p className="muted">
