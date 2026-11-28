@@ -73,11 +73,7 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
       <Game1Section view={view} send={send} />
       <Game2Section view={view} send={send} />
 
-      <Section title="少数決（未実装）">
-        <p className="muted">
-          少数決：{view.game3.phase}（turn {view.game3.turn}）
-        </p>
-      </Section>
+      <Game3Section view={view} send={send} />
 
       <Section title="操作ログ（新しい順）">
         <table>
@@ -475,6 +471,69 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
             </button>
           ))}
       </p>
+    </Section>
+  );
+}
+
+function Game3Section({ view, send }: { view: AdminView; send: Send }) {
+  const g = view.game3;
+  const [turns, setTurns] = useState(String(g.totalTurns || 3));
+  const [question, setQuestion] = useState("");
+  const label = (a: "yes" | "no" | null) => (a === "yes" ? "Yes" : a === "no" ? "No" : "-");
+  return (
+    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""} / ${g.phase}）`}>
+      <div>
+        オーナー：
+        <UserSelect users={view.users} value={g.ownerId ?? ""} onChange={(id) => send({ type: "game3/setOwner", userId: id || null })} />
+        ｜ターン数 <input type="number" value={turns} onChange={(e) => setTurns(e.target.value)} style={{ width: 60 }} />
+        <button onClick={() => send({ type: "game3/setTotalTurns", count: Number(turns) })}>設定</button>
+      </div>
+      <div>
+        <button onClick={() => send({ type: "game3/startTurn" })}>次のターンを開始</button>
+        <button onClick={() => send({ type: "game3/openVoting" })}>投票を開始</button>
+        <button onClick={() => send({ type: "game3/close" })}>締め切る（投票完了）</button>
+        <button onClick={() => confirm("結果を発表しますか？（多数派の有効なユーザーは敗退）") && send({ type: "game3/reveal" })}>結果を発表</button>
+        ｜フェーズを直接変更：
+        {(["setup", "question", "voting", "closed", "result", "finished"] as const).map((p) => (
+          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game3/setPhase", phase: p })}>
+            {p}
+          </button>
+        ))}
+      </div>
+      <div>
+        質問：<b>{g.question || <span className="muted">（未入力）</span>}</b>
+        <br />
+        <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="管理者が質問を入力・修正する場合" style={{ width: 360 }} />
+        <button onClick={() => send({ type: "game3/setQuestion", text: question })}>質問を設定</button>
+      </div>
+      <p>
+        途中経過（管理者のみ）：Yes <b>{g.yes}</b> / No <b>{g.no}</b>（{g.answers.filter((a) => a.answer).length} / {g.answers.length} 人が投票）
+      </p>
+      <details>
+        <summary>投票内容</summary>
+        <table>
+          <tbody>
+            {g.answers.map((a) => (
+              <tr key={a.id} className={a.active ? "" : "eliminated"}>
+                <td>{a.name}</td>
+                <td>{a.active ? "" : <span className="tag eliminated">敗退</span>}</td>
+                <td>{label(a.answer)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      <details>
+        <summary>これまでの結果</summary>
+        <ol>
+          {g.history.map((r) => (
+            <li key={r.turn}>
+              「{r.question}」Yes {r.yes} / No {r.no} →{" "}
+              {r.majority === null ? "同数のため無効" : `多数派 ${label(r.majority)}。敗退：${r.eliminatedNames.join("、") || "なし"}`}
+            </li>
+          ))}
+        </ol>
+      </details>
     </Section>
   );
 }
