@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import type { Game3Answer, Game3PlayerView, Game3ScreenView } from "../../../shared/games/game3";
+import type { Session } from "../session";
+import { player, run, sessionWithUsers } from "../testing";
+import { buildPlayerView, buildScreenView } from "../views";
+
+/** o をオーナーにして、ターン1の質問を入れて投票中にする */
+function votingSession(ids = ["o", "a", "b", "c", "d"]): Session {
+  const s = sessionWithUsers(ids);
+  run(s, { type: "flow/setScreen", screen: "game3" }, { type: "game3/setOwner", userId: "o" }, { type: "game3/setTotalTurns", count: 3 }, { type: "game3/startTurn" });
+  s.dispatch(player("o"), { type: "game3/setQuestion", text: "朝はパン派？" });
+  run(s, { type: "game3/openVoting" });
+  return s;
+}
+
+function answer(s: Session, id: string, a: Game3Answer): void {
+  s.dispatch(player(id), { type: "game3/answer", answer: a });
+}
+
+function playerGame(s: Session, id: string): Game3PlayerView {
+  const game = buildPlayerView(s.state, id)!.game;
+  if (game.screen !== "game3") throw new Error("game3 のはず");
+  return game;
+}
+
+function screenGame(s: Session): Game3ScreenView {
+  const game = buildScreenView(s.state).game;
+  if (game.screen !== "game3") throw new Error("game3 のはず");
+  return game;
+}
+
+describe("ゲーム3：少数決", () => {
+  it("質問は投票が始まるまでオーナーにだけ見える", () => {
+    const s = sessionWithUsers(["o", "a"]);
+    run(s, { type: "flow/setScreen", screen: "game3" }, { type: "game3/setOwner", userId: "o" }, { type: "game3/startTurn" });
+    s.dispatch(player("o"), { type: "game3/setQuestion", text: "  犬派？ " });
+    expect(playerGame(s, "o").question).toBe("犬派？");
+    expect(playerGame(s, "a").question).toBeNull();
+    expect(screenGame(s).question).toBeNull();
+    run(s, { type: "game3/openVoting" });
+    expect(playerGame(s, "a").question).toBe("犬派？");
+    expect(screenGame(s).question).toBe("犬派？");
+  });
+
+  it("質問を入力できるのはオーナー（入力中のみ）と管理者だけ", () => {
+    const s = sessionWithUsers(["o", "a"]);
+    run(s, { type: "game3/setOwner", userId: "o" }, { type: "game3/startTurn" });
+    expect(() => s.dispatch(player("a"), { type: "game3/setQuestion", text: "x" })).toThrow("オーナーだけ");
+    expect(() => s.dispatch(player("o"), { type: "game3/setQuestion", text: "   " })).toThrow("質問を入力してください");
+    run(s, { type: "game3/setQuestion", text: "管理者が直した質問" }, { type: "game3/openVoting" });
+    expect(() => s.dispatch(player("o"), { type: "game3/setQuestion", text: "y" })).toThrow("今は質問を入力できません");
+    run(s, { type: "game3/setQuestion", text: "投票中に管理者が修正" });
+    expect(s.state.game3.question).toBe("投票中に管理者が修正");
+  });
+
+  it("オーナーは投票できない。他の人は締切まで変更でき、他人の投票は見えない", () => {
+    const s = votingSession();
+    expect(() => answer(s, "o", "yes")).toThrow("オーナーは投票できません");
+    answer(s, "a", "yes");
+    answer(s, "a", "no");
+    answer(s, "b", "yes");
+    expect(playerGame(s, "a").myAnswer).toBe("no");
+    const viewB = playerGame(s, "b");
+    expect(viewB.progress).toEqual({ answered: 2, total: 4 });
+    expect(viewB.result).toBeNull();
+    expect(JSON.stringify(viewB)).not.toContain('"no"');
+    expect(screenGame(s).result).toBeNull();
+  });
+
+  it("締め切ると投票できず、自分が入れた答えだけが見える。結果は発表まで出ない", () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    run(s, { type: "game3/close" });
+    expect(() => answer(s, "b", "no")).toThrow("今は投票できません");
+    expect(playerGame(s, "a").myAnswer).toBe("yes");
+    expect(playerGame(s, "a").result).toBeNull();
+  });
+
+  it("有効なユーザーが多数派になると敗退する。敗退者の票も判定に数え、敗退者は復活しない", () => {
+    const s = votingSession();
+    run(s, { type: "user/setStatus", userId: "d", status: "eliminated" });
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    answer(s, "c", "yes");
+    answer(s, "d", "yes"); // 敗退者の票で yes が多数派になる
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+
+    expect(s.state.users.a).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+    expect(s.state.users.c).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+    expect(s.state.users.b?.status).toBe("active");
+    expect(s.state.users.d).toMatchObject({ status: "eliminated", eliminatedIn: "manual" });
+    expect(s.state.users.o?.status).toBe("active");
+
+    expect(screenGame(s).result).toMatchObject({ yes: 3, no: 1, majority: "yes", eliminatedNames: ["名前a", "名前c"] });
+    expect(playerGame(s, "a").myOutcome).toBe("majority");
+    expect(playerGame(s, "b").myOutcome).toBe("minority");
+    expect(playerGame(s, "o").myOutcome).toBe("owner");
+  });
+
+  it("同数のときはそのターンは無効で、誰も敗退しない", () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(s.state.users.a?.status).toBe("active");
+    expect(s.state.users.b?.status).toBe("active");
+    expect(playerGame(s, "a").myOutcome).toBe("void");
+    expect(playerGame(s, "c").myOutcome).toBe("no_answer");
+    expect(screenGame(s).result?.majority).toBeNull();
+  });
+
+  it("設定したターン数を超えて始められない。次のターンは質問と投票がリセットされる", () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/setTotalTurns", count: 2 }, { type: "game3/startTurn" });
+    expect(s.state.game3).toMatchObject({ turn: 2, question: "", answers: {}, phase: "question" });
+    expect(playerGame(s, "a").result).toBeNull();
+    run(s, { type: "game3/setQuestion", text: "q" }, { type: "game3/openVoting" }, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(() => run(s, { type: "game3/startTurn" })).toThrow("ターン数（2）に達しています");
+  });
+
+  it("進行の順番を守らないと操作できない", () => {
+    const s = sessionWithUsers(["o", "a"]);
+    expect(() => run(s, { type: "game3/startTurn" })).toThrow("オーナーを選んで");
+    run(s, { type: "game3/setOwner", userId: "o" }, { type: "game3/startTurn" });
+    expect(() => run(s, { type: "game3/openVoting" })).toThrow("質問がまだ入力されていません");
+    expect(() => run(s, { type: "game3/reveal" })).toThrow("先に投票を締め切って");
+  });
+
+  it("プレイヤーは管理者の操作をできない", () => {
+    const s = votingSession();
+    expect(() => s.dispatch(player("a"), { type: "game3/close" })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "game3/reveal" })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "game3/setOwner", userId: "a" })).toThrow("管理者のみ");
+  });
+});

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { Game1PlayerView } from "../../shared/games/game1";
+import type { Game3PlayerView } from "../../shared/games/game3";
 import { RULES } from "../../shared/rules";
 import type { PlayerView } from "../../shared/views";
 import { ErrorToast, Modal, SingleInputLogin, StatusBadge } from "../components/Common";
@@ -103,14 +104,8 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
       // ターンが変わったら入力欄を作り直す
       return <Game1Area key={game.turn} game={game} send={send} />;
     case "game3":
-      return (
-        <section>
-          <h2>{RULES[game.screen].title}</h2>
-          <p className="muted">
-            未実装（phase: {game.phase} / turn: {game.turn}）
-          </p>
-        </section>
-      );
+      // ターンが変わったら入力欄を作り直す
+      return <Game3Area key={game.turn} game={game} send={send} />;
   }
 }
 
@@ -186,6 +181,97 @@ function Game1Area({ game, send }: { game: Game1PlayerView; send: (c: Command) =
             </p>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+const ANSWER_LABEL = { yes: "Yes", no: "No" } as const;
+
+/** 少数決：投票 → 投票完了（自分がどちらに入れたか） → 投票結果 */
+function Game3Area({ game, send }: { game: Game3PlayerView; send: (c: Command) => void }) {
+  const [question, setQuestion] = useState(game.question ?? "");
+  const r = game.result;
+  return (
+    <section>
+      <h2>
+        少数決（ターン{game.turn}
+        {game.totalTurns ? ` / ${game.totalTurns}` : ""}）
+      </h2>
+      <p className="muted">オーナー：{game.ownerName ?? "未定"}</p>
+
+      {game.phase === "setup" && <p className="big">まもなく始まります</p>}
+
+      {game.phase === "question" &&
+        (game.isOwner ? (
+          <div>
+            <p>あなたはオーナーです。Yes / No で答えられる質問を入力してください。</p>
+            <textarea rows={3} style={{ width: "100%" }} value={question} onChange={(e) => setQuestion(e.target.value)} />
+            <button onClick={() => send({ type: "game3/setQuestion", text: question })}>この質問にする</button>
+            {game.question && <p>設定中の質問：「{game.question}」</p>}
+          </div>
+        ) : (
+          <p className="big">オーナーが質問を考えています…</p>
+        ))}
+
+      {game.question && game.phase !== "question" && <p className="big">Q. {game.question}</p>}
+
+      {game.phase === "voting" &&
+        (game.isOwner ? (
+          <p>あなたはオーナーなので投票しません。</p>
+        ) : game.myAnswer === null ? (
+          <div className="grid2">
+            <button className="answer-btn" onClick={() => send({ type: "game3/answer", answer: "yes" })}>
+              Yes
+            </button>
+            <button className="answer-btn" onClick={() => send({ type: "game3/answer", answer: "no" })}>
+              No
+            </button>
+          </div>
+        ) : (
+          <div>
+            <div className="result-banner win">投票完了：あなたは {ANSWER_LABEL[game.myAnswer]} に入れました</div>
+            <p className="muted">
+              締切までは変更できます：
+              <button onClick={() => send({ type: "game3/answer", answer: game.myAnswer === "yes" ? "no" : "yes" })}>
+                {game.myAnswer === "yes" ? "No" : "Yes"} に変更する
+              </button>
+            </p>
+          </div>
+        ))}
+
+      {game.phase === "closed" && (
+        <div>
+          <p className="big">投票完了</p>
+          <p>
+            {game.isOwner
+              ? "あなたはオーナーです。"
+              : game.myAnswer
+                ? `あなたは ${ANSWER_LABEL[game.myAnswer]} に入れました。`
+                : "あなたは投票しませんでした。"}
+            結果の発表をお待ちください。
+          </p>
+        </div>
+      )}
+
+      {r && (
+        <div>
+          <p className="big">
+            Yes {r.yes} 票 / No {r.no} 票
+          </p>
+          <p>{r.majority === null ? "同数のため、このターンは無効です" : `少数派は ${ANSWER_LABEL[r.majority === "yes" ? "no" : "yes"]} でした`}</p>
+          {game.myOutcome === "minority" && <div className="result-banner win">少数派です。勝ち！</div>}
+          {game.myOutcome === "majority" && <div className="result-banner lose">多数派でした。負け…</div>}
+          {game.myOutcome === "void" && <div className="result-banner">同数のため無効です</div>}
+          {game.myOutcome === "no_answer" && <p className="muted">あなたは投票しませんでした</p>}
+          {r.eliminatedNames.length > 0 && <p className="muted">このターンの敗退者：{r.eliminatedNames.join("、")}</p>}
+        </div>
+      )}
+
+      {game.progress && (
+        <p className="muted">
+          投票状況：{game.progress.answered} / {game.progress.total} 人が投票済み
+        </p>
       )}
     </section>
   );

@@ -1,32 +1,106 @@
 // ゲーム3：少数決 の共有型（コマンドと画面データ）
-// TODO: docs/requirements.md の「ゲーム3」に沿って実装する。
-//   追加予定のコマンド例：
-//   - game3/setTotalTurns（ターン数） / game3/setOwner（オーナー選択）
-//   - game3/submitQuestion（オーナーが質問を入力） / game3/answer（Yes/No投票。オーナーは不可）
-//   - game3/close（締切） / game3/reveal（結果発表：多数派の有効ユーザーを敗退に。同数は無効）
 import type { UserId } from "../types";
 
+export type Game3Answer = "yes" | "no";
+
+/**
+ * setup = 準備中 / question = オーナーが質問を入力中 / voting = 投票中
+ * closed = 投票完了（締切。結果はまだ見せない） / result = 投票結果 / finished = 終了
+ * 進行は question → voting → closed → result を繰り返す
+ */
 export type Game3Phase = "setup" | "question" | "voting" | "closed" | "result" | "finished";
 
-export type Game3Command = { type: "game3/setPhase"; phase: Game3Phase };
+export type Game3Command =
+  /** オーナー（質問を出す人。1名）を決める。null で解除 */
+  | { type: "game3/setOwner"; userId: UserId | null }
+  /** ターン数を決める */
+  | { type: "game3/setTotalTurns"; count: number }
+  /** 次のターンを始める（質問と投票をリセットし、オーナーの質問入力を待つ） */
+  | { type: "game3/startTurn" }
+  /** 質問を入力する。オーナーは質問の入力中だけ、管理者はいつでも変更できる */
+  | { type: "game3/setQuestion"; text: string }
+  /** 投票を始める */
+  | { type: "game3/openVoting" }
+  /** プレイヤーの投票（オーナーは投票できない。締切までは変更できる） */
+  | { type: "game3/answer"; answer: Game3Answer }
+  /** 投票を締め切る（投票完了。結果はまだ見せない） */
+  | { type: "game3/close" }
+  /** 投票結果を発表する。有効なユーザーのうち多数派に入れた人を敗退にする。同数ならそのターンは無効 */
+  | { type: "game3/reveal" }
+  /** フェーズを直接変更する（操作を間違えたときの修正用） */
+  | { type: "game3/setPhase"; phase: Game3Phase };
+
+export interface Game3Progress {
+  answered: number;
+  total: number;
+}
+
+/** 1ターンの結果（発表後は全員に見せてよい情報） */
+export interface Game3ResultView {
+  turn: number;
+  question: string;
+  yes: number;
+  no: number;
+  /** 多数派。同数でそのターンが無効なら null */
+  majority: Game3Answer | null;
+  /** このターンで敗退した人の名前 */
+  eliminatedNames: string[];
+}
+
+/**
+ * プレイヤーから見た自分の結果
+ * minority = 少数派（勝ち） / majority = 多数派（負け） / void = 同数で無効
+ * no_answer = 投票しなかった / owner = オーナー
+ */
+export type Game3MyOutcome = "minority" | "majority" | "void" | "no_answer" | "owner";
 
 export interface Game3PlayerView {
   screen: "game3";
   phase: Game3Phase;
   turn: number;
+  totalTurns: number;
+  ownerName: string | null;
+  isOwner: boolean;
+  /** 質問。投票が始まるまではオーナーにだけ送る */
+  question: string | null;
+  /** 自分の投票（他人の投票は送らない） */
+  myAnswer: Game3Answer | null;
+  canAnswer: boolean;
+  /** 投票中・投票完了のとき、投票した人数 */
+  progress: Game3Progress | null;
+  /** 結果発表後だけ入る */
+  result: Game3ResultView | null;
+  myOutcome: Game3MyOutcome | null;
 }
 
 export interface Game3ScreenView {
   screen: "game3";
   phase: Game3Phase;
   turn: number;
+  totalTurns: number;
+  ownerName: string | null;
+  /** 質問。投票が始まってから見せる */
+  question: string | null;
+  progress: Game3Progress | null;
+  result: Game3ResultView | null;
+}
+
+export interface Game3AdminAnswerRow {
+  id: UserId;
+  name: string;
+  active: boolean;
+  answer: Game3Answer | null;
 }
 
 export interface Game3AdminView {
   phase: Game3Phase;
   turn: number;
+  totalTurns: number;
+  ownerId: UserId | null;
+  question: string;
+  /** 締切前の途中経過も含めて、管理者だけに見せる */
+  yes: number;
+  no: number;
+  answers: Game3AdminAnswerRow[];
+  history: Game3ResultView[];
 }
-
-// 実装時に使う想定の型（参考）
-export type Game3Answer = "yes" | "no";
-export type Game3OwnerId = UserId | null;

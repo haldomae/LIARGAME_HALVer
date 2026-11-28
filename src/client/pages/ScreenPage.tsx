@@ -51,7 +51,31 @@ export function ScreenPage() {
           </div>
         </>
       )}
-      {game.screen === "game3" && <p className="muted">未実装（phase: {game.phase}）</p>}
+      {game.screen === "game3" && (
+        <section style={{ textAlign: "center" }}>
+          <p>
+            ターン{game.turn}
+            {game.totalTurns ? ` / ${game.totalTurns}` : ""}　オーナー：{game.ownerName ?? "未定"}
+          </p>
+          {game.question ? <p style={{ fontSize: 48, fontWeight: "bold" }}>Q. {game.question}</p> : <p className="big">質問を準備中…</p>}
+          {game.progress && (
+            <p className="big">
+              {game.phase === "closed" ? "投票完了" : "投票中"}：{game.progress.answered} / {game.progress.total} 人
+            </p>
+          )}
+          {game.result && (
+            <>
+              <p style={{ fontSize: 56, fontWeight: "bold" }}>
+                Yes {game.result.yes} ― No {game.result.no}
+              </p>
+              <p className="big">
+                {game.result.majority === null ? "同数のため無効" : `少数派は ${game.result.majority === "yes" ? "No" : "Yes"}！`}
+              </p>
+              {game.result.eliminatedNames.length > 0 && <p>敗退：{game.result.eliminatedNames.join("、")}</p>}
+            </>
+          )}
+        </section>
+      )}
       {game.screen === "waiting" && (
         <section>
           <h2>有効メダル ランキング</h2>
