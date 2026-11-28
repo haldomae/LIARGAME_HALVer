@@ -8,6 +8,7 @@ import type { View } from "../shared/views";
 import type { Actor } from "./engine/actor";
 import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
+import { normalizeState } from "./engine/state";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
 
 /** 各接続に付けておく情報（休止から復帰しても残る） */
@@ -52,11 +53,12 @@ export class GameRoom extends DurableObject<Env> {
     const logs = (await this.ctx.storage.get<SessionData["logs"]>("logs")) ?? [];
     const hist = await this.ctx.storage.get<HistoryEntry["state"]>(meta.historyIds.map(histKey));
     if (!state) return;
+    // 古いバージョンで保存したデータでも動くように、足りない項目を補う（取り消し用の履歴も同じ）
     const history: HistoryEntry[] = meta.historyIds
       .filter((id) => hist.has(histKey(id)))
-      .map((id) => ({ id, state: hist.get(histKey(id))! }));
+      .map((id) => ({ id, state: normalizeState(hist.get(histKey(id))) }));
     this.session = new Session({
-      state,
+      state: normalizeState(state),
       logs,
       history,
       seq: meta.seq,
@@ -209,7 +211,15 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private sendView(ws: WebSocket, att: Attachment, cache = new Map<string, View | null>()): void {
-    const view = this.buildView(att, cache);
+    let view: View | null;
+    try {
+      view = this.buildView(att, cache);
+    } catch (e) {
+      // 画面データを作れなくても接続は切らない（切ると再接続を繰り返すだけになり、原因も画面に出ない）
+      console.error("画面データを作れませんでした", e);
+      this.send(ws, { type: "error", message: "サーバーで画面データを作れませんでした。開発者に連絡してください" });
+      return;
+    }
     if (view) this.send(ws, { type: "view", view });
   }
 

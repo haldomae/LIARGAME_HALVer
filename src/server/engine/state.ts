@@ -49,3 +49,22 @@ export function activeUserIds(state: RootState): UserId[] {
 export function userName(state: RootState, userId: UserId): string {
   return state.users[userId]?.name ?? userId;
 }
+
+/**
+ * 保存データを今の形にそろえる（読み込み時に使う）
+ * 機能の追加で RootState に項目が増えても、古いバージョンで保存したデータを読めるように、
+ * 足りない項目を初期値で補う。あるデータはそのまま残す
+ * ※ 項目を追加するときは create*State() に初期値を書けば、ここで自動的に補われる
+ */
+export function normalizeState(saved: unknown): RootState {
+  const init = createInitialState();
+  const s = (saved ?? {}) as Partial<RootState>;
+  return {
+    ...init,
+    ...s,
+    medals: { ...init.medals, ...s.medals },
+    game1: { ...init.game1, ...s.game1 },
+    game2: { ...init.game2, ...s.game2 },
+    game3: { ...init.game3, ...s.game3 },
+  };
+}
