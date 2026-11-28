@@ -17,7 +17,7 @@ import type {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
 import { GameError } from "../errors";
-import type { RootState } from "../state";
+import { userName, type RootState } from "../state";
 import type { GameModule } from "./types";
 
 export interface Game1State {
@@ -154,7 +154,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       const used = sum(votes);
       if (used > ballots) throw new GameError(`票が足りません（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
       g.votes[voter] = votes;
-      return `${voter} が投票（${used}票）`;
+      return `${userName(draft, voter)} が投票（${used}票）`;
     }
 
     requireAdmin(actor);
@@ -177,7 +177,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         const cleared = moved && g.phase === "voting";
         if (cleared) clearVotesOf(draft, cmd.userId);
         const where = cmd.room === null ? "部屋から外した" : `${ROOM_NAMES[cmd.room]}に変更`;
-        return `${cmd.userId} を${where}${cleared ? "（今のターンの投票を取り消し）" : ""}`;
+        return `${userName(draft, cmd.userId)} を${where}${cleared ? "（今のターンの投票を取り消し）" : ""}`;
       }
       case "game1/setBallots": {
         assertCount(cmd.count, "票数");
@@ -185,7 +185,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         for (const id of cmd.userIds) assertUser(draft, id);
         for (const id of cmd.userIds) g.ballots[id] = cmd.count;
         return cmd.userIds.length === 1
-          ? `${cmd.userIds[0]} の票数を ${cmd.count} 票に設定`
+          ? `${userName(draft, cmd.userIds[0]!)} の票数を ${cmd.count} 票に設定`
           : `${cmd.userIds.length} 人の票数を ${cmd.count} 票に設定`;
       }
       case "game1/startTurn": {
@@ -213,14 +213,14 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         assertUser(draft, cmd.userId);
         if (!Number.isInteger(cmd.delta)) throw new GameError("票数は整数で指定してください");
         g.adjustments[cmd.userId] = (g.adjustments[cmd.userId] ?? 0) + cmd.delta;
-        return `${cmd.userId} の累計得票を ${cmd.delta >= 0 ? "+" : ""}${cmd.delta}`;
+        return `${userName(draft, cmd.userId)} の累計得票を ${cmd.delta >= 0 ? "+" : ""}${cmd.delta}`;
       }
       case "game1/setTotal": {
         assertUser(draft, cmd.userId);
         if (!Number.isInteger(cmd.total)) throw new GameError("票数は整数で指定してください");
         const delta = cmd.total - total(draft, cmd.userId);
         g.adjustments[cmd.userId] = (g.adjustments[cmd.userId] ?? 0) + delta;
-        return `${cmd.userId} の累計得票を ${cmd.total} に設定`;
+        return `${userName(draft, cmd.userId)} の累計得票を ${cmd.total} に設定`;
       }
       case "game1/setPhase":
         g.phase = cmd.phase;
@@ -230,7 +230,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         if (cmd.winners.length === 0) throw new GameError("勝者を1人以上選んでください");
         for (const id of cmd.winners) {
           assertUser(draft, id);
-          if (g.rooms[id] === undefined) throw new GameError(`${id} はどの部屋にも入っていません`);
+          if (g.rooms[id] === undefined) throw new GameError(`${userName(draft, id)} はどの部屋にも入っていません`);
         }
         const winners = new Set(cmd.winners);
         const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));

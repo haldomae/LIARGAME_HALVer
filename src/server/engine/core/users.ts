@@ -2,7 +2,7 @@
 import type { UserCommand } from "../../../shared/commands";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
-import type { RootState } from "../state";
+import { userName, type RootState } from "../state";
 import { setCount } from "./medals";
 
 export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserCommand): string {
@@ -10,12 +10,17 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
   switch (cmd.type) {
     case "user/create": {
       if (cmd.users.length === 0) throw new GameError("作成するユーザーがありません");
-      const seen = new Set<string>();
+      // ID も名前も、他のユーザーと重複させない（画面では名前で人を見分けるため）
+      const seenIds = new Set<string>();
+      const seenNames = new Set(Object.values(draft.users).map((u) => u.name));
       for (const u of cmd.users) {
         const id = u.id.trim();
+        const name = u.name.trim() || id;
         if (!id) throw new GameError("IDが空のユーザーがあります");
-        if (draft.users[id] || seen.has(id)) throw new GameError(`ID「${id}」はすでに使われています`);
-        seen.add(id);
+        if (draft.users[id] || seenIds.has(id)) throw new GameError(`ID「${id}」はすでに使われています`);
+        if (seenNames.has(name)) throw new GameError(`名前「${name}」はすでに使われています`);
+        seenIds.add(id);
+        seenNames.add(name);
       }
       for (const u of cmd.users) {
         const id = u.id.trim();
@@ -27,19 +32,20 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
     }
     case "user/delete": {
       if (!draft.users[cmd.userId]) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
+      const name = userName(draft, cmd.userId);
       delete draft.users[cmd.userId];
       draft.userOrder = draft.userOrder.filter((id) => id !== cmd.userId);
       // 本人の保有分と、他の人が持っている本人のメダルを消す
       delete draft.medals.holdings[cmd.userId];
       for (const map of Object.values(draft.medals.holdings)) delete map[cmd.userId];
-      return `ユーザー「${cmd.userId}」を削除`;
+      return `ユーザー「${name}」（${cmd.userId}）を削除`;
     }
     case "user/setStatus": {
       const user = draft.users[cmd.userId];
       if (!user) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
       user.status = cmd.status;
       user.eliminatedIn = cmd.status === "eliminated" ? "manual" : null;
-      return `${cmd.userId} を${cmd.status === "active" ? "復活" : "敗退"}に変更`;
+      return `${user.name} を${cmd.status === "active" ? "復活" : "敗退"}に変更`;
     }
   }
 }

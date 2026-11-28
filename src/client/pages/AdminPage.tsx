@@ -4,7 +4,7 @@ import type { Command } from "../../shared/commands";
 import type { Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
-import type { AdminView } from "../../shared/views";
+import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
@@ -53,6 +53,9 @@ export function AdminPage() {
 
 type Send = (c: Command) => void;
 
+/** 敗退者なら "eliminated"（色で見分けるためのクラス名） */
+const elimClass = (view: AdminView, id: string) => (view.users.find((u) => u.id === id)?.status === "eliminated" ? "eliminated" : "");
+
 function AdminBody({ view, send }: { view: AdminView; send: Send }) {
   const userIds = view.users.map((u) => u.id);
   return (
@@ -66,7 +69,7 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
       </Section>
 
       <UsersSection view={view} send={send} />
-      <MedalsSection view={view} send={send} userIds={userIds} />
+      <MedalsSection view={view} send={send} />
       <Game1Section view={view} send={send} />
       <Game2Section view={view} send={send} />
 
@@ -107,15 +110,18 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
     if (users.length) send({ type: "user/create", users });
     setBulk("");
   };
+  const active = view.users.filter((u) => u.status === "active").length;
   return (
-    <Section title={`ユーザー（${view.users.length}人 / オンライン ${view.users.filter((u) => u.online).length}人）`}>
-      <textarea rows={3} cols={40} placeholder={"1行に1人「ID,名前」\nuser01,山田\nuser02,佐藤"} value={bulk} onChange={(e) => setBulk(e.target.value)} />
+    <Section
+      title={`ユーザー（${view.users.length}人 / 有効 ${active}人・敗退 ${view.users.length - active}人 / オンライン ${view.users.filter((u) => u.online).length}人）`}
+    >
+      <textarea rows={3} cols={40} placeholder={"1行に1人「ID,名前」（ID・名前とも重複不可）\nuser01,山田\nuser02,佐藤"} value={bulk} onChange={(e) => setBulk(e.target.value)} />
       <button onClick={create}>まとめて作成</button>
       <table>
         <thead>
           <tr>
-            <th>ID</th>
             <th>名前</th>
+            <th>ID</th>
             <th>状態</th>
             <th>接続</th>
             <th>有効メダル</th>
@@ -124,11 +130,13 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
         </thead>
         <tbody>
           {view.users.map((u) => (
-            <tr key={u.id}>
-              <td>{u.id}</td>
-              <td>{u.name}</td>
-              <td className={u.status === "active" ? "" : "invalid"}>
-                {u.status === "active" ? "有効" : `敗退（${u.eliminatedIn}）`}
+            <tr key={u.id} className={u.status === "active" ? "" : "eliminated"}>
+              <td>
+                <b>{u.name}</b>
+              </td>
+              <td className="muted">{u.id}</td>
+              <td>
+                {u.status === "active" ? <span className="tag">有効</span> : <span className="tag eliminated">敗退（{u.eliminatedIn}）</span>}
               </td>
               <td>{u.online ? "●" : <span className="muted">-</span>}</td>
               <td>{u.validMedalCount}</td>
@@ -136,7 +144,7 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
                 <button onClick={() => send({ type: "user/setStatus", userId: u.id, status: u.status === "active" ? "eliminated" : "active" })}>
                   {u.status === "active" ? "敗退にする" : "復活させる"}
                 </button>
-                <button onClick={() => confirm(`${u.id} を削除しますか？`) && send({ type: "user/delete", userId: u.id })}>削除</button>
+                <button onClick={() => confirm(`${u.name} を削除しますか？`) && send({ type: "user/delete", userId: u.id })}>削除</button>
               </td>
             </tr>
           ))}
@@ -146,20 +154,23 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
   );
 }
 
-function UserSelect({ ids, value, onChange }: { ids: string[]; value: string; onChange: (v: string) => void }) {
+/** ユーザーを名前で選ぶプルダウン（値はID） */
+function UserSelect({ users, value, onChange }: { users: AdminUserRow[]; value: string; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">選択</option>
-      {ids.map((id) => (
-        <option key={id} value={id}>
-          {id}
+      {users.map((u) => (
+        <option key={u.id} value={u.id}>
+          {u.name}
+          {u.status === "active" ? "" : "（敗退）"}
         </option>
       ))}
     </select>
   );
 }
 
-function MedalsSection({ view, send, userIds }: { view: AdminView; send: Send; userIds: string[] }) {
+function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
+  const users = view.users;
   const [initial, setInitial] = useState(String(view.medals.initialCount));
   const [t, setT] = useState({ from: "", to: "", owner: "", count: "1" });
   const [x, setX] = useState({ a: "", b: "", aOwner: "", aCount: "1", bOwner: "", bCount: "1" });
@@ -172,19 +183,19 @@ function MedalsSection({ view, send, userIds }: { view: AdminView; send: Send; u
       </div>
       <div>
         移動：
-        <UserSelect ids={userIds} value={t.from} onChange={(from) => setT({ ...t, from })} />→
-        <UserSelect ids={userIds} value={t.to} onChange={(to) => setT({ ...t, to })} />
-        メダルの種類 <UserSelect ids={userIds} value={t.owner} onChange={(owner) => setT({ ...t, owner })} />
+        <UserSelect users={users} value={t.from} onChange={(from) => setT({ ...t, from })} />→
+        <UserSelect users={users} value={t.to} onChange={(to) => setT({ ...t, to })} />
+        メダルの種類 <UserSelect users={users} value={t.owner} onChange={(owner) => setT({ ...t, owner })} />
         <input type="number" value={t.count} onChange={(e) => setT({ ...t, count: e.target.value })} style={{ width: 70 }} />枚
         <button onClick={() => send({ type: "medal/transfer", from: t.from, to: t.to, owner: t.owner, count: Number(t.count) })}>移動</button>
       </div>
       <div>
         交換：
-        <UserSelect ids={userIds} value={x.a} onChange={(a) => setX({ ...x, a })} />が
-        <UserSelect ids={userIds} value={x.aOwner} onChange={(aOwner) => setX({ ...x, aOwner })} />
+        <UserSelect users={users} value={x.a} onChange={(a) => setX({ ...x, a })} />が
+        <UserSelect users={users} value={x.aOwner} onChange={(aOwner) => setX({ ...x, aOwner })} />
         <input type="number" value={x.aCount} onChange={(e) => setX({ ...x, aCount: e.target.value })} style={{ width: 60 }} />枚 ⇔
-        <UserSelect ids={userIds} value={x.b} onChange={(b) => setX({ ...x, b })} />が
-        <UserSelect ids={userIds} value={x.bOwner} onChange={(bOwner) => setX({ ...x, bOwner })} />
+        <UserSelect users={users} value={x.b} onChange={(b) => setX({ ...x, b })} />が
+        <UserSelect users={users} value={x.bOwner} onChange={(bOwner) => setX({ ...x, bOwner })} />
         <input type="number" value={x.bCount} onChange={(e) => setX({ ...x, bCount: e.target.value })} style={{ width: 60 }} />枚
         <button
           onClick={() =>
@@ -200,40 +211,51 @@ function MedalsSection({ view, send, userIds }: { view: AdminView; send: Send; u
           交換
         </button>
       </div>
-      <details>
-        <summary>保有状況の一覧（行：持っている人 / 列：メダルの種類。セルをクリックで直接編集）</summary>
-        <table>
-          <thead>
-            <tr>
-              <th></th>
-              {userIds.map((id) => (
-                <th key={id}>{id}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {userIds.map((holder) => (
-              <tr key={holder}>
-                <th>{holder}</th>
-                {userIds.map((owner) => {
-                  const count = view.medals.holdings[holder]?.[owner] ?? 0;
-                  return (
-                    <td
-                      key={owner}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => {
-                        const v = prompt(`${holder} が持つ ${owner} のメダルの枚数`, String(count));
-                        if (v !== null) send({ type: "medal/set", holder, owner, count: Number(v) });
-                      }}
-                    >
-                      {count || <span className="muted">0</span>}
-                    </td>
-                  );
-                })}
+      <details open>
+        <summary>保有状況の一覧（行：持っている人 / 列：メダルの種類。セルをクリックで直接編集。赤い行・灰色の列は敗退者）</summary>
+        <div className="matrix">
+          <table>
+            <thead>
+              <tr>
+                <th>持っている人＼メダル</th>
+                {users.map((u) => (
+                  <th key={u.id} className={u.status === "active" ? "" : "invalid-col"}>
+                    {u.name}
+                  </th>
+                ))}
+                <th>有効合計</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {users.map((holder) => (
+                <tr key={holder.id} className={holder.status === "active" ? "" : "eliminated"}>
+                  <th>{holder.name}</th>
+                  {users.map((owner) => {
+                    const count = view.medals.holdings[holder.id]?.[owner.id] ?? 0;
+                    const cls = [holder.id === owner.id ? "self" : "", count === 0 ? "zero" : "", owner.status === "active" ? "" : "invalid-col"].join(" ");
+                    return (
+                      <td
+                        key={owner.id}
+                        className={cls}
+                        style={{ cursor: "pointer" }}
+                        title={`${holder.name} が持つ ${owner.name} のメダル`}
+                        onClick={() => {
+                          const v = prompt(`${holder.name} が持つ ${owner.name} のメダルの枚数`, String(count));
+                          if (v !== null) send({ type: "medal/set", holder: holder.id, owner: owner.id, count: Number(v) });
+                        }}
+                      >
+                        {count}
+                      </td>
+                    );
+                  })}
+                  <td>
+                    <b>{holder.validMedalCount}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </Section>
   );
@@ -260,7 +282,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
             {g.winner === gr.no && " 🏆"} 所持金 {gr.cash} / 密輸額 {gr.smuggled}
             <div>
               {gr.members.map((m) => (
-                <button key={m.id} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
+                <button key={m.id} className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
                   {m.name}
                 </button>
               ))}
@@ -294,7 +316,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
         {view.users
           .filter((u) => !assigned.has(u.id))
           .map((u) => (
-            <button key={u.id} onClick={() => send({ type: "game2/assign", userId: u.id, group: 0 })}>
+            <button key={u.id} className={elimClass(view, u.id)} onClick={() => send({ type: "game2/assign", userId: u.id, group: 0 })}>
               {u.name}
             </button>
           ))}
@@ -351,7 +373,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
               </thead>
               <tbody>
                 {room.members.map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} className={elimClass(view, m.id)}>
                     <td>
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
@@ -406,7 +428,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         {view.users
           .filter((u) => !assigned.has(u.id))
           .map((u) => (
-            <button key={u.id} onClick={() => send({ type: "game1/assign", userId: u.id, room: 0 })}>
+            <button key={u.id} className={elimClass(view, u.id)} onClick={() => send({ type: "game1/assign", userId: u.id, room: 0 })}>
               {u.name}
             </button>
           ))}

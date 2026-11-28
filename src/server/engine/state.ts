@@ -44,3 +44,8 @@ export function getUser(state: RootState, userId: UserId): User | undefined {
 export function activeUserIds(state: RootState): UserId[] {
   return state.userOrder.filter((id) => state.users[id]?.status === "active");
 }
+
+/** 画面や操作ログに出す名前（名前は重複しないので、名前だけで人を区別できる） */
+export function userName(state: RootState, userId: UserId): string {
+  return state.users[userId]?.name ?? userId;
+}

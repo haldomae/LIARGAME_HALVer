@@ -4,7 +4,7 @@ import type { Command } from "../../shared/commands";
 import type { Game1PlayerView } from "../../shared/games/game1";
 import { RULES } from "../../shared/rules";
 import type { PlayerView } from "../../shared/views";
-import { ErrorToast, SingleInputLogin, StatusBadge } from "../components/Common";
+import { ErrorToast, Modal, SingleInputLogin, StatusBadge } from "../components/Common";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 
@@ -47,8 +47,11 @@ export function PlayerPage() {
       </header>
 
       {view && panel === "medals" && (
-        <div className="panel">
-          <h2>メダル保有状況</h2>
+        <Modal title="メダル保有状況" onClose={() => setPanel(null)}>
+          <p>
+            有効なメダル：合計 <b>{view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}</b> 枚
+          </p>
+          {/* 並び順はサーバーで決める（有効なものが先・枚数の多い順） */}
           <table>
             <tbody>
               {view.medals.map((m) => (
@@ -60,15 +63,12 @@ export function PlayerPage() {
               ))}
             </tbody>
           </table>
-          <button onClick={() => setPanel(null)}>閉じる</button>
-        </div>
+        </Modal>
       )}
       {view && panel === "rules" && (
-        <div className="panel">
-          <h2>{RULES[view.screen].title}</h2>
+        <Modal title={RULES[view.screen].title} onClose={() => setPanel(null)}>
           <p>{RULES[view.screen].body}</p>
-          <button onClick={() => setPanel(null)}>閉じる</button>
-        </div>
+        </Modal>
       )}
 
       <main>{view ? <GameArea view={view} send={conn.send} /> : <p>読み込み中…</p>}</main>
