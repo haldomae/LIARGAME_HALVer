@@ -329,7 +329,12 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game1;
   const [ballots, setBallots] = useState("15");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [move, setMove] = useState({ from: "", to: "", count: "1" });
+  const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
+  // 勝者の確定ボタンは、人のいる全部屋で選択人数が設定どおりのときだけ押せる（最終判定はサーバー）
+  const pickedPerRoom = g.rooms.map((r) => r.members.filter((m) => selected.has(m.id)).length);
+  const canSettle = g.winnersPerRoom > 0 && g.rooms.every((r, i) => r.members.length === 0 || pickedPerRoom[i] === g.winnersPerRoom);
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
@@ -355,11 +360,27 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button disabled={selected.size === 0} onClick={() => send({ type: "game1/setBallots", userIds: [...selected], count: Number(ballots) })}>
           選択した人（{selected.size}人）に設定
         </button>
+        <span className="muted">（表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
+      </div>
+      <div>
+        票の移動：
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.from} onChange={(from) => setMove({ ...move, from })} />→
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.to} onChange={(to) => setMove({ ...move, to })} />
+        <input type="number" value={move.count} onChange={(e) => setMove({ ...move, count: e.target.value })} style={{ width: 60 }} />票
+        <button onClick={() => send({ type: "game1/transferBallots", from: move.from, to: move.to, count: Number(move.count) })}>移動</button>
+      </div>
+      <div>
+        勝者の人数：各部屋 <input type="number" value={winnersPerRoom} onChange={(e) => setWinnersPerRoom(e.target.value)} style={{ width: 60 }} />人
+        <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
+        <span className={g.winnersPerRoom > 0 ? "" : "muted"}>（現在：{g.winnersPerRoom > 0 ? `各部屋 ${g.winnersPerRoom} 人` : "未設定"}）</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
         {g.rooms.map((room) => (
           <div key={room.no} style={{ border: "1px solid #ccc", padding: 8 }}>
             <b>{room.name}</b>（{room.members.length}人）
+            <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
+              勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
+            </span>
             <table>
               <thead>
                 <tr>
@@ -382,7 +403,14 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                       {m.winner && " 🏆"}
                       {m.voted ? "" : <span className="muted">（未投票）</span>}
                     </td>
-                    <td>
+                    <td
+                      style={{ cursor: "pointer" }}
+                      title="使った票 / 配った票。クリックで配る票数を直接編集"
+                      onClick={() => {
+                        const v = prompt(`${m.name} に配る票数`, String(m.ballots));
+                        if (v !== null) send({ type: "game1/setBallots", userIds: [m.id], count: Number(v) });
+                      }}
+                    >
                       {m.used}/{m.ballots}
                     </td>
                     <td>{m.currentReceived}</td>
@@ -413,7 +441,8 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <div>
         <button
-          disabled={selected.size === 0}
+          disabled={!canSettle}
+          title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
             confirm(`選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）`) &&
             send({ type: "game1/settle", winners: [...selected] })

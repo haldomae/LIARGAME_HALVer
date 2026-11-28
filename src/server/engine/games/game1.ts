@@ -35,10 +35,12 @@ export interface Game1State {
   /** 管理者が直接操作した票数（累計得票に足す） */
   adjustments: Record<UserId, number>;
   winners: UserId[];
+  /** 各部屋の勝者の人数（0 は未設定）。勝者の確定は、全部屋でちょうどこの人数のときだけできる */
+  winnersPerRoom: number;
 }
 
 export function createGame1State(): Game1State {
-  return { phase: "setup", turn: 0, rooms: {}, ballots: {}, votes: {}, results: [], adjustments: {}, winners: [] };
+  return { phase: "setup", turn: 0, rooms: {}, ballots: {}, votes: {}, results: [], adjustments: {}, winners: [], winnersPerRoom: 0 };
 }
 
 const ROOM_NOS = [0, 1, 2] as const;
@@ -188,6 +190,22 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
           ? `${userName(draft, cmd.userIds[0]!)} の票数を ${cmd.count} 票に設定`
           : `${cmd.userIds.length} 人の票数を ${cmd.count} 票に設定`;
       }
+      case "game1/transferBallots": {
+        assertUser(draft, cmd.from);
+        assertUser(draft, cmd.to);
+        assertCount(cmd.count, "票数");
+        if (cmd.count === 0) throw new GameError("1票以上を指定してください");
+        if (cmd.from === cmd.to) throw new GameError("同じユーザーの間では票を移動できません");
+        const have = g.ballots[cmd.from] ?? 0;
+        if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の票は ${have} 票しかありません`);
+        g.ballots[cmd.from] = have - cmd.count;
+        g.ballots[cmd.to] = (g.ballots[cmd.to] ?? 0) + cmd.count;
+        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ票を ${cmd.count} 票移動`;
+      }
+      case "game1/setWinnersPerRoom":
+        assertCount(cmd.count, "勝者の人数");
+        g.winnersPerRoom = cmd.count;
+        return `英雄ゲームの勝者の人数を、各部屋 ${cmd.count} 人に設定`;
       case "game1/startTurn": {
         if (g.phase === "voting") throw new GameError("すでに投票中です");
         if (g.phase === "finished") throw new GameError("勝者が確定しています。続ける場合はフェーズを戻してください");
@@ -227,12 +245,21 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         if (cmd.phase !== "finished") g.winners = [];
         return `英雄ゲームのフェーズを ${cmd.phase} に変更`;
       case "game1/settle": {
-        if (cmd.winners.length === 0) throw new GameError("勝者を1人以上選んでください");
+        if (g.winnersPerRoom <= 0) throw new GameError("先に勝者の人数（各部屋）を設定してください");
         for (const id of cmd.winners) {
           assertUser(draft, id);
           if (g.rooms[id] === undefined) throw new GameError(`${userName(draft, id)} はどの部屋にも入っていません`);
         }
         const winners = new Set(cmd.winners);
+        // 人のいる部屋はすべて、勝者がちょうど設定した人数でないと確定できない
+        for (const room of ROOM_NOS) {
+          const members = roomMembers(draft, room);
+          if (members.length === 0) continue;
+          const n = members.filter((id) => winners.has(id)).length;
+          if (n !== g.winnersPerRoom) {
+            throw new GameError(`${ROOM_NAMES[room]}の勝者が ${n} 人です。各部屋 ${g.winnersPerRoom} 人ちょうどにしてください`);
+          }
+        }
         const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));
         for (const id of losers) {
           const user = draft.users[id]!;
@@ -263,6 +290,9 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       candidates: room === null ? [] : roomMembers(state, room).filter((id) => id !== userId).map((id) => member(state, id)),
       progress: room === null ? null : progress(state, room),
       ranking: room === null ? [] : ranking(state, room),
+      winnersPerRoom: g.winnersPerRoom,
+      // 勝者の確定後だけ、自分が勝ったか負けたかを返す
+      myResult: g.phase !== "finished" || room === null ? null : g.winners.includes(userId) ? "winner" : "loser",
     };
   },
 
@@ -282,6 +312,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       phase: g.phase,
       turn: g.turn,
       winners: g.winners,
+      winnersPerRoom: g.winnersPerRoom,
       rooms: ROOM_NOS.map((no) => ({
         no,
         name: ROOM_NAMES[no],

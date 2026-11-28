@@ -36,3 +36,8 @@ button.eliminated { background: #fde8e8; border: 1px solid #d66; color: #a00; }
 .matrix td.self { font-weight: bold; background: #eef6ff; }
 .matrix td.zero { color: #ccc; }
 .matrix .invalid-col { color: #bbb; }
+.invalid-text { color: #c33; font-weight: bold; }
+/* 勝ち負けの表示 */
+.result-banner { text-align: center; font-size: 32px; font-weight: bold; padding: 16px; border-radius: 8px; margin: 8px 0; }
+.result-banner.win { background: #fff4c2; color: #8a6d00; }
+.result-banner.lose { background: #fde8e8; color: #a00; }
