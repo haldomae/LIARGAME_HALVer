@@ -15,6 +15,7 @@ const SCREENS: { id: ScreenId; label: string }[] = [
   { id: "game1", label: "英雄ゲーム" },
   { id: "game2", label: "密輸ゲーム" },
   { id: "game3", label: "少数決" },
+  { id: "final", label: "最終結果" },
 ];
 
 export function AdminPage() {
@@ -63,6 +64,7 @@ const TABS = [
   { id: "game1", label: "英雄ゲーム" },
   { id: "game2", label: "密輸ゲーム" },
   { id: "game3", label: "少数決" },
+  { id: "final", label: "最終結果" },
   { id: "rules", label: "ルール" },
   { id: "logs", label: "操作ログ" },
 ] as const;
@@ -103,6 +105,7 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
       {tab === "game1" && <Game1Section view={view} send={send} />}
       {tab === "game2" && <Game2Section view={view} send={send} />}
       {tab === "game3" && <Game3Section view={view} send={send} />}
+      {tab === "final" && <FinalSection view={view} send={send} />}
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
@@ -118,6 +121,108 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
           </table>
         </Section>
       )}
+    </>
+  );
+}
+
+/** 最終結果：今のメダルの状況から勝者の候補を出し、勝者を確定・追加・変更する */
+function FinalSection({ view, send }: { view: AdminView; send: Send }) {
+  const f = view.final;
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(f.winners.map((w) => w.id)));
+  const [topN, setTopN] = useState("3");
+  const [addId, setAddId] = useState("");
+  const winnerIds = f.winners.map((w) => w.id);
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  const setWinners = (ids: string[]) => send({ type: "final/setWinners", userIds: ids });
+  return (
+    <>
+      <Section title="確定した勝者">
+        {f.winners.length === 0 ? (
+          <p className="muted">まだ確定していません</p>
+        ) : (
+          <table>
+            <tbody>
+              {f.winners.map((w) => (
+                <tr key={w.id} className={elimClass(view, w.id)}>
+                  <td>🏆 {w.name}</td>
+                  <td>有効なメダル {w.validCount} 枚</td>
+                  <td>
+                    <button onClick={() => setWinners(winnerIds.filter((id) => id !== w.id))}>勝者から外す</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div>
+          勝者に追加：
+          <UserSelect users={view.users.filter((u) => !winnerIds.includes(u.id))} value={addId} onChange={setAddId} />
+          <button disabled={!addId} onClick={() => (setWinners([...winnerIds, addId]), setAddId(""))}>
+            追加
+          </button>
+          <button disabled={f.winners.length === 0} onClick={() => confirm("確定した勝者をすべて取り消しますか？") && setWinners([])}>
+            すべて取り消す
+          </button>
+        </div>
+        <p className="muted">
+          プレイヤーと投影用画面に勝者を見せるには、上の「進行」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
+        </p>
+      </Section>
+
+      <Section title="勝者の候補（今のメダルの状況から）">
+        <p>
+          有効なメダル：<b>{f.validMedalTypes.length}</b> 種類
+          {f.validMedalTypes.length > 0 && `（${f.validMedalTypes.map((t) => `${t.ownerName}のメダル ${t.total}枚`).join("、")}）`}
+          {f.validMedalTypes.length > 1 && <span className="muted">　※ ルールでは、有効なメダルが1種類になったときに勝者を決めます</span>}
+        </p>
+        <div>
+          上位 <input type="number" value={topN} onChange={(e) => setTopN(e.target.value)} style={{ width: 60 }} /> 位までを
+          <button onClick={() => setSelected(new Set(f.candidates.filter((c) => c.rank <= Number(topN)).map((c) => c.id)))}>選択</button>
+          <button onClick={() => setSelected(new Set())}>選択を解除</button>
+          <button
+            disabled={selected.size === 0}
+            onClick={() => {
+              const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
+              if (confirm(`次の ${selected.size} 人を最終的な勝者に確定しますか？（今の勝者は置き換わります）\n${names.join("、")}`)) setWinners([...selected]);
+            }}
+          >
+            選んだ {selected.size} 人を勝者に確定
+          </button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>順位</th>
+              <th>名前</th>
+              <th>状態</th>
+              <th>有効なメダル</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.candidates.map((c) => (
+              <tr key={c.id} className={c.active ? "" : "eliminated"}>
+                <td>
+                  <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
+                </td>
+                <td>{c.rank}</td>
+                <td>
+                  {c.name}
+                  {winnerIds.includes(c.id) && " 🏆"}
+                </td>
+                <td>{c.active ? <span className="tag">有効</span> : <span className="tag eliminated">敗退</span>}</td>
+                <td>{c.validCount} 枚</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {f.candidates.length === 0 && <p className="muted">有効なメダルを持っている人がいません</p>}
+      </Section>
     </>
   );
 }

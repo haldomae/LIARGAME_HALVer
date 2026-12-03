@@ -30,4 +30,8 @@ export const DEFAULT_RULES: Record<ScreenId, RuleText> = {
       "オーナーが出す質問に Yes か No で答えます。少数派が勝ちです。" +
       "多数派になった時点で負けとなり、メダルが無効になります。同数の場合はそのターンは無効です。",
   },
+  final: {
+    title: "最終結果",
+    body: "最終的に有効なメダルを多く持っている人が勝者です。",
+  },
 };

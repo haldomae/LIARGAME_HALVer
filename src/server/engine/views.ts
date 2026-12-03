@@ -2,6 +2,7 @@
 import { DEFAULT_RULES } from "../../shared/rules";
 import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView } from "../../shared/views";
+import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
 import { medalEntries, medalRanking, validMedalCount } from "./core/medals";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
@@ -19,6 +20,8 @@ function playerGameView(state: RootState, userId: UserId): PlayerGameView {
       return game2.playerView(state, userId);
     case "game3":
       return game3.playerView(state, userId);
+    case "final":
+      return finalPlayerView(state, userId);
   }
 }
 
@@ -32,6 +35,8 @@ function screenGameView(state: RootState): ScreenGameView {
       return game2.screenView(state);
     case "game3":
       return game3.screenView(state);
+    case "final":
+      return finalScreenView(state);
   }
 }
 
@@ -67,6 +72,7 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>): A
     game1: game1.adminView(state),
     game2: game2.adminView(state),
     game3: game3.adminView(state),
+    final: finalAdminView(state),
     rules: Object.fromEntries(
       (Object.keys(state.rules) as ScreenId[]).map((id) => {
         const r = state.rules[id];

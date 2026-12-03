@@ -1,6 +1,7 @@
 // コマンドを担当モジュールへ振り分ける
 import type { Command } from "../../shared/commands";
 import type { Actor } from "./actor";
+import { handleFinalCommand } from "./core/final";
 import { handleFlowCommand } from "./core/flow";
 import { handleMedalCommand } from "./core/medals";
 import { handleRuleCommand } from "./core/rules";
@@ -23,6 +24,8 @@ export function applyCommand(draft: RootState, actor: Actor, cmd: Without<Comman
       return handleMedalCommand(draft, actor, cmd as Parameters<typeof handleMedalCommand>[2]);
     case "flow":
       return handleFlowCommand(draft, actor, cmd as Parameters<typeof handleFlowCommand>[2]);
+    case "final":
+      return handleFinalCommand(draft, actor, cmd as Parameters<typeof handleFinalCommand>[2]);
     case "rules":
       return handleRuleCommand(draft, actor, cmd as Parameters<typeof handleRuleCommand>[2]);
     case "game1":
