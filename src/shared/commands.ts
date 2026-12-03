@@ -34,6 +34,12 @@ export type FlowCommand =
   /** 全員の画面を切り替える */
   { type: "flow/setScreen"; screen: ScreenId };
 
+export type RuleCommand =
+  /** ルールの文章を書き換える */
+  | { type: "rules/set"; screen: ScreenId; title: string; body: string }
+  /** ルールの文章を初期値に戻す */
+  | { type: "rules/reset"; screen: ScreenId };
+
 export type AdminCommand =
   /** 直前の操作を取り消す */
   { type: "admin/undo" };
@@ -42,6 +48,7 @@ export type Command =
   | UserCommand
   | MedalCommand
   | FlowCommand
+  | RuleCommand
   | AdminCommand
   | Game1Command
   | Game2Command

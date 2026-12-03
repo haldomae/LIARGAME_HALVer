@@ -3,6 +3,7 @@ import type { Command } from "../../shared/commands";
 import type { Actor } from "./actor";
 import { handleFlowCommand } from "./core/flow";
 import { handleMedalCommand } from "./core/medals";
+import { handleRuleCommand } from "./core/rules";
 import { handleUserCommand } from "./core/users";
 import { GameError } from "./errors";
 import { game1 } from "./games/game1";
@@ -22,6 +23,8 @@ export function applyCommand(draft: RootState, actor: Actor, cmd: Without<Comman
       return handleMedalCommand(draft, actor, cmd as Parameters<typeof handleMedalCommand>[2]);
     case "flow":
       return handleFlowCommand(draft, actor, cmd as Parameters<typeof handleFlowCommand>[2]);
+    case "rules":
+      return handleRuleCommand(draft, actor, cmd as Parameters<typeof handleRuleCommand>[2]);
     case "game1":
       return game1.handle(draft, actor, cmd as Parameters<typeof game1.handle>[2]);
     case "game2":

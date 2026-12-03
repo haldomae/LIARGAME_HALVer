@@ -1,7 +1,13 @@
-// 右上のルールボタンで表示する文章。画面IDごとに用意する
+// 右上のルールボタンで表示する文章の初期値。画面IDごとに用意する
+// 管理画面から書き換えられる（書き換えた内容はサーバーの状態に保存される）
 import type { ScreenId } from "./types";
 
-export const RULES: Record<ScreenId, { title: string; body: string }> = {
+export interface RuleText {
+  title: string;
+  body: string;
+}
+
+export const DEFAULT_RULES: Record<ScreenId, RuleText> = {
   waiting: {
     title: "待機中",
     body: "次のゲームが始まるまでお待ちください。メダルは右上のボタンから確認できます。",

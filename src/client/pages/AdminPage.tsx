@@ -63,6 +63,7 @@ const TABS = [
   { id: "game1", label: "英雄ゲーム" },
   { id: "game2", label: "密輸ゲーム" },
   { id: "game3", label: "少数決" },
+  { id: "rules", label: "ルール" },
   { id: "logs", label: "操作ログ" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -102,6 +103,7 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
       {tab === "game1" && <Game1Section view={view} send={send} />}
       {tab === "game2" && <Game2Section view={view} send={send} />}
       {tab === "game3" && <Game3Section view={view} send={send} />}
+      {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
           <table>
@@ -117,6 +119,41 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
         </Section>
       )}
     </>
+  );
+}
+
+function RulesSection({ view, send }: { view: AdminView; send: Send }) {
+  return (
+    <Section title="ルール（プレイヤーが右上の［ルール］ボタンで見る文章。今表示中の画面のルールが出る）">
+      {SCREENS.map((s) => (
+        // 保存後にサーバーの内容で入力欄を作り直す
+        <RuleEditor key={`${s.id}:${view.rules[s.id].title}:${view.rules[s.id].body}`} screen={s.id} label={s.label} rule={view.rules[s.id]} send={send} />
+      ))}
+    </Section>
+  );
+}
+
+function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: string; rule: AdminView["rules"][ScreenId]; send: Send }) {
+  const [title, setTitle] = useState(rule.title);
+  const [body, setBody] = useState(rule.body);
+  const dirty = title !== rule.title || body !== rule.body;
+  return (
+    <div style={{ borderTop: "1px solid #ddd", padding: "8px 0" }}>
+      <b>{label}</b> {rule.edited ? <span className="tag">変更済み</span> : <span className="muted">（初期値）</span>}
+      <div>
+        見出し <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: 300 }} />
+      </div>
+      <textarea rows={4} style={{ width: "100%" }} value={body} onChange={(e) => setBody(e.target.value)} />
+      <button disabled={!dirty} onClick={() => send({ type: "rules/set", screen, title, body })}>
+        保存
+      </button>
+      <button disabled={!dirty} onClick={() => (setTitle(rule.title), setBody(rule.body))}>
+        編集を取り消す
+      </button>
+      <button disabled={!rule.edited} onClick={() => confirm(`「${label}」のルールを初期値に戻しますか？`) && send({ type: "rules/reset", screen })}>
+        初期値に戻す
+      </button>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 // 役割ごとの画面データを作る。ここで「その人に見せてよい情報」だけを選ぶ
-import type { UserId } from "../../shared/types";
+import { DEFAULT_RULES } from "../../shared/rules";
+import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView } from "../../shared/views";
 import { medalEntries, medalRanking, validMedalCount } from "./core/medals";
 import { game1 } from "./games/game1";
@@ -43,12 +44,13 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     me,
     screen: state.screen,
     medals: medalEntries(state, userId),
+    rule: state.rules[state.screen],
     game: playerGameView(state, userId),
   };
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), medalRanking: medalRanking(state) };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: medalRanking(state) };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>): AdminView {
@@ -65,6 +67,13 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>): A
     game1: game1.adminView(state),
     game2: game2.adminView(state),
     game3: game3.adminView(state),
+    rules: Object.fromEntries(
+      (Object.keys(state.rules) as ScreenId[]).map((id) => {
+        const r = state.rules[id];
+        const d = DEFAULT_RULES[id];
+        return [id, { ...r, edited: r.title !== d.title || r.body !== d.body }];
+      }),
+    ) as AdminView["rules"],
     logs: session.data.logs.slice(-50).reverse(),
     canUndo: session.canUndo,
   };

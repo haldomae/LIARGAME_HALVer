@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_RULES } from "../../shared/rules";
 import { createInitialState, normalizeState } from "./state";
 import { Session, createSessionData } from "./session";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./views";
@@ -28,6 +29,7 @@ describe("保存データの互換", () => {
     expect(state.game2.lastSmuggle).toBeNull();
     expect(state.game3).toMatchObject({ totalTurns: 0, ownerId: null, answers: {}, results: [] });
     expect(state.users.u1?.name).toBe("一郎");
+    expect(state.rules.game1).toEqual(DEFAULT_RULES.game1);
 
     const data = createSessionData();
     data.state = state;

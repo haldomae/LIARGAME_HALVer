@@ -1,5 +1,6 @@
 // サーバーから役割ごとに送られる「画面に必要なデータ」
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
+import type { RuleText } from "./rules";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
 import type { Game2AdminView, Game2PlayerView, Game2ScreenView } from "./games/game2";
@@ -27,6 +28,8 @@ export interface PlayerView {
   screen: ScreenId;
   /** 右上ボタンで見るメダル一覧（0枚の種類は含めない） */
   medals: MedalEntry[];
+  /** 右上ボタンで見る、今の画面のルール */
+  rule: RuleText;
   game: PlayerGameView;
 }
 
@@ -41,6 +44,7 @@ export interface ScreenView {
   role: "screen";
   screen: ScreenId;
   game: ScreenGameView;
+  rule: RuleText;
   medalRanking: MedalRankingEntry[];
 }
 
@@ -62,6 +66,8 @@ export interface AdminView {
   game1: Game1AdminView;
   game2: Game2AdminView;
   game3: Game3AdminView;
+  /** 画面ごとのルールの文章（default は初期値。変更されているか見分けるため） */
+  rules: Record<ScreenId, RuleText & { edited: boolean }>;
   logs: LogEntry[];
   canUndo: boolean;
 }

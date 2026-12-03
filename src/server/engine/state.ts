@@ -1,4 +1,5 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
+import { DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -19,6 +20,8 @@ export interface RootState {
   userOrder: UserId[];
   medals: MedalState;
   screen: ScreenId;
+  /** 画面ごとのルールの文章（管理者が書き換えられる） */
+  rules: Record<ScreenId, RuleText>;
   game1: Game1State;
   game2: Game2State;
   game3: Game3State;
@@ -31,6 +34,7 @@ export function createInitialState(): RootState {
     userOrder: [],
     medals: { initialCount: 10, holdings: {} },
     screen: "waiting",
+    rules: structuredClone(DEFAULT_RULES),
     game1: createGame1State(),
     game2: createGame2State(),
     game3: createGame3State(),
@@ -63,6 +67,7 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
+    rules: { ...init.rules, ...s.rules },
     game1: { ...init.game1, ...s.game1 },
     game2: { ...init.game2, ...s.game2 },
     game3: { ...init.game3, ...s.game3 },

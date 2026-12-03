@@ -1,6 +1,5 @@
 // 投影用画面（デバッグ用）。プロジェクターに映す想定
 import { useState } from "react";
-import { RULES } from "../../shared/rules";
 import type { ScreenView } from "../../shared/views";
 import { SingleInputLogin, StatusBadge } from "../components/Common";
 import { Game2Board } from "../components/Game2Board";
@@ -23,7 +22,7 @@ export function ScreenPage() {
       <p style={{ textAlign: "right" }}>
         <StatusBadge status={conn.status} />
       </p>
-      <h1>{RULES[view.screen].title}</h1>
+      <h1>{view.rule.title}</h1>
       {game.screen === "game2" && <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} />}
       {game.screen === "game1" && (
         <>
