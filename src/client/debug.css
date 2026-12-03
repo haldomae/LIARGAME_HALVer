@@ -72,3 +72,7 @@ button.eliminated { background: #fde8e8; border: 1px solid #d66; color: #a00; }
 @keyframes g2-float { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
 @keyframes g2-banner { 0% { opacity: 0; transform: scale(.6); } 8% { opacity: 1; transform: scale(1.08); } 14% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
 .answer-btn { font-size: 32px; padding: 32px 0; font-weight: bold; }
+/* 管理画面のタブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #333; margin-bottom: 12px; }
+.tabs button { margin: 0; border: 1px solid #ccc; border-bottom: none; border-radius: 6px 6px 0 0; background: #eee; padding: 8px 14px; }
+.tabs button.active { background: #333; color: #fff; border-color: #333; }

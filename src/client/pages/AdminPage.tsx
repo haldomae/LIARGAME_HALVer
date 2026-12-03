@@ -56,10 +56,30 @@ type Send = (c: Command) => void;
 /** 敗退者なら "eliminated"（色で見分けるためのクラス名） */
 const elimClass = (view: AdminView, id: string) => (view.users.find((u) => u.id === id)?.status === "eliminated" ? "eliminated" : "");
 
+/** 管理画面のタブ。選んだタブはブラウザに保存し、リロードしても同じタブを開く */
+const TABS = [
+  { id: "users", label: "ユーザー" },
+  { id: "medals", label: "メダル" },
+  { id: "game1", label: "英雄ゲーム" },
+  { id: "game2", label: "密輸ゲーム" },
+  { id: "game3", label: "少数決" },
+  { id: "logs", label: "操作ログ" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+const TAB_KEY = "liargame.adminTab";
+
 function AdminBody({ view, send }: { view: AdminView; send: Send }) {
-  const userIds = view.users.map((u) => u.id);
+  const [tab, setTab] = useState<TabId>(() => {
+    const saved = load(TAB_KEY);
+    return TABS.some((t) => t.id === saved) ? (saved as TabId) : "users";
+  });
+  const select = (id: TabId) => {
+    save(TAB_KEY, id);
+    setTab(id);
+  };
   return (
     <>
+      {/* 画面の切り替えはどのタブからでも使えるように、常に上に出す */}
       <Section title="進行（全員の画面を切り替え）">
         {SCREENS.map((s) => (
           <button key={s.id} className={view.screen === s.id ? "active" : ""} onClick={() => send({ type: "flow/setScreen", screen: s.id })}>
@@ -68,25 +88,34 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
         ))}
       </Section>
 
-      <UsersSection view={view} send={send} />
-      <MedalsSection view={view} send={send} />
-      <Game1Section view={view} send={send} />
-      <Game2Section view={view} send={send} />
+      <nav className="tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => select(t.id)}>
+            {t.label}
+            {view.screen === t.id && " ●"}
+          </button>
+        ))}
+      </nav>
 
-      <Game3Section view={view} send={send} />
-
-      <Section title="操作ログ（新しい順）">
-        <table>
-          <tbody>
-            {view.logs.map((l) => (
-              <tr key={l.seq}>
-                <td className="muted">{new Date(l.at).toLocaleTimeString()}</td>
-                <td>{l.summary}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
+      {tab === "users" && <UsersSection view={view} send={send} />}
+      {tab === "medals" && <MedalsSection view={view} send={send} />}
+      {tab === "game1" && <Game1Section view={view} send={send} />}
+      {tab === "game2" && <Game2Section view={view} send={send} />}
+      {tab === "game3" && <Game3Section view={view} send={send} />}
+      {tab === "logs" && (
+        <Section title="操作ログ（新しい順）">
+          <table>
+            <tbody>
+              {view.logs.map((l) => (
+                <tr key={l.seq}>
+                  <td className="muted">{new Date(l.at).toLocaleTimeString()}</td>
+                  <td>{l.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
     </>
   );
 }
