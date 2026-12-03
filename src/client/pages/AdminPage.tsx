@@ -541,6 +541,52 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   );
 }
 
+/** 少数決の終了後、勝ち残った人を選んで確定する（選び直して確定し直すこともできる） */
+function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
+  const g = view.game3;
+  // 初期の選択：確定済みならその人たち、まだなら今有効な人
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(g.survivors.length > 0 ? g.survivors : view.users.filter((u) => u.status === "active").map((u) => u.id)),
+  );
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
+  return (
+    <details open={g.phase === "result" || g.phase === "finished"}>
+      <summary>
+        勝ち残りの確定{g.survivors.length > 0 && `（確定済み：${g.survivors.length}人）`}
+      </summary>
+      <p className="muted">選んだ人は有効（敗退していれば復活）、それ以外の有効な人は敗退になります。確定後、プレイヤーと投影用画面に勝ち残りを表示します。</p>
+      <div>
+        {view.users.map((u) => (
+          <label key={u.id} className={u.status === "active" ? "" : "eliminated"} style={{ marginRight: 12, whiteSpace: "nowrap" }}>
+            <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u.id)} />
+            {u.name}
+            {u.status === "active" ? "" : "（敗退）"}
+            {g.survivors.includes(u.id) && " 🏆"}
+          </label>
+        ))}
+      </div>
+      <button onClick={() => setSelected(new Set(view.users.filter((u) => u.status === "active").map((u) => u.id)))}>今有効な人を選ぶ</button>
+      <button onClick={() => setSelected(new Set())}>選択を解除</button>
+      <button
+        disabled={selected.size === 0}
+        onClick={() =>
+          confirm(`次の ${selected.size} 人を勝ち残りに確定しますか？（それ以外の有効な人は敗退）
+${names.join("、")}`) &&
+          send({ type: "game3/settle", survivors: [...selected] })
+        }
+      >
+        選んだ {selected.size} 人を勝ち残りに確定
+      </button>
+    </details>
+  );
+}
+
 function Game3Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game3;
   const [turns, setTurns] = useState(String(g.totalTurns || 3));
@@ -589,6 +635,7 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
           </tbody>
         </table>
       </details>
+      <Game3Survivors view={view} send={send} />
       <details>
         <summary>これまでの結果</summary>
         <ol>

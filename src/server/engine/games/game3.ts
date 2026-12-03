@@ -1,5 +1,5 @@
 // ゲーム3：少数決
-// 参加者は敗退した人も含めた全ユーザー。オーナー（1名）が出す Yes / No の質問に答え、少数派が勝ち。
+// 参加者は敗退した人も含めた全ユーザー（オーナーも投票する）。オーナー（1名）が出す Yes / No の質問に答え、少数派が勝ち。
 // 有効なユーザーが多数派になると、その場で敗退する。敗退者の票も多数・少数の判定に数える
 import type {
   Game3AdminView,
@@ -41,18 +41,20 @@ export interface Game3State {
   /** 今のターンの投票。ユーザーID → Yes / No */
   answers: Record<UserId, Game3Answer>;
   results: Game3TurnResult[];
+  /** 管理者が確定した勝ち残りの人（未確定なら空） */
+  survivors: UserId[];
 }
 
 export function createGame3State(): Game3State {
-  return { phase: "setup", turn: 0, totalTurns: 0, ownerId: null, question: "", answers: {}, results: [] };
+  return { phase: "setup", turn: 0, totalTurns: 0, ownerId: null, question: "", answers: {}, results: [], survivors: [] };
 }
 
 const MAX_QUESTION_LENGTH = 200;
 const ANSWER_LABEL = { yes: "Yes", no: "No" } as const;
 
-/** 投票できる人（敗退者を含む全ユーザー。オーナーを除く） */
+/** 投票できる人（敗退者とオーナーを含む全ユーザー） */
 function voterIds(state: RootState): UserId[] {
-  return state.userOrder.filter((id) => id !== state.game3.ownerId);
+  return state.userOrder;
 }
 
 function count(state: RootState): { yes: number; no: number } {
@@ -97,12 +99,18 @@ function currentResult(state: RootState): Game3TurnResult | null {
   return last && last.turn === g.turn ? last : null;
 }
 
-function myOutcome(state: RootState, userId: UserId, r: Game3TurnResult): Game3MyOutcome {
-  if (state.game3.ownerId === userId) return "owner";
+function myOutcome(userId: UserId, r: Game3TurnResult): Game3MyOutcome {
   const mine = r.answers[userId];
   if (!mine) return "no_answer";
   if (r.majority === null) return "void";
   return mine === r.majority ? "majority" : "minority";
+}
+
+/** 勝ち残った人の名前。確定して終了したときだけ見せる */
+function survivorNames(state: RootState): string[] | null {
+  const g = state.game3;
+  if (g.phase !== "finished" || g.survivors.length === 0) return null;
+  return g.survivors.map((id) => userName(state, id));
 }
 
 export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, Game3AdminView> = {
@@ -113,7 +121,6 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       const voter = requirePlayer(actor);
       if (draft.screen !== "game3") throw new GameError("今は少数決の時間ではありません");
       if (g.phase !== "voting") throw new GameError("今は投票できません");
-      if (g.ownerId === voter) throw new GameError("オーナーは投票できません");
       if (cmd.answer !== "yes" && cmd.answer !== "no") throw new GameError("Yes か No で答えてください");
       g.answers[voter] = cmd.answer;
       return `${userName(draft, voter)} が投票`;
@@ -139,8 +146,6 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       case "game3/setOwner": {
         if (cmd.userId !== null && !draft.users[cmd.userId]) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
         g.ownerId = cmd.userId;
-        // オーナーは投票しないので、すでに入れていた票は取り消す
-        if (cmd.userId !== null) delete g.answers[cmd.userId];
         return cmd.userId === null ? "少数決のオーナーを解除" : `少数決のオーナーを ${userName(draft, cmd.userId)} に設定`;
       }
       case "game3/setTotalTurns":
@@ -193,6 +198,29 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       case "game3/setPhase":
         g.phase = cmd.phase;
         return `少数決のフェーズを ${cmd.phase} に変更`;
+      case "game3/settle": {
+        if (g.phase === "voting" || g.phase === "closed") throw new GameError("投票中のターンがあります。先に締め切って結果を発表してください");
+        if (!Array.isArray(cmd.survivors) || cmd.survivors.length === 0) throw new GameError("勝ち残った人を1人以上選んでください");
+        for (const id of cmd.survivors) {
+          if (!draft.users[id]) throw new GameError(`ユーザー「${id}」は存在しません`);
+        }
+        const survivors = new Set(cmd.survivors);
+        for (const id of draft.userOrder) {
+          const user = draft.users[id]!;
+          if (survivors.has(id)) {
+            if (user.status !== "active") {
+              user.status = "active";
+              user.eliminatedIn = null;
+            }
+          } else if (user.status === "active") {
+            user.status = "eliminated";
+            user.eliminatedIn = "game3";
+          }
+        }
+        g.survivors = draft.userOrder.filter((id) => survivors.has(id));
+        g.phase = "finished";
+        return `少数決を終了し、勝ち残りを確定：${g.survivors.map((id) => userName(draft, id)).join("、")}`;
+      }
     }
   },
 
@@ -209,10 +237,12 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       isOwner,
       question: questionIsPublic(g.phase) || isOwner ? g.question || null : null,
       myAnswer: g.answers[userId] ?? null,
-      canAnswer: g.phase === "voting" && !isOwner,
+      canAnswer: g.phase === "voting",
       progress: progress(state),
       result: r ? resultView(state, r) : null,
-      myOutcome: r ? myOutcome(state, userId, r) : null,
+      myOutcome: r ? myOutcome(userId, r) : null,
+      survivorNames: survivorNames(state),
+      mySurvival: survivorNames(state) === null ? null : g.survivors.includes(userId) ? "survivor" : "eliminated",
     };
   },
 
@@ -228,6 +258,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       question: questionIsPublic(g.phase) ? g.question || null : null,
       progress: progress(state),
       result: r ? resultView(state, r) : null,
+      survivorNames: survivorNames(state),
     };
   },
 
@@ -249,6 +280,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         answer: g.answers[id] ?? null,
       })),
       history: g.results.map((r) => resultView(state, r)),
+      survivors: g.survivors,
     };
   },
 };

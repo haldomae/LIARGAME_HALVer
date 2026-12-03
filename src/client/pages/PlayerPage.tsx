@@ -216,9 +216,7 @@ function Game3Area({ game, send }: { game: Game3PlayerView; send: (c: Command) =
       {game.question && game.phase !== "question" && <p className="big">Q. {game.question}</p>}
 
       {game.phase === "voting" &&
-        (game.isOwner ? (
-          <p>あなたはオーナーなので投票しません。</p>
-        ) : game.myAnswer === null ? (
+        (game.myAnswer === null ? (
           <div className="grid2">
             <button className="answer-btn" onClick={() => send({ type: "game3/answer", answer: "yes" })}>
               Yes
@@ -243,11 +241,7 @@ function Game3Area({ game, send }: { game: Game3PlayerView; send: (c: Command) =
         <div>
           <p className="big">投票完了</p>
           <p>
-            {game.isOwner
-              ? "あなたはオーナーです。"
-              : game.myAnswer
-                ? `あなたは ${ANSWER_LABEL[game.myAnswer]} に入れました。`
-                : "あなたは投票しませんでした。"}
+            {game.myAnswer ? `あなたは ${ANSWER_LABEL[game.myAnswer]} に入れました。` : "あなたは投票しませんでした。"}
             結果の発表をお待ちください。
           </p>
         </div>
@@ -264,6 +258,17 @@ function Game3Area({ game, send }: { game: Game3PlayerView; send: (c: Command) =
           {game.myOutcome === "void" && <div className="result-banner">同数のため無効です</div>}
           {game.myOutcome === "no_answer" && <p className="muted">あなたは投票しませんでした</p>}
           {r.eliminatedNames.length > 0 && <p className="muted">このターンの敗退者：{r.eliminatedNames.join("、")}</p>}
+        </div>
+      )}
+
+      {game.survivorNames && (
+        <div>
+          {game.mySurvival === "survivor" ? (
+            <div className="result-banner win">🏆 あなたは勝ち残りました</div>
+          ) : (
+            <div className="result-banner lose">少数決は終了しました</div>
+          )}
+          <p>勝ち残った人：{game.survivorNames.join("、")}</p>
         </div>
       )}
 

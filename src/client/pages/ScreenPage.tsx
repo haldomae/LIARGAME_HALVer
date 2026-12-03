@@ -73,6 +73,13 @@ export function ScreenPage() {
               {game.result.eliminatedNames.length > 0 && <p>敗退：{game.result.eliminatedNames.join("、")}</p>}
             </>
           )}
+          {game.survivorNames && (
+            <div className="result-banner win">
+              🏆 勝ち残り
+              <br />
+              {game.survivorNames.join("、")}
+            </div>
+          )}
         </section>
       )}
       {game.screen === "waiting" && (
