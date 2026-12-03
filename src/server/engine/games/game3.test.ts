@@ -53,15 +53,16 @@ describe("ゲーム3：少数決", () => {
     expect(s.state.game3.question).toBe("投票中に管理者が修正");
   });
 
-  it("オーナーは投票できない。他の人は締切まで変更でき、他人の投票は見えない", () => {
+  it("オーナーも投票できる。締切まで変更でき、他人の投票は見えない", () => {
     const s = votingSession();
-    expect(() => answer(s, "o", "yes")).toThrow("オーナーは投票できません");
+    answer(s, "o", "yes");
+    expect(playerGame(s, "o")).toMatchObject({ myAnswer: "yes", canAnswer: true });
     answer(s, "a", "yes");
     answer(s, "a", "no");
     answer(s, "b", "yes");
     expect(playerGame(s, "a").myAnswer).toBe("no");
     const viewB = playerGame(s, "b");
-    expect(viewB.progress).toEqual({ answered: 2, total: 4 });
+    expect(viewB.progress).toEqual({ answered: 3, total: 5 });
     expect(viewB.result).toBeNull();
     expect(JSON.stringify(viewB)).not.toContain('"no"');
     expect(screenGame(s).result).toBeNull();
@@ -94,7 +95,46 @@ describe("ゲーム3：少数決", () => {
     expect(screenGame(s).result).toMatchObject({ yes: 3, no: 1, majority: "yes", eliminatedNames: ["名前a", "名前c"] });
     expect(playerGame(s, "a").myOutcome).toBe("majority");
     expect(playerGame(s, "b").myOutcome).toBe("minority");
-    expect(playerGame(s, "o").myOutcome).toBe("owner");
+    expect(playerGame(s, "o").myOutcome).toBe("no_answer");
+  });
+
+  it("オーナーの票も多数派・少数派の判定に数え、多数派ならオーナーも敗退する", () => {
+    const s = votingSession();
+    answer(s, "o", "yes");
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(screenGame(s).result).toMatchObject({ yes: 2, no: 1, majority: "yes" });
+    expect(s.state.users.o).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+    expect(playerGame(s, "o").myOutcome).toBe("majority");
+  });
+
+  it("勝ち残った人を確定すると、選んだ人は有効（敗退者は復活）、それ以外の有効な人は敗退になる", () => {
+    const s = votingSession();
+    run(s, { type: "user/setStatus", userId: "d", status: "eliminated" });
+    run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/settle", survivors: ["a", "d"] });
+    expect(s.state.game3).toMatchObject({ phase: "finished", survivors: ["a", "d"] });
+    expect(s.state.users.a?.status).toBe("active");
+    expect(s.state.users.d).toMatchObject({ status: "active", eliminatedIn: null });
+    for (const id of ["o", "b", "c"]) expect(s.state.users[id]).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+    expect(screenGame(s).survivorNames).toEqual(["名前a", "名前d"]);
+    expect(playerGame(s, "a").mySurvival).toBe("survivor");
+    expect(playerGame(s, "b").mySurvival).toBe("eliminated");
+
+    // 選び直すと、外した人は敗退、加えた人は復活する
+    run(s, { type: "game3/settle", survivors: ["b"] });
+    expect(s.state.users.b?.status).toBe("active");
+    expect(s.state.users.a).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+  });
+
+  it("勝ち残りは、確定するまで見せない。投票中は確定できず、1人以上選ぶ必要がある", () => {
+    const s = votingSession();
+    expect(playerGame(s, "a").survivorNames).toBeNull();
+    expect(() => run(s, { type: "game3/settle", survivors: ["a"] })).toThrow("投票中のターンがあります");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(() => run(s, { type: "game3/settle", survivors: [] })).toThrow("1人以上");
+    expect(() => run(s, { type: "game3/settle", survivors: ["zzz"] })).toThrow("存在しません");
+    expect(() => s.dispatch(player("a"), { type: "game3/settle", survivors: ["a"] })).toThrow("管理者のみ");
   });
 
   it("同数のときはそのターンは無効で、誰も敗退しない", () => {

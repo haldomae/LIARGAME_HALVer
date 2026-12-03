@@ -5,7 +5,7 @@ export type Game3Answer = "yes" | "no";
 
 /**
  * setup = 準備中 / question = オーナーが質問を入力中 / voting = 投票中
- * closed = 投票完了（締切。結果はまだ見せない） / result = 投票結果 / finished = 終了
+ * closed = 投票完了（締切。結果はまだ見せない） / result = 投票結果 / finished = 終了（勝ち残った人を確定）
  * 進行は question → voting → closed → result を繰り返す
  */
 export type Game3Phase = "setup" | "question" | "voting" | "closed" | "result" | "finished";
@@ -21,14 +21,19 @@ export type Game3Command =
   | { type: "game3/setQuestion"; text: string }
   /** 投票を始める */
   | { type: "game3/openVoting" }
-  /** プレイヤーの投票（オーナーは投票できない。締切までは変更できる） */
+  /** プレイヤーの投票（オーナーも投票できる。締切までは変更できる） */
   | { type: "game3/answer"; answer: Game3Answer }
   /** 投票を締め切る（投票完了。結果はまだ見せない） */
   | { type: "game3/close" }
   /** 投票結果を発表する。有効なユーザーのうち多数派に入れた人を敗退にする。同数ならそのターンは無効 */
   | { type: "game3/reveal" }
   /** フェーズを直接変更する（操作を間違えたときの修正用） */
-  | { type: "game3/setPhase"; phase: Game3Phase };
+  | { type: "game3/setPhase"; phase: Game3Phase }
+  /**
+   * ゲームを終え、勝ち残った人を確定する。選んだ人は有効（敗退していれば復活）、それ以外の有効な人は敗退にする
+   * 確定し直すこともできる（選び直した内容で同じ処理をやり直す）
+   */
+  | { type: "game3/settle"; survivors: UserId[] };
 
 export interface Game3Progress {
   answered: number;
@@ -50,9 +55,9 @@ export interface Game3ResultView {
 /**
  * プレイヤーから見た自分の結果
  * minority = 少数派（勝ち） / majority = 多数派（負け） / void = 同数で無効
- * no_answer = 投票しなかった / owner = オーナー
+ * no_answer = 投票しなかった
  */
-export type Game3MyOutcome = "minority" | "majority" | "void" | "no_answer" | "owner";
+export type Game3MyOutcome = "minority" | "majority" | "void" | "no_answer";
 
 export interface Game3PlayerView {
   screen: "game3";
@@ -71,6 +76,10 @@ export interface Game3PlayerView {
   /** 結果発表後だけ入る */
   result: Game3ResultView | null;
   myOutcome: Game3MyOutcome | null;
+  /** 勝ち残った人（確定後だけ入る） */
+  survivorNames: string[] | null;
+  /** 確定後の自分の結果。survivor = 勝ち残り / eliminated = 敗退 */
+  mySurvival: "survivor" | "eliminated" | null;
 }
 
 export interface Game3ScreenView {
@@ -83,6 +92,8 @@ export interface Game3ScreenView {
   question: string | null;
   progress: Game3Progress | null;
   result: Game3ResultView | null;
+  /** 勝ち残った人（確定後だけ入る） */
+  survivorNames: string[] | null;
 }
 
 export interface Game3AdminAnswerRow {
@@ -103,4 +114,6 @@ export interface Game3AdminView {
   no: number;
   answers: Game3AdminAnswerRow[];
   history: Game3ResultView[];
+  /** 確定した勝ち残りの人（未確定なら空） */
+  survivors: UserId[];
 }
