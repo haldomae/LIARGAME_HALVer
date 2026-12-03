@@ -10,7 +10,11 @@
     "run_worker_first": ["/ws"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }],
+    // デプロイしたら、接続中の Durable Object もすぐ新しいコードに切り替える。
+    // 標準（deferred）だと最大5分は古いコードのまま動き、新しい画面と古いサーバーが混ざって壊れることがある。
+    // 切り替え時に接続は一度切れるが、画面は自動で再接続する
+    "code_update_strategy": { "mode": "immediate" }
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
   // 管理キー（ADMIN_KEY）はローカルでは .dev.vars、本番では `wrangler secret put ADMIN_KEY` で設定する

@@ -59,6 +59,9 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
 - **保存データの互換**：読み込み時に `normalizeState`（`state.ts`）で足りない項目を初期値で補う
   - 機能追加で `RootState` に項目を足しても、本番の保存データ（古い形）をそのまま読める
   - 項目を足すときは `create*State()` に初期値を書く。項目の**名前や意味を変える**ときは補うだけでは足りないので、`normalizeState` に変換を書く
+- **デプロイ時のコード切り替え**：`wrangler.jsonc` の `code_update_strategy` を `immediate` にしている
+  - 標準（deferred）では、接続中の Durable Object は最大5分古いコードのまま動く。再接続が続くと休止できず、5分間ずっと古いままになる
+  - immediate ならデプロイ直後に全接続が一度切れ、自動再接続で新しいコードにつながる。**イベント本番中のデプロイは避ける**
 - 保存のタイミング
   - 管理者の操作：すぐ保存
   - プレイヤーの操作：2秒ごとにまとめて保存（書き込み回数を抑える）
