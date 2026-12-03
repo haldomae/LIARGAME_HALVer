@@ -1,7 +1,7 @@
 // サーバーへ送る操作（コマンド）の一覧
 // type は「分類/操作名」。分類ごとにサーバー側の担当モジュールへ振り分けられる
 import type { FinalCommand } from "./final";
-import type { ScreenId, UserId, UserStatus } from "./types";
+import type { GameId, ScreenId, UserId, UserStatus } from "./types";
 import type { Game1Command } from "./games/game1";
 import type { Game2Command } from "./games/game2";
 import type { Game3Command } from "./games/game3";
@@ -41,6 +41,19 @@ export type RuleCommand =
   /** ルールの文章を初期値に戻す */
   | { type: "rules/reset"; screen: ScreenId };
 
+/**
+ * リセット（管理者のみ）。データは保存先から削除し、取り消し用の履歴も消すので、取り消しはできない
+ */
+export type ResetCommand =
+  /** 1つのゲームのデータを初期状態に戻す（敗退・有効の状態は変えない） */
+  | { type: "reset/game"; game: GameId }
+  /** 操作ログを消す */
+  | { type: "reset/logs" }
+  /** 全ユーザーを削除する（メダル・全ゲーム・最終結果のデータも消す。ルール・初期枚数・操作ログは残す） */
+  | { type: "reset/users" }
+  /** すべてのデータと設定を消して、最初の状態に戻す */
+  | { type: "reset/all" };
+
 export type AdminCommand =
   /** 直前の操作を取り消す */
   { type: "admin/undo" };
@@ -51,6 +64,7 @@ export type Command =
   | FlowCommand
   | RuleCommand
   | FinalCommand
+  | ResetCommand
   | AdminCommand
   | Game1Command
   | Game2Command
