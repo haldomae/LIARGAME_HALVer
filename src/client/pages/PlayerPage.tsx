@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { Game1PlayerView } from "../../shared/games/game1";
 import type { Game3PlayerView } from "../../shared/games/game3";
-import { RULES } from "../../shared/rules";
 import type { PlayerView } from "../../shared/views";
 import { ErrorToast, Modal, SingleInputLogin, StatusBadge } from "../components/Common";
 import { Game2Board } from "../components/Game2Board";
@@ -68,8 +67,8 @@ export function PlayerPage() {
         </Modal>
       )}
       {view && panel === "rules" && (
-        <Modal title={RULES[view.screen].title} onClose={() => setPanel(null)}>
-          <p>{RULES[view.screen].body}</p>
+        <Modal title={view.rule.title} onClose={() => setPanel(null)}>
+          <p style={{ whiteSpace: "pre-wrap" }}>{view.rule.body}</p>
         </Modal>
       )}
 
