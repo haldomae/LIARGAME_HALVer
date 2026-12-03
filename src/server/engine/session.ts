@@ -1,9 +1,10 @@
 // 状態・取り消し用の履歴・操作ログをまとめて管理する
 // Durable Object から使うが、純粋なTypeScriptなのでテストで直接動かせる
-import type { Command } from "../../shared/commands";
+import type { Command, ResetCommand } from "../../shared/commands";
 import type { LogEntry } from "../../shared/types";
 import { actorLabel, requireAdmin, type Actor } from "./actor";
 import { applyCommand } from "./apply";
+import { applyStateReset } from "./core/reset";
 import { GameError } from "./errors";
 import { createInitialState, type RootState } from "./state";
 
@@ -47,6 +48,7 @@ export class Session {
    */
   dispatch(actor: Actor, cmd: Command, now = Date.now()): string {
     if (cmd.type === "admin/undo") return this.undo(actor, now);
+    if (cmd.type.startsWith("reset/")) return this.reset(actor, cmd as ResetCommand, now);
 
     const before = this.data.state;
     const draft = structuredClone(before);
@@ -75,6 +77,38 @@ export class Session {
     const last = [...this.data.logs].reverse().find((l) => l.commandType !== "admin/undo");
     const summary = `取り消し：${last?.summary ?? "直前の操作"}`;
     this.log(actor, "admin/undo", summary, now);
+    return summary;
+  }
+
+  /**
+   * リセット。消したデータが取り消し用の履歴に残らないように、履歴もすべて消す（リセットは取り消せない）
+   * 保存先からの削除は、呼び出し側（Durable Object）が保存するときに行われる
+   */
+  private reset(actor: Actor, cmd: ResetCommand, now: number): string {
+    requireAdmin(actor);
+    let summary: string;
+    switch (cmd.type) {
+      case "reset/game":
+      case "reset/users": {
+        const draft = structuredClone(this.data.state);
+        summary = applyStateReset(draft, cmd);
+        this.data.state = draft;
+        break;
+      }
+      case "reset/logs":
+        this.data.logs = [];
+        summary = "操作ログを消去";
+        break;
+      case "reset/all":
+        this.data = createSessionData();
+        summary = "すべてのデータと設定をリセット";
+        break;
+      default:
+        throw new GameError(`不明なコマンドです: ${(cmd as { type: string }).type}`);
+    }
+    this.data.history = [];
+    this.data.playerActedSinceAdmin = false;
+    this.log(actor, cmd.type, summary, now);
     return summary;
   }
 

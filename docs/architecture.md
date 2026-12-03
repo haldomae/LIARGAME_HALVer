@@ -62,6 +62,10 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
 - **デプロイ時のコード切り替え**：`wrangler.jsonc` の `code_update_strategy` を `immediate` にしている
   - 標準（deferred）では、接続中の Durable Object は最大5分古いコードのまま動く。再接続が続くと休止できず、5分間ずっと古いままになる
   - immediate ならデプロイ直後に全接続が一度切れ、自動再接続で新しいコードにつながる。**イベント本番中のデプロイは避ける**
+- **リセット時のデータの削除**：保存先（Durable Object の SQLite）を `deleteAll()` で丸ごと消してから、残すデータだけを保存し直す
+  - 行の削除だけではファイルの空き領域に消したデータの中身が残るため。SQLite の `secure_delete` や `VACUUM` は Durable Object では使えない（`SQLITE_AUTH`）
+  - 取り消し用の履歴にも消したデータが残らないよう、リセットでは履歴を空にする（リセットは取り消せない）
+  - ※ Cloudflare は SQLite の Durable Object について、過去30日の任意の時点に戻せるバックアップ（Point-in-time recovery）を自動で持っている。アプリからは消せない
 - 保存のタイミング
   - 管理者の操作：すぐ保存
   - プレイヤーの操作：2秒ごとにまとめて保存（書き込み回数を抑える）

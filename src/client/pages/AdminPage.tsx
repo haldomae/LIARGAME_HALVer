@@ -1,6 +1,6 @@
 // 管理画面（デバッグ用）。サーバーの機能を一通り操作できることが目的で、見た目は後で作り直す
 import { useState } from "react";
-import type { Command } from "../../shared/commands";
+import type { Command, ResetCommand } from "../../shared/commands";
 import type { Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
@@ -67,6 +67,7 @@ const TABS = [
   { id: "final", label: "最終結果" },
   { id: "rules", label: "ルール" },
   { id: "logs", label: "操作ログ" },
+  { id: "reset", label: "リセット" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 const TAB_KEY = "liargame.adminTab";
@@ -106,6 +107,7 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
       {tab === "game2" && <Game2Section view={view} send={send} />}
       {tab === "game3" && <Game3Section view={view} send={send} />}
       {tab === "final" && <FinalSection view={view} send={send} />}
+      {tab === "reset" && <ResetSection send={send} />}
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
@@ -224,6 +226,51 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
         {f.candidates.length === 0 && <p className="muted">有効なメダルを持っている人がいません</p>}
       </Section>
     </>
+  );
+}
+
+const RESETS: { command: ResetCommand; label: string; detail: string; danger?: boolean }[] = [
+  { command: { type: "reset/game", game: "game1" }, label: "英雄ゲームをリセット", detail: "部屋・票数・得票・勝者などを初期状態に戻します。敗退・有効の状態は変わりません。" },
+  { command: { type: "reset/game", game: "game2" }, label: "密輸ゲームをリセット", detail: "グループ・金額・勝利グループなどを初期状態に戻します。敗退・有効の状態は変わりません。" },
+  { command: { type: "reset/game", game: "game3" }, label: "少数決をリセット", detail: "オーナー・質問・投票・結果・勝ち残りなどを初期状態に戻します。敗退・有効の状態は変わりません。" },
+  { command: { type: "reset/logs" }, label: "操作ログをリセット", detail: "操作ログをすべて消します。" },
+  {
+    command: { type: "reset/users" },
+    label: "ユーザーの登録状況をリセット",
+    detail: "全ユーザーを削除し、メダル・全ゲーム・最終結果のデータも消します。接続中のプレイヤーは切断されます。ルール・初期枚数・操作ログは残ります。",
+    danger: true,
+  },
+  { command: { type: "reset/all" }, label: "すべての設定をリセット", detail: "ユーザー・メダル・全ゲーム・最終結果・ルール・初期枚数・操作ログをすべて消し、最初の状態に戻します。", danger: true },
+];
+
+function ResetSection({ send }: { send: Send }) {
+  const run = (r: (typeof RESETS)[number]) => {
+    const message = `【${r.label}】
+${r.detail}
+
+データは保存先から完全に削除されます。「直前の操作を取り消す」でも元に戻せません。実行しますか？`;
+    if (!confirm(message)) return;
+    // 影響の大きいリセットは、もう一度確認する
+    if (r.danger && !confirm(`本当に「${r.label}」を実行しますか？この操作は元に戻せません。`)) return;
+    send(r.command);
+  };
+  return (
+    <Section title="リセット（実行するとデータは完全に削除され、取り消しできません）">
+      <table>
+        <tbody>
+          {RESETS.map((r) => (
+            <tr key={r.label}>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <button className={r.danger ? "danger" : ""} onClick={() => run(r)}>
+                  {r.label}
+                </button>
+              </td>
+              <td className="muted">{r.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
   );
 }
 

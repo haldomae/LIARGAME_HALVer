@@ -161,8 +161,18 @@ export class GameRoom extends DurableObject<Env> {
       return this.send(ws, { type: "error", message, requestId: msg.requestId });
     }
 
-    if (actor.role === "admin") await this.save();
-    else this.scheduleSave();
+    if (msg.command.type.startsWith("reset/")) {
+      // リセット：保存先のデータベースを丸ごと削除してから、残すデータだけを保存し直す
+      // （行を消すだけではファイルの空き領域に消したデータの中身が残るため。
+      //   SQLite の secure_delete や VACUUM は Durable Object では使えない）
+      await this.ctx.storage.deleteAll();
+      this.storedHistoryIds = [];
+      await this.save();
+    } else if (actor.role === "admin") {
+      await this.save();
+    } else {
+      this.scheduleSave();
+    }
     this.closeDeletedUsers();
     this.scheduleBroadcast();
   }
