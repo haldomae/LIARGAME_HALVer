@@ -82,6 +82,21 @@ export function ScreenPage() {
           )}
         </section>
       )}
+      {game.screen === "final" &&
+        (game.winners.length === 0 ? (
+          <p className="big" style={{ textAlign: "center" }}>
+            まもなく発表します…
+          </p>
+        ) : (
+          <div className="result-banner win" style={{ fontSize: 48 }}>
+            🏆 勝者
+            {game.winners.map((w) => (
+              <div key={w.id}>
+                {w.name}（{w.validCount} 枚）
+              </div>
+            ))}
+          </div>
+        ))}
       {game.screen === "waiting" && (
         <section>
           <h2>有効メダル ランキング</h2>

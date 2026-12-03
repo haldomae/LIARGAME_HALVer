@@ -105,6 +105,27 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
     case "game3":
       // ターンが変わったら入力欄を作り直す
       return <Game3Area key={game.turn} game={game} send={send} />;
+    case "final":
+      return (
+        <section>
+          <h2>最終結果</h2>
+          {game.winners.length === 0 ? (
+            <p className="big">発表をお待ちください</p>
+          ) : (
+            <>
+              {game.amIWinner && <div className="result-banner win">🏆 おめでとうございます！あなたは勝者です</div>}
+              <p>勝者：</p>
+              <ol>
+                {game.winners.map((w) => (
+                  <li key={w.id}>
+                    <b>{w.name}</b>（有効なメダル {w.validCount} 枚）
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+      );
   }
 }
 

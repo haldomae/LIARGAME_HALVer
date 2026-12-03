@@ -1,5 +1,6 @@
 // サーバーから役割ごとに送られる「画面に必要なデータ」
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
+import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
@@ -19,8 +20,8 @@ export interface WaitingView {
   screen: "waiting";
 }
 
-export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView;
-export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView;
+export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView | FinalPlayerView;
+export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView | FinalScreenView;
 
 export interface PlayerView {
   role: "player";
@@ -66,6 +67,8 @@ export interface AdminView {
   game1: Game1AdminView;
   game2: Game2AdminView;
   game3: Game3AdminView;
+  /** 最終結果（勝者の候補と、確定した勝者） */
+  final: FinalAdminView;
   /** 画面ごとのルールの文章（default は初期値。変更されているか見分けるため） */
   rules: Record<ScreenId, RuleText & { edited: boolean }>;
   logs: LogEntry[];

@@ -1,5 +1,6 @@
 // サーバーへ送る操作（コマンド）の一覧
 // type は「分類/操作名」。分類ごとにサーバー側の担当モジュールへ振り分けられる
+import type { FinalCommand } from "./final";
 import type { ScreenId, UserId, UserStatus } from "./types";
 import type { Game1Command } from "./games/game1";
 import type { Game2Command } from "./games/game2";
@@ -49,6 +50,7 @@ export type Command =
   | MedalCommand
   | FlowCommand
   | RuleCommand
+  | FinalCommand
   | AdminCommand
   | Game1Command
   | Game2Command

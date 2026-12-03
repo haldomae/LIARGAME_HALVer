@@ -3,7 +3,7 @@
 export type UserId = string;
 
 /** 管理者が切り替える「今の画面」。プレイヤーは常にこの画面を表示する */
-export type ScreenId = "waiting" | "game1" | "game2" | "game3";
+export type ScreenId = "waiting" | "game1" | "game2" | "game3" | "final";
 
 export type GameId = "game1" | "game2" | "game3";
 

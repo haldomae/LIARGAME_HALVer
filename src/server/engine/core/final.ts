@@ -1,0 +1,75 @@
+// 最終結果：今のメダルの状況から勝者の候補を出し、管理者が最終的な勝者を確定する
+// 勝者は「最終結果」の画面に切り替えたときだけ、プレイヤーと投影用画面に送る
+import type { FinalAdminView, FinalCandidate, FinalCommand, FinalPlayerView, FinalScreenView, FinalWinner, ValidMedalType } from "../../../shared/final";
+import type { UserId } from "../../../shared/types";
+import { requireAdmin, type Actor } from "../actor";
+import { GameError } from "../errors";
+import { userName, type RootState } from "../state";
+import { isMedalValid, validMedalCount } from "./medals";
+
+export interface FinalState {
+  /** 管理者が確定した最終的な勝者（未確定なら空） */
+  winners: UserId[];
+}
+
+export function createFinalState(): FinalState {
+  return { winners: [] };
+}
+
+function winnerViews(state: RootState): FinalWinner[] {
+  return state.final.winners
+    .filter((id) => state.users[id])
+    .map((id) => ({ id, name: userName(state, id), validCount: validMedalCount(state, id) }));
+}
+
+/** 有効なメダルを1枚以上持っている人を、多い順に並べる（同数は同順位） */
+export function finalCandidates(state: RootState): FinalCandidate[] {
+  const rows = state.userOrder
+    .map((id) => ({ id, name: userName(state, id), validCount: validMedalCount(state, id), active: state.users[id]?.status === "active" }))
+    .filter((r) => r.validCount > 0)
+    .sort((a, b) => b.validCount - a.validCount);
+  return rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.validCount === r.validCount) + 1 }));
+}
+
+/** 有効なメダルの種類ごとの、全員が持っている枚数の合計（1枚も残っていない種類は除く） */
+export function validMedalTypes(state: RootState): ValidMedalType[] {
+  return state.userOrder
+    .filter((owner) => isMedalValid(state, owner))
+    .map((owner) => ({
+      ownerId: owner,
+      ownerName: userName(state, owner),
+      total: Object.values(state.medals.holdings).reduce((sum, map) => sum + (map[owner] ?? 0), 0),
+    }))
+    .filter((t) => t.total > 0)
+    .sort((a, b) => b.total - a.total);
+}
+
+export function handleFinalCommand(draft: RootState, actor: Actor, cmd: FinalCommand): string {
+  requireAdmin(actor);
+  switch (cmd.type) {
+    case "final/setWinners": {
+      if (!Array.isArray(cmd.userIds)) throw new GameError("勝者を指定してください");
+      for (const id of cmd.userIds) {
+        if (!draft.users[id]) throw new GameError(`ユーザー「${id}」は存在しません`);
+      }
+      const set = new Set(cmd.userIds);
+      // 表示順は作成順にそろえる
+      draft.final.winners = draft.userOrder.filter((id) => set.has(id));
+      return draft.final.winners.length === 0
+        ? "最終的な勝者を未確定に戻した"
+        : `最終的な勝者を確定：${draft.final.winners.map((id) => userName(draft, id)).join("、")}`;
+    }
+  }
+}
+
+export function finalPlayerView(state: RootState, userId: UserId): FinalPlayerView {
+  return { screen: "final", winners: winnerViews(state), amIWinner: state.final.winners.includes(userId) };
+}
+
+export function finalScreenView(state: RootState): FinalScreenView {
+  return { screen: "final", winners: winnerViews(state) };
+}
+
+export function finalAdminView(state: RootState): FinalAdminView {
+  return { winners: winnerViews(state), candidates: finalCandidates(state), validMedalTypes: validMedalTypes(state) };
+}
