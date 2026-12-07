@@ -57,6 +57,16 @@ type Send = (c: Command) => void;
 /** 敗退者なら "eliminated"（色で見分けるためのクラス名） */
 const elimClass = (view: AdminView, id: string) => (view.users.find((u) => u.id === id)?.status === "eliminated" ? "eliminated" : "");
 
+/** ユーザーの並び順。order：登録順 / 有効が先 / 敗退が先（同じ状態の中は登録順） */
+type StatusOrder = "registered" | "activeFirst" | "eliminatedFirst";
+const sortByStatus = (users: AdminUserRow[], order: StatusOrder) => {
+  if (order === "registered") return users;
+  const rank = (u: AdminUserRow) => ((u.status === "active") === (order === "activeFirst") ? 0 : 1);
+  return [...users].sort((a, b) => rank(a) - rank(b)); // sort は安定なので、同じ状態の中は登録順のまま
+};
+const STATUS_ORDER_LABELS: Record<StatusOrder, string> = { registered: "登録順", activeFirst: "有効が先", eliminatedFirst: "敗退が先" };
+const NEXT_STATUS_ORDER: Record<StatusOrder, StatusOrder> = { registered: "activeFirst", activeFirst: "eliminatedFirst", eliminatedFirst: "registered" };
+
 /** 管理画面のメニュー。選んだものはブラウザに保存し、リロードしても同じものを開く */
 const TABS = [
   { id: "users", label: "ユーザー", icon: "👥", group: "参加者" },
@@ -434,6 +444,7 @@ function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: st
 
 function UsersSection({ view, send }: { view: AdminView; send: Send }) {
   const [bulk, setBulk] = useState("");
+  const [order, setOrder] = useState<StatusOrder>("registered");
   const create = () => {
     // 1行に「ID,名前」。名前を省略するとIDを名前にする
     const users = bulk
@@ -471,14 +482,19 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
           <tr>
             <th>名前</th>
             <th>ID</th>
-            <th>状態</th>
+            <th>
+              <button className="th-sort" title="クリックで並び順を切り替え（登録順 → 有効が先 → 敗退が先）" onClick={() => setOrder(NEXT_STATUS_ORDER[order])}>
+                状態 <span className={order === "registered" ? "muted" : ""}>{order === "registered" ? "⇅" : order === "activeFirst" ? "▲" : "▼"}</span>
+              </button>
+              {order !== "registered" && <span className="th-sort-note">{STATUS_ORDER_LABELS[order]}</span>}
+            </th>
             <th>接続</th>
             <th>有効メダル</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {view.users.map((u) => (
+          {sortByStatus(view.users, order).map((u) => (
             <tr key={u.id} className={u.status === "active" ? "" : "eliminated"}>
               <td>
                 <b>{u.name}</b>
@@ -519,7 +535,9 @@ function UserSelect({ users, value, onChange }: { users: AdminUserRow[]; value: 
 }
 
 function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
-  const users = view.users;
+  const [activeFirst, setActiveFirst] = useState(false);
+  // 一覧の行・列とプルダウンの並び。「有効なユーザーを先に」で、今有効な人を前（左・上）にまとめる
+  const users = sortByStatus(view.users, activeFirst ? "activeFirst" : "registered");
   const [initial, setInitial] = useState(String(view.medals.initialCount));
   const [t, setT] = useState({ from: "", to: "", owner: "", count: "1" });
   const [x, setX] = useState({ a: "", b: "", aOwner: "", aCount: "1", bOwner: "", bCount: "1" });
@@ -562,6 +580,17 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <details open>
         <summary>保有状況の一覧（行：持っている人 / 列：メダルの種類。セルをクリックで直接編集。赤い行・灰色の列は敗退者）</summary>
+        <div>
+          並び順：
+          <span className="segmented">
+            <button className={activeFirst ? "" : "active"} onClick={() => setActiveFirst(false)}>
+              登録順
+            </button>
+            <button className={activeFirst ? "active" : ""} onClick={() => setActiveFirst(true)}>
+              有効なユーザーを先に
+            </button>
+          </span>
+        </div>
         <div className="matrix">
           <table>
             <thead>
@@ -690,10 +719,20 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
 function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game1;
   const [ballots, setBallots] = useState("15");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // 選択は、手で変えるまでは自動（確定済みなら勝者、まだなら各部屋の累計得票の少ない順に勝者の人数分）。
+  // 得票が変わると自動の選択も追いかける。チェックを手で変えると、その時点の選択から手動になる
+  const [manual, setManual] = useState<Set<string> | null>(null);
+  const autoSelected = new Set(
+    g.winners.length > 0 ? g.winners : g.winnersPerRoom > 0 ? g.rooms.flatMap((r) => r.members.slice(0, g.winnersPerRoom).map((m) => m.id)) : [],
+  );
+  const selected = manual ?? autoSelected;
+  const setSelected = setManual;
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
+  /** 勝者の境目（N 位と N+1 位）が同じ累計得票の部屋は、自動では決めきれないので知らせる */
+  const tieAtBoundary = (r: (typeof g.rooms)[number]) =>
+    g.winnersPerRoom > 0 && r.members.length > g.winnersPerRoom && r.members[g.winnersPerRoom - 1]!.total === r.members[g.winnersPerRoom]!.total;
   // 勝者の確定ボタンは、人のいる全部屋で選択人数が設定どおりのときだけ押せる（最終判定はサーバー）
   const pickedPerRoom = g.rooms.map((r) => r.members.filter((m) => selected.has(m.id)).length);
   const canSettle = g.winnersPerRoom > 0 && g.rooms.every((r, i) => r.members.length === 0 || pickedPerRoom[i] === g.winnersPerRoom);
@@ -733,10 +772,15 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       <div className="grid3">
         {g.rooms.map((room) => (
           <div key={room.no} className="subcard">
-            <b>{room.name}</b>（{room.members.length}人）
-            <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
-              勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
-            </span>
+            <div className="room-head">
+              <b>{room.name}</b>（{room.members.length}人）
+              <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
+                勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
+              </span>
+              {manual === null && tieAtBoundary(room) && g.winners.length === 0 && (
+                <span className="invalid-text" title="勝者の境目に累計得票が同じ人がいます。チェックを確認・調整してください">同数あり・要確認</span>
+              )}
+            </div>
             <table>
               <thead>
                 <tr>
@@ -754,10 +798,10 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                     <td>
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
-                    <td title={`投票内容：${JSON.stringify(m.votes)}`}>
+                    <td className="name" title={`投票内容：${JSON.stringify(m.votes)}`}>
                       {m.name}
                       {m.winner && " 🏆"}
-                      {m.voted ? "" : <span className="muted">（未投票）</span>}
+                      {!m.voted && <span className="mini-tag">未投票</span>}
                     </td>
                     <td
                       style={{ cursor: "pointer" }}
@@ -802,12 +846,22 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
           title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
             confirm(`選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）`) &&
-            send({ type: "game1/settle", winners: [...selected] })
+            (send({ type: "game1/settle", winners: [...selected] }), setManual(null))
           }
         >
           選択した人を勝者に確定
         </button>
+        <button disabled={manual === null} title="手で変えたチェックを、自動の選択（各部屋で累計得票の少ない順）に戻します" onClick={() => setManual(null)}>
+          自動の選択に戻す
+        </button>
         <button onClick={() => setSelected(new Set())}>選択を解除</button>
+        <span className="muted">
+          {manual === null
+            ? g.winners.length > 0
+              ? "チェック：確定した勝者"
+              : "チェック：自動（各部屋で累計得票の少ない順に、勝者の人数分）"
+            : "チェック：手動で変更中"}
+        </span>
       </div>
       <p className="muted">
         未所属：

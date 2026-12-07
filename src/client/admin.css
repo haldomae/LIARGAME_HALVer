@@ -126,8 +126,17 @@
 .admin .grid2, .admin .grid3 { display: grid; gap: 14px; margin: 12px 0; }
 .admin .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* 英雄ゲームの部屋：幅が足りなければ折り返す */
-.admin .grid3 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-.admin .grid3 th, .admin .grid3 td { white-space: nowrap; padding: 7px 8px; }
+.admin .grid3 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.admin .grid3 th, .admin .grid3 td { white-space: nowrap; padding: 6px 6px; }
+/* 名前の列だけは折り返してよい（「未投票」の印は名前の下に回る）。部屋のプルダウンは小さくする */
+.admin .grid3 td.name { white-space: normal; word-break: break-all; min-width: 6em; }
+.admin .grid3 td select { padding: 3px 4px; font-size: 13px; }
+.admin .grid3 .room-head { margin: 0 0 6px; }
+.admin .mini-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #eef0f4; color: var(--muted); font-size: 11px; white-space: nowrap; vertical-align: 1px; }
+/* 表の見出しの並び替えボタン */
+.admin button.th-sort { padding: 0; border: none; background: none; box-shadow: none; font: inherit; font-weight: 600; color: inherit; }
+.admin button.th-sort:hover:not(:disabled) { background: none; color: var(--accent); }
+.admin .th-sort-note { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--accent); }
 .admin .grid2 > .subcard, .admin .grid3 > .subcard { margin: 0; min-width: 0; overflow-x: auto; }
 .admin details { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; }
 .admin summary { cursor: pointer; font-weight: 600; color: var(--text); padding: 4px 0; }
