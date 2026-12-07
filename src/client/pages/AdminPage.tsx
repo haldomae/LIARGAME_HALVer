@@ -1,5 +1,6 @@
-// 管理画面（デバッグ用）。サーバーの機能を一通り操作できることが目的で、見た目は後で作り直す
-import { useState } from "react";
+// 管理画面。左のメニューで機能を切り替え、上のバーで全員の画面の切り替えと取り消しを行う
+// 見た目は admin.css（.admin の中だけに効く）
+import { useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import type { Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
@@ -8,6 +9,7 @@ import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
+import "../admin.css";
 
 const KEY_KEY = "liargame.adminKey";
 const SCREENS: { id: ScreenId; label: string }[] = [
@@ -37,18 +39,16 @@ export function AdminPage() {
   }
   const view = conn.view;
   return (
-    <>
-      <header>
-        <span className="grow">
-          管理画面 <StatusBadge status={conn.status} />
-        </span>
-        <button disabled={!view?.canUndo} onClick={() => conn.send({ type: "admin/undo" })}>
-          ↶ 直前の操作を取り消す
-        </button>
-      </header>
-      <main>{view ? <AdminBody view={view} send={conn.send} /> : <p>読み込み中…</p>}</main>
+    <div className="admin">
+      {view ? (
+        <AdminBody view={view} send={conn.send} status={<StatusBadge status={conn.status} />} />
+      ) : (
+        <div className="admin-loading">
+          <StatusBadge status={conn.status} /> 読み込み中…
+        </div>
+      )}
       <ErrorToast message={conn.error} />
-    </>
+    </div>
   );
 }
 
@@ -57,22 +57,54 @@ type Send = (c: Command) => void;
 /** 敗退者なら "eliminated"（色で見分けるためのクラス名） */
 const elimClass = (view: AdminView, id: string) => (view.users.find((u) => u.id === id)?.status === "eliminated" ? "eliminated" : "");
 
-/** 管理画面のタブ。選んだタブはブラウザに保存し、リロードしても同じタブを開く */
+/** 管理画面のメニュー。選んだものはブラウザに保存し、リロードしても同じものを開く */
 const TABS = [
-  { id: "users", label: "ユーザー" },
-  { id: "medals", label: "メダル" },
-  { id: "game1", label: "英雄ゲーム" },
-  { id: "game2", label: "密輸ゲーム" },
-  { id: "game3", label: "少数決" },
-  { id: "final", label: "最終結果" },
-  { id: "rules", label: "ルール" },
-  { id: "logs", label: "操作ログ" },
-  { id: "reset", label: "リセット" },
+  { id: "users", label: "ユーザー", icon: "👥", group: "参加者" },
+  { id: "medals", label: "メダル", icon: "🪙", group: "参加者" },
+  { id: "game1", label: "英雄ゲーム", icon: "🗳️", group: "ゲーム" },
+  { id: "game2", label: "密輸ゲーム", icon: "💰", group: "ゲーム" },
+  { id: "game3", label: "少数決", icon: "⚖️", group: "ゲーム" },
+  { id: "final", label: "最終結果", icon: "🏆", group: "ゲーム" },
+  { id: "rules", label: "ルール", icon: "📖", group: "設定" },
+  { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
+  { id: "reset", label: "リセット", icon: "⚠️", group: "設定" },
 ] as const;
+const TAB_GROUPS = ["参加者", "ゲーム", "設定"] as const;
 type TabId = (typeof TABS)[number]["id"];
 const TAB_KEY = "liargame.adminTab";
 
-function AdminBody({ view, send }: { view: AdminView; send: Send }) {
+/** ゲームのフェーズの表示名 */
+const PHASE_LABELS: Record<string, string> = {
+  setup: "準備中",
+  question: "質問入力",
+  voting: "投票中",
+  closed: "締切",
+  result: "結果発表",
+  playing: "進行中",
+  finished: "終了",
+};
+
+/** メニューの右側に出す補足（人数・フェーズなど） */
+function tabHint(view: AdminView, id: TabId): string {
+  switch (id) {
+    case "users":
+      return `${view.users.length}人`;
+    case "game1":
+      return PHASE_LABELS[view.game1.phase] ?? view.game1.phase;
+    case "game2":
+      return PHASE_LABELS[view.game2.phase] ?? view.game2.phase;
+    case "game3":
+      return PHASE_LABELS[view.game3.phase] ?? view.game3.phase;
+    case "final":
+      return view.final.winners.length ? `${view.final.winners.length}人` : "";
+    case "logs":
+      return String(view.logs.length);
+    default:
+      return "";
+  }
+}
+
+function AdminBody({ view, send, status }: { view: AdminView; send: Send; status: ReactNode }) {
   const [tab, setTab] = useState<TabId>(() => {
     const saved = load(TAB_KEY);
     return TABS.some((t) => t.id === saved) ? (saved as TabId) : "users";
@@ -81,25 +113,54 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
     save(TAB_KEY, id);
     setTab(id);
   };
+  const current = TABS.find((t) => t.id === tab)!;
   return (
     <>
-      {/* 画面の切り替えはどのタブからでも使えるように、常に上に出す */}
-      <Section title="進行（全員の画面を切り替え）">
-        {SCREENS.map((s) => (
-          <button key={s.id} className={view.screen === s.id ? "active" : ""} onClick={() => send({ type: "flow/setScreen", screen: s.id })}>
-            {s.label}
-          </button>
-        ))}
-      </Section>
+      <aside className="admin-side">
+        <div className="admin-brand">
+          <div className="admin-brand-title">LIAR GAME</div>
+          <div className="admin-brand-sub">管理画面 {status}</div>
+        </div>
+        <nav className="admin-nav">
+          {TAB_GROUPS.map((g) => (
+            <div key={g} className="admin-nav-group">
+              <div className="admin-nav-label">{g}</div>
+              {TABS.filter((t) => t.group === g).map((t) => (
+                <button key={t.id} className={`admin-nav-item ${tab === t.id ? "selected" : ""}`} onClick={() => select(t.id)}>
+                  <span className="admin-nav-icon">{t.icon}</span>
+                  <span className="admin-nav-text">{t.label}</span>
+                  {view.screen === t.id && <span className="admin-live" title="プレイヤーに表示中" />}
+                  <span className="admin-nav-hint">{tabHint(view, t.id)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
 
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => select(t.id)}>
-            {t.label}
-            {view.screen === t.id && " ●"}
+      <div className="admin-main">
+        {/* 全員の画面の切り替えと取り消しは、どのメニューからでも使えるように上に固定する */}
+        <div className="admin-topbar">
+          <div className="admin-topbar-title">
+            <span className="admin-page-icon">{current.icon}</span>
+            {current.label}
+          </div>
+          <div className="admin-screen-switch" role="group" aria-label="全員の画面を切り替え">
+            <span className="admin-screen-label">プレイヤーの画面</span>
+            <div className="segmented">
+              {SCREENS.map((s) => (
+                <button key={s.id} className={view.screen === s.id ? "active" : ""} onClick={() => send({ type: "flow/setScreen", screen: s.id })}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="admin-undo" disabled={!view.canUndo} onClick={() => send({ type: "admin/undo" })}>
+            ↶ 取り消す
           </button>
-        ))}
-      </nav>
+        </div>
+
+        <div className="admin-content">
 
       {tab === "users" && <UsersSection view={view} send={send} />}
       {tab === "medals" && <MedalsSection view={view} send={send} />}
@@ -115,14 +176,17 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
             <tbody>
               {view.logs.map((l) => (
                 <tr key={l.seq}>
-                  <td className="muted">{new Date(l.at).toLocaleTimeString()}</td>
+                  <td className="muted nowrap">{new Date(l.at).toLocaleTimeString()}</td>
                   <td>{l.summary}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {view.logs.length === 0 && <p className="muted">まだ操作はありません</p>}
         </Section>
       )}
+        </div>
+      </div>
     </>
   );
 }
@@ -172,7 +236,7 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
           </button>
         </div>
         <p className="muted">
-          プレイヤーと投影用画面に勝者を見せるには、上の「進行」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
+          プレイヤーと投影用画面に勝者を見せるには、右上の「プレイヤーの画面」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
         </p>
       </Section>
 
@@ -187,6 +251,7 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
           <button onClick={() => setSelected(new Set(f.candidates.filter((c) => c.rank <= Number(topN)).map((c) => c.id)))}>選択</button>
           <button onClick={() => setSelected(new Set())}>選択を解除</button>
           <button
+            className="primary"
             disabled={selected.size === 0}
             onClick={() => {
               const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
@@ -290,13 +355,13 @@ function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: st
   const [body, setBody] = useState(rule.body);
   const dirty = title !== rule.title || body !== rule.body;
   return (
-    <div style={{ borderTop: "1px solid #ddd", padding: "8px 0" }}>
+    <div className="subcard">
       <b>{label}</b> {rule.edited ? <span className="tag">変更済み</span> : <span className="muted">（初期値）</span>}
       <div>
         見出し <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: 300 }} />
       </div>
       <textarea rows={4} style={{ width: "100%" }} value={body} onChange={(e) => setBody(e.target.value)} />
-      <button disabled={!dirty} onClick={() => send({ type: "rules/set", screen, title, body })}>
+      <button className="primary" disabled={!dirty} onClick={() => send({ type: "rules/set", screen, title, body })}>
         保存
       </button>
       <button disabled={!dirty} onClick={() => (setTitle(rule.title), setBody(rule.body))}>
@@ -325,12 +390,24 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
     setBulk("");
   };
   const active = view.users.filter((u) => u.status === "active").length;
+  const stats = [
+    { label: "登録", value: view.users.length },
+    { label: "有効", value: active },
+    { label: "敗退", value: view.users.length - active },
+    { label: "オンライン", value: view.users.filter((u) => u.online).length },
+  ];
   return (
-    <Section
-      title={`ユーザー（${view.users.length}人 / 有効 ${active}人・敗退 ${view.users.length - active}人 / オンライン ${view.users.filter((u) => u.online).length}人）`}
-    >
+    <Section title="ユーザー">
+      <div className="stats">
+        {stats.map((st) => (
+          <div key={st.label} className="stat">
+            <div className="stat-label">{st.label}</div>
+            <div className="stat-value">{st.value}</div>
+          </div>
+        ))}
+      </div>
       <textarea rows={3} cols={40} placeholder={"1行に1人「ID,名前」（ID・名前とも重複不可）\nuser01,山田\nuser02,佐藤"} value={bulk} onChange={(e) => setBulk(e.target.value)} />
-      <button onClick={create}>まとめて作成</button>
+      <button className="primary" onClick={create}>まとめて作成</button>
       <table>
         <thead>
           <tr>
@@ -492,7 +569,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <div className="grid2">
         {g.groups.map((gr) => (
-          <div key={gr.no} style={{ border: "1px solid #ccc", padding: 8 }}>
+          <div key={gr.no} className="subcard">
             <b>{gr.name}</b>
             {g.winner === gr.no && " 🏆"} 所持金 {gr.cash} / 密輸額 {gr.smuggled}
             <div>
@@ -601,9 +678,9 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
         <span className={g.winnersPerRoom > 0 ? "" : "muted"}>（現在：{g.winnersPerRoom > 0 ? `各部屋 ${g.winnersPerRoom} 人` : "未設定"}）</span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+      <div className="grid3">
         {g.rooms.map((room) => (
-          <div key={room.no} style={{ border: "1px solid #ccc", padding: 8 }}>
+          <div key={room.no} className="subcard">
             <b>{room.name}</b>（{room.members.length}人）
             <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
               勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
@@ -668,6 +745,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <div>
         <button
+          className="primary"
           disabled={!canSettle}
           title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
@@ -726,6 +804,7 @@ function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
       <button onClick={() => setSelected(new Set(view.users.filter((u) => u.status === "active").map((u) => u.id)))}>今有効な人を選ぶ</button>
       <button onClick={() => setSelected(new Set())}>選択を解除</button>
       <button
+        className="primary"
         disabled={selected.size === 0}
         onClick={() =>
           confirm(`次の ${selected.size} 人を勝ち残りに確定しますか？（それ以外の有効な人は敗退）
