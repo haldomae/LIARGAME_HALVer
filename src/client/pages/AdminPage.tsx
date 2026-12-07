@@ -83,6 +83,64 @@ const PHASE_LABELS: Record<string, string> = {
   playing: "進行中",
   finished: "終了",
 };
+const phaseLabel = (phase: string) => PHASE_LABELS[phase] ?? phase;
+
+/**
+ * フェーズを直接切り替える欄（操作を間違えたときの修正用）。
+ * 普段の進行ボタンと並ぶと区別しにくいので、折りたたんで下に置き、切り替える前に確認する。
+ */
+function PhaseFixer<P extends string>({
+  phases,
+  current,
+  onChange,
+  note,
+}: {
+  phases: readonly P[];
+  current: P;
+  onChange: (phase: P) => void;
+  /** 進行ボタンとの違い（そのゲームで変わらないもの）の説明 */
+  note: string;
+}) {
+  return (
+    <details>
+      <summary>フェーズを直接変更（操作を間違えたときの修正用）</summary>
+      <p className="muted">通常は上の進行ボタンを使ってください。ここではフェーズだけが切り替わり、{note}</p>
+      <div>
+        現在：<b>{phaseLabel(current)}</b>{" "}
+        <PhaseSwitch phases={phases} current={current} onChange={onChange} confirmSuffix="（修正用の操作です）" />
+      </div>
+    </details>
+  );
+}
+
+/** フェーズの切り替えボタン（日本語の表示名。今のフェーズは強調して押せなくし、押す前に確認する） */
+function PhaseSwitch<P extends string>({
+  phases,
+  current,
+  onChange,
+  confirmSuffix = "",
+}: {
+  phases: readonly P[];
+  current: P;
+  onChange: (phase: P) => void;
+  confirmSuffix?: string;
+}) {
+  return (
+    <span className="segmented">
+      {phases.map((p) => (
+        <button
+          key={p}
+          className={current === p ? "active" : ""}
+          disabled={current === p}
+          title={current === p ? "今のフェーズ" : `「${phaseLabel(p)}」に切り替える`}
+          onClick={() => confirm(`フェーズを「${phaseLabel(p)}」に変更しますか？${confirmSuffix}`) && onChange(p)}
+        >
+          {phaseLabel(p)}
+        </button>
+      ))}
+    </span>
+  );
+}
 
 /** メニューの右側に出す補足（人数・フェーズなど） */
 function tabHint(view: AdminView, id: TabId): string {
@@ -558,14 +616,14 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   const [smuggle, setSmuggle] = useState({ group: "0", amount: "100" });
   const assigned = new Set(g.groups.flatMap((gr) => gr.members.map((m) => m.id)));
   return (
-    <Section title={`密輸ゲーム（${g.phase}）`}>
+    <Section title={`密輸ゲーム（${phaseLabel(g.phase)}）`}>
       <div>
         <button onClick={() => send({ type: "game2/autoAssign" })}>有効なユーザーを自動で振り分け</button>
-        {(["setup", "playing", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game2/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
+      </div>
+      {/* 密輸ゲームには開始・終了のコマンドがないため、フェーズの切り替えが通常の進行操作になる */}
+      <div>
+        進行：
+        <PhaseSwitch phases={["setup", "playing", "finished"] as const} current={g.phase} onChange={(p) => send({ type: "game2/setPhase", phase: p })} />
       </div>
       <div className="grid2">
         {g.groups.map((gr) => (
@@ -646,17 +704,11 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
     setSelected(next);
   };
   return (
-    <Section title={`英雄ゲーム（ターン${g.turn} / ${g.phase}）`}>
+    <Section title={`英雄ゲーム（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
       <div>
         <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
         <button onClick={() => send({ type: "game1/startTurn" })}>次のターンの投票を開始</button>
         <button onClick={() => send({ type: "game1/close" })}>投票を締め切る</button>
-        ｜フェーズを直接変更：
-        {(["setup", "voting", "result", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game1/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
       </div>
       <div>
         票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
@@ -767,6 +819,12 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
             </button>
           ))}
       </p>
+      <PhaseFixer
+        phases={["setup", "voting", "result", "finished"] as const}
+        current={g.phase}
+        onChange={(p) => send({ type: "game1/setPhase", phase: p })}
+        note="ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。"
+      />
     </Section>
   );
 }
@@ -824,7 +882,7 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
   const [question, setQuestion] = useState("");
   const label = (a: "yes" | "no" | null) => (a === "yes" ? "Yes" : a === "no" ? "No" : "-");
   return (
-    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""} / ${g.phase}）`}>
+    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
       <div>
         オーナー：
         <UserSelect users={view.users} value={g.ownerId ?? ""} onChange={(id) => send({ type: "game3/setOwner", userId: id || null })} />
@@ -836,12 +894,6 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game3/openVoting" })}>投票を開始</button>
         <button onClick={() => send({ type: "game3/close" })}>締め切る（投票完了）</button>
         <button onClick={() => confirm("結果を発表しますか？（多数派の有効なユーザーは敗退）") && send({ type: "game3/reveal" })}>結果を発表</button>
-        ｜フェーズを直接変更：
-        {(["setup", "question", "voting", "closed", "result", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game3/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
       </div>
       <div>
         質問：<b>{g.question || <span className="muted">（未入力）</span>}</b>
@@ -878,6 +930,12 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
           ))}
         </ol>
       </details>
+      <PhaseFixer
+        phases={["setup", "question", "voting", "closed", "result", "finished"] as const}
+        current={g.phase}
+        onChange={(p) => send({ type: "game3/setPhase", phase: p })}
+        note="ターン番号・質問・回答・敗退は変わりません。"
+      />
     </Section>
   );
 }
