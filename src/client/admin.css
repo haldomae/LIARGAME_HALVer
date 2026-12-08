@@ -1,0 +1,248 @@
+/* 管理画面の見た目。すべて .admin の中だけに効くようにして、プレイヤー画面・投影用画面には影響させない */
+
+.admin {
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --border: #e4e7ec;
+  --border-strong: #d0d5dd;
+  --text: #1d2433;
+  --muted: #6b7385;
+  --accent: #4f46e5;
+  --accent-soft: #eef0ff;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --ok: #059669;
+  --ok-soft: #e7f7f0;
+  --side: #141826;
+  --side-text: #c7cbe0;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* ---------- 左のメニュー ---------- */
+
+.admin-side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--side);
+  color: var(--side-text);
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.admin-brand { padding: 0 8px; }
+.admin-brand-title { color: #fff; font-weight: 800; font-size: 18px; letter-spacing: 0.12em; }
+.admin-brand-sub { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 4px; }
+.admin-nav { display: flex; flex-direction: column; gap: 16px; }
+.admin-nav-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #7d84a3; padding: 0 10px 6px; }
+.admin .admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 1px 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--side-text);
+  font-size: 14px;
+  text-align: left;
+  box-shadow: none;
+}
+.admin .admin-nav-item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); border-color: transparent; color: #fff; }
+.admin .admin-nav-item.selected,
+.admin .admin-nav-item.selected:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.admin-nav-icon { width: 20px; text-align: center; }
+.admin-nav-text { flex: 1; }
+.admin-nav-hint { font-size: 11px; color: #8a91b0; font-variant-numeric: tabular-nums; }
+.admin-nav-item.selected .admin-nav-hint { color: #dcdcff; }
+.admin-live { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25); }
+
+/* ---------- 上のバー ---------- */
+
+.admin-main { min-width: 0; display: flex; flex-direction: column; }
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 28px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.admin-topbar-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; margin-right: auto; }
+.admin-screen-switch { display: flex; align-items: center; gap: 10px; }
+.admin-screen-label { font-size: 12px; color: var(--muted); }
+.admin .segmented { display: inline-flex; padding: 3px; background: #eef0f4; border-radius: 10px; gap: 2px; }
+.admin .segmented button { margin: 0; border: none; background: transparent; box-shadow: none; padding: 6px 12px; border-radius: 8px; color: var(--muted); font-weight: 500; }
+.admin .segmented button:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.6); border-color: transparent; }
+.admin .segmented button.active,
+.admin .segmented button.active:hover:not(:disabled) { background: var(--surface); color: var(--accent); font-weight: 700; box-shadow: var(--shadow); }
+
+.admin-content { padding: 24px 28px 64px; display: flex; flex-direction: column; gap: 20px; max-width: 1280px; width: 100%; }
+.admin-loading { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
+
+/* ---------- カード（各セクション） ---------- */
+
+.admin section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  margin: 0;
+}
+.admin section h2 { font-size: 16px; font-weight: 700; margin: 0 0 14px; }
+/* セクションの中の1行分の操作は、横に並べて折り返す */
+.admin section > div:not(.grid2):not(.grid3):not(.matrix):not(.subcard):not(.stats),
+.admin .subcard > div,
+.admin details > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 10px 0;
+}
+.admin section > p, .admin details > p { margin: 10px 0; }
+.admin .subcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
+.admin .grid2, .admin .grid3 { display: grid; gap: 14px; margin: 12px 0; }
+.admin .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 英雄ゲームの部屋：幅が足りなければ折り返す */
+.admin .grid3 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.admin .grid3 th, .admin .grid3 td { white-space: nowrap; padding: 6px 6px; }
+/* 名前の列だけは折り返してよい（「未投票」の印は名前の下に回る）。部屋のプルダウンは小さくする */
+.admin .grid3 td.name { white-space: normal; word-break: break-all; min-width: 6em; }
+.admin .grid3 td select { padding: 3px 4px; font-size: 13px; }
+.admin .grid3 .room-head { margin: 0 0 6px; }
+.admin .mini-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #eef0f4; color: var(--muted); font-size: 11px; white-space: nowrap; vertical-align: 1px; }
+/* 表の見出しの並び替えボタン */
+.admin button.th-sort { padding: 0; border: none; background: none; box-shadow: none; font: inherit; font-weight: 600; color: inherit; }
+.admin button.th-sort:hover:not(:disabled) { background: none; color: var(--accent); }
+.admin .th-sort-note { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--accent); }
+.admin .grid2 > .subcard, .admin .grid3 > .subcard { margin: 0; min-width: 0; overflow-x: auto; }
+.admin details { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; }
+.admin summary { cursor: pointer; font-weight: 600; color: var(--text); padding: 4px 0; }
+.admin summary:hover { color: var(--accent); }
+
+/* ---------- ボタン・入力欄 ---------- */
+
+.admin button {
+  margin: 0;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.admin button:hover:not(:disabled) { background: var(--surface-2); border-color: #b4bac6; }
+.admin button:disabled { opacity: 0.45; cursor: not-allowed; }
+.admin button.active, .admin button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.admin button.active:hover:not(:disabled), .admin button.primary:hover:not(:disabled) { background: #4338ca; border-color: #4338ca; }
+.admin button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.admin button.danger:hover:not(:disabled) { background: #b91c1c; }
+.admin button.eliminated { background: var(--danger-soft); border-color: #f5b5b5; color: #a61b1b; }
+
+.admin input, .admin select, .admin textarea {
+  margin: 0;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+.admin textarea { width: 100%; resize: vertical; }
+.admin input:focus, .admin select:focus, .admin textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
+.admin input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); vertical-align: middle; }
+.admin label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- 表 ---------- */
+
+.admin table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.admin th, .admin td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.admin thead th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); }
+.admin tbody tr:hover td { background: #fafbff; }
+.admin tbody tr:last-child td { border-bottom: none; }
+.admin td button + button { margin-left: 6px; }
+.admin .nowrap { white-space: nowrap; }
+
+/* 敗退者の行 */
+.admin tr.eliminated td, .admin tr.eliminated th { background: var(--danger-soft); }
+.admin tr.eliminated:hover td { background: #fbe1e1; }
+
+/* メダルの保有状況の表 */
+.admin .matrix { overflow: auto; max-height: 60vh; border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; }
+.admin .matrix table { width: auto; }
+.admin .matrix th, .admin .matrix td { text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.admin .matrix thead th { position: sticky; top: 0; z-index: 1; }
+.admin .matrix tbody th { position: sticky; left: 0; background: var(--surface-2); text-align: left; }
+.admin .matrix td.self { font-weight: 700; background: var(--accent-soft); }
+.admin .matrix td.zero { color: #c9cdd6; }
+.admin .matrix td:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- 小さな部品 ---------- */
+
+.admin .muted { color: var(--muted); }
+.admin .tag { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
+.admin .tag.eliminated { background: var(--danger-soft); color: var(--danger); }
+.admin .invalid-text { color: var(--danger); font-weight: 700; }
+.admin .status { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #3a3f55; color: #e0e3f0; }
+.admin .status.open { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+.admin .error {
+  position: fixed;
+  left: auto;
+  right: 24px;
+  bottom: 24px;
+  max-width: 420px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  z-index: 20;
+}
+
+/* ユーザー数などの集計 */
+.admin .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.admin .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.admin .stat-label { font-size: 12px; color: var(--muted); }
+.admin .stat-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- 狭い画面ではメニューを上に並べる ---------- */
+
+@media (max-width: 900px) {
+  .admin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .admin-side { position: static; height: auto; padding: 12px; gap: 10px; }
+  .admin-nav { flex-direction: row; overflow-x: auto; gap: 4px; }
+  .admin-nav-group { display: flex; gap: 4px; }
+  .admin-nav-label, .admin-nav-hint { display: none; }
+  .admin .admin-nav-item { width: auto; white-space: nowrap; }
+  .admin-topbar { position: static; padding: 12px 16px; }
+  .admin-content { padding: 16px; }
+  .admin .grid2, .admin .grid3, .admin .stats { grid-template-columns: 1fr; }
+}

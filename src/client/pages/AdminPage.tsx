@@ -1,5 +1,6 @@
-// 管理画面（デバッグ用）。サーバーの機能を一通り操作できることが目的で、見た目は後で作り直す
-import { useState } from "react";
+// 管理画面。左のメニューで機能を切り替え、上のバーで全員の画面の切り替えと取り消しを行う
+// 見た目は admin.css（.admin の中だけに効く）
+import { useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
@@ -8,6 +9,7 @@ import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
+import "../admin.css";
 
 const KEY_KEY = "liargame.adminKey";
 const SCREENS: { id: ScreenId; label: string }[] = [
@@ -37,18 +39,16 @@ export function AdminPage() {
   }
   const view = conn.view;
   return (
-    <>
-      <header>
-        <span className="grow">
-          管理画面 <StatusBadge status={conn.status} />
-        </span>
-        <button disabled={!view?.canUndo} onClick={() => conn.send({ type: "admin/undo" })}>
-          ↶ 直前の操作を取り消す
-        </button>
-      </header>
-      <main>{view ? <AdminBody view={view} send={conn.send} /> : <p>読み込み中…</p>}</main>
+    <div className="admin">
+      {view ? (
+        <AdminBody view={view} send={conn.send} status={<StatusBadge status={conn.status} />} />
+      ) : (
+        <div className="admin-loading">
+          <StatusBadge status={conn.status} /> 読み込み中…
+        </div>
+      )}
       <ErrorToast message={conn.error} />
-    </>
+    </div>
   );
 }
 
@@ -57,22 +57,122 @@ type Send = (c: Command) => void;
 /** 敗退者なら "eliminated"（色で見分けるためのクラス名） */
 const elimClass = (view: AdminView, id: string) => (view.users.find((u) => u.id === id)?.status === "eliminated" ? "eliminated" : "");
 
-/** 管理画面のタブ。選んだタブはブラウザに保存し、リロードしても同じタブを開く */
+/** ユーザーの並び順。order：登録順 / 有効が先 / 敗退が先（同じ状態の中は登録順） */
+type StatusOrder = "registered" | "activeFirst" | "eliminatedFirst";
+const sortByStatus = (users: AdminUserRow[], order: StatusOrder) => {
+  if (order === "registered") return users;
+  const rank = (u: AdminUserRow) => ((u.status === "active") === (order === "activeFirst") ? 0 : 1);
+  return [...users].sort((a, b) => rank(a) - rank(b)); // sort は安定なので、同じ状態の中は登録順のまま
+};
+const STATUS_ORDER_LABELS: Record<StatusOrder, string> = { registered: "登録順", activeFirst: "有効が先", eliminatedFirst: "敗退が先" };
+const NEXT_STATUS_ORDER: Record<StatusOrder, StatusOrder> = { registered: "activeFirst", activeFirst: "eliminatedFirst", eliminatedFirst: "registered" };
+
+/** 管理画面のメニュー。選んだものはブラウザに保存し、リロードしても同じものを開く */
 const TABS = [
-  { id: "users", label: "ユーザー" },
-  { id: "medals", label: "メダル" },
-  { id: "game1", label: "英雄ゲーム" },
-  { id: "game2", label: "密輸ゲーム" },
-  { id: "game3", label: "少数決" },
-  { id: "final", label: "最終結果" },
-  { id: "rules", label: "ルール" },
-  { id: "logs", label: "操作ログ" },
-  { id: "reset", label: "リセット" },
+  { id: "users", label: "ユーザー", icon: "👥", group: "参加者" },
+  { id: "medals", label: "メダル", icon: "🪙", group: "参加者" },
+  { id: "game1", label: "英雄ゲーム", icon: "🗳️", group: "ゲーム" },
+  { id: "game2", label: "密輸ゲーム", icon: "💰", group: "ゲーム" },
+  { id: "game3", label: "少数決", icon: "⚖️", group: "ゲーム" },
+  { id: "final", label: "最終結果", icon: "🏆", group: "ゲーム" },
+  { id: "rules", label: "ルール", icon: "📖", group: "設定" },
+  { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
+  { id: "reset", label: "リセット", icon: "⚠️", group: "設定" },
 ] as const;
+const TAB_GROUPS = ["参加者", "ゲーム", "設定"] as const;
 type TabId = (typeof TABS)[number]["id"];
 const TAB_KEY = "liargame.adminTab";
 
-function AdminBody({ view, send }: { view: AdminView; send: Send }) {
+/** ゲームのフェーズの表示名 */
+const PHASE_LABELS: Record<string, string> = {
+  setup: "準備中",
+  question: "質問入力",
+  voting: "投票中",
+  closed: "締切",
+  result: "結果発表",
+  playing: "進行中",
+  finished: "終了",
+};
+const phaseLabel = (phase: string) => PHASE_LABELS[phase] ?? phase;
+
+/**
+ * フェーズを直接切り替える欄（操作を間違えたときの修正用）。
+ * 普段の進行ボタンと並ぶと区別しにくいので、折りたたんで下に置き、切り替える前に確認する。
+ */
+function PhaseFixer<P extends string>({
+  phases,
+  current,
+  onChange,
+  note,
+}: {
+  phases: readonly P[];
+  current: P;
+  onChange: (phase: P) => void;
+  /** 進行ボタンとの違い（そのゲームで変わらないもの）の説明 */
+  note: string;
+}) {
+  return (
+    <details>
+      <summary>フェーズを直接変更（操作を間違えたときの修正用）</summary>
+      <p className="muted">通常は上の進行ボタンを使ってください。ここではフェーズだけが切り替わり、{note}</p>
+      <div>
+        現在：<b>{phaseLabel(current)}</b>{" "}
+        <PhaseSwitch phases={phases} current={current} onChange={onChange} confirmSuffix="（修正用の操作です）" />
+      </div>
+    </details>
+  );
+}
+
+/** フェーズの切り替えボタン（日本語の表示名。今のフェーズは強調して押せなくし、押す前に確認する） */
+function PhaseSwitch<P extends string>({
+  phases,
+  current,
+  onChange,
+  confirmSuffix = "",
+}: {
+  phases: readonly P[];
+  current: P;
+  onChange: (phase: P) => void;
+  confirmSuffix?: string;
+}) {
+  return (
+    <span className="segmented">
+      {phases.map((p) => (
+        <button
+          key={p}
+          className={current === p ? "active" : ""}
+          disabled={current === p}
+          title={current === p ? "今のフェーズ" : `「${phaseLabel(p)}」に切り替える`}
+          onClick={() => confirm(`フェーズを「${phaseLabel(p)}」に変更しますか？${confirmSuffix}`) && onChange(p)}
+        >
+          {phaseLabel(p)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** メニューの右側に出す補足（人数・フェーズなど） */
+function tabHint(view: AdminView, id: TabId): string {
+  switch (id) {
+    case "users":
+      return `${view.users.length}人`;
+    case "game1":
+      return PHASE_LABELS[view.game1.phase] ?? view.game1.phase;
+    case "game2":
+      return PHASE_LABELS[view.game2.phase] ?? view.game2.phase;
+    case "game3":
+      return PHASE_LABELS[view.game3.phase] ?? view.game3.phase;
+    case "final":
+      return view.final.winners.length ? `${view.final.winners.length}人` : "";
+    case "logs":
+      return String(view.logs.length);
+    default:
+      return "";
+  }
+}
+
+function AdminBody({ view, send, status }: { view: AdminView; send: Send; status: ReactNode }) {
   const [tab, setTab] = useState<TabId>(() => {
     const saved = load(TAB_KEY);
     return TABS.some((t) => t.id === saved) ? (saved as TabId) : "users";
@@ -81,25 +181,54 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
     save(TAB_KEY, id);
     setTab(id);
   };
+  const current = TABS.find((t) => t.id === tab)!;
   return (
     <>
-      {/* 画面の切り替えはどのタブからでも使えるように、常に上に出す */}
-      <Section title="進行（全員の画面を切り替え）">
-        {SCREENS.map((s) => (
-          <button key={s.id} className={view.screen === s.id ? "active" : ""} onClick={() => send({ type: "flow/setScreen", screen: s.id })}>
-            {s.label}
-          </button>
-        ))}
-      </Section>
+      <aside className="admin-side">
+        <div className="admin-brand">
+          <div className="admin-brand-title">LIAR GAME</div>
+          <div className="admin-brand-sub">管理画面 {status}</div>
+        </div>
+        <nav className="admin-nav">
+          {TAB_GROUPS.map((g) => (
+            <div key={g} className="admin-nav-group">
+              <div className="admin-nav-label">{g}</div>
+              {TABS.filter((t) => t.group === g).map((t) => (
+                <button key={t.id} className={`admin-nav-item ${tab === t.id ? "selected" : ""}`} onClick={() => select(t.id)}>
+                  <span className="admin-nav-icon">{t.icon}</span>
+                  <span className="admin-nav-text">{t.label}</span>
+                  {view.screen === t.id && <span className="admin-live" title="プレイヤーに表示中" />}
+                  <span className="admin-nav-hint">{tabHint(view, t.id)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
 
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => select(t.id)}>
-            {t.label}
-            {view.screen === t.id && " ●"}
+      <div className="admin-main">
+        {/* 全員の画面の切り替えと取り消しは、どのメニューからでも使えるように上に固定する */}
+        <div className="admin-topbar">
+          <div className="admin-topbar-title">
+            <span className="admin-page-icon">{current.icon}</span>
+            {current.label}
+          </div>
+          <div className="admin-screen-switch" role="group" aria-label="全員の画面を切り替え">
+            <span className="admin-screen-label">プレイヤーの画面</span>
+            <div className="segmented">
+              {SCREENS.map((s) => (
+                <button key={s.id} className={view.screen === s.id ? "active" : ""} onClick={() => send({ type: "flow/setScreen", screen: s.id })}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="admin-undo" disabled={!view.canUndo} onClick={() => send({ type: "admin/undo" })}>
+            ↶ 取り消す
           </button>
-        ))}
-      </nav>
+        </div>
+
+        <div className="admin-content">
 
       {tab === "users" && <UsersSection view={view} send={send} />}
       {tab === "medals" && <MedalsSection view={view} send={send} />}
@@ -115,14 +244,17 @@ function AdminBody({ view, send }: { view: AdminView; send: Send }) {
             <tbody>
               {view.logs.map((l) => (
                 <tr key={l.seq}>
-                  <td className="muted">{new Date(l.at).toLocaleTimeString()}</td>
+                  <td className="muted nowrap">{new Date(l.at).toLocaleTimeString()}</td>
                   <td>{l.summary}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {view.logs.length === 0 && <p className="muted">まだ操作はありません</p>}
         </Section>
       )}
+        </div>
+      </div>
     </>
   );
 }
@@ -172,7 +304,7 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
           </button>
         </div>
         <p className="muted">
-          プレイヤーと投影用画面に勝者を見せるには、上の「進行」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
+          プレイヤーと投影用画面に勝者を見せるには、右上の「プレイヤーの画面」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
         </p>
       </Section>
 
@@ -187,6 +319,7 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
           <button onClick={() => setSelected(new Set(f.candidates.filter((c) => c.rank <= Number(topN)).map((c) => c.id)))}>選択</button>
           <button onClick={() => setSelected(new Set())}>選択を解除</button>
           <button
+            className="primary"
             disabled={selected.size === 0}
             onClick={() => {
               const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
@@ -290,13 +423,13 @@ function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: st
   const [body, setBody] = useState(rule.body);
   const dirty = title !== rule.title || body !== rule.body;
   return (
-    <div style={{ borderTop: "1px solid #ddd", padding: "8px 0" }}>
+    <div className="subcard">
       <b>{label}</b> {rule.edited ? <span className="tag">変更済み</span> : <span className="muted">（初期値）</span>}
       <div>
         見出し <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: 300 }} />
       </div>
       <textarea rows={4} style={{ width: "100%" }} value={body} onChange={(e) => setBody(e.target.value)} />
-      <button disabled={!dirty} onClick={() => send({ type: "rules/set", screen, title, body })}>
+      <button className="primary" disabled={!dirty} onClick={() => send({ type: "rules/set", screen, title, body })}>
         保存
       </button>
       <button disabled={!dirty} onClick={() => (setTitle(rule.title), setBody(rule.body))}>
@@ -311,6 +444,7 @@ function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: st
 
 function UsersSection({ view, send }: { view: AdminView; send: Send }) {
   const [bulk, setBulk] = useState("");
+  const [order, setOrder] = useState<StatusOrder>("registered");
   const create = () => {
     // 1行に「ID,名前」。名前を省略するとIDを名前にする
     const users = bulk
@@ -325,25 +459,42 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
     setBulk("");
   };
   const active = view.users.filter((u) => u.status === "active").length;
+  const stats = [
+    { label: "登録", value: view.users.length },
+    { label: "有効", value: active },
+    { label: "敗退", value: view.users.length - active },
+    { label: "オンライン", value: view.users.filter((u) => u.online).length },
+  ];
   return (
-    <Section
-      title={`ユーザー（${view.users.length}人 / 有効 ${active}人・敗退 ${view.users.length - active}人 / オンライン ${view.users.filter((u) => u.online).length}人）`}
-    >
+    <Section title="ユーザー">
+      <div className="stats">
+        {stats.map((st) => (
+          <div key={st.label} className="stat">
+            <div className="stat-label">{st.label}</div>
+            <div className="stat-value">{st.value}</div>
+          </div>
+        ))}
+      </div>
       <textarea rows={3} cols={40} placeholder={"1行に1人「ID,名前」（ID・名前とも重複不可）\nuser01,山田\nuser02,佐藤"} value={bulk} onChange={(e) => setBulk(e.target.value)} />
-      <button onClick={create}>まとめて作成</button>
+      <button className="primary" onClick={create}>まとめて作成</button>
       <table>
         <thead>
           <tr>
             <th>名前</th>
             <th>ID</th>
-            <th>状態</th>
+            <th>
+              <button className="th-sort" title="クリックで並び順を切り替え（登録順 → 有効が先 → 敗退が先）" onClick={() => setOrder(NEXT_STATUS_ORDER[order])}>
+                状態 <span className={order === "registered" ? "muted" : ""}>{order === "registered" ? "⇅" : order === "activeFirst" ? "▲" : "▼"}</span>
+              </button>
+              {order !== "registered" && <span className="th-sort-note">{STATUS_ORDER_LABELS[order]}</span>}
+            </th>
             <th>接続</th>
             <th>有効メダル</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {view.users.map((u) => (
+          {sortByStatus(view.users, order).map((u) => (
             <tr key={u.id} className={u.status === "active" ? "" : "eliminated"}>
               <td>
                 <b>{u.name}</b>
@@ -384,7 +535,9 @@ function UserSelect({ users, value, onChange }: { users: AdminUserRow[]; value: 
 }
 
 function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
-  const users = view.users;
+  const [activeFirst, setActiveFirst] = useState(false);
+  // 一覧の行・列とプルダウンの並び。「有効なユーザーを先に」で、今有効な人を前（左・上）にまとめる
+  const users = sortByStatus(view.users, activeFirst ? "activeFirst" : "registered");
   const [initial, setInitial] = useState(String(view.medals.initialCount));
   const [t, setT] = useState({ from: "", to: "", owner: "", count: "1" });
   const [x, setX] = useState({ a: "", b: "", aOwner: "", aCount: "1", bOwner: "", bCount: "1" });
@@ -427,6 +580,17 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <details open>
         <summary>保有状況の一覧（行：持っている人 / 列：メダルの種類。セルをクリックで直接編集。赤い行・灰色の列は敗退者）</summary>
+        <div>
+          並び順：
+          <span className="segmented">
+            <button className={activeFirst ? "" : "active"} onClick={() => setActiveFirst(false)}>
+              登録順
+            </button>
+            <button className={activeFirst ? "active" : ""} onClick={() => setActiveFirst(true)}>
+              有効なユーザーを先に
+            </button>
+          </span>
+        </div>
         <div className="matrix">
           <table>
             <thead>
@@ -481,18 +645,18 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   const [smuggle, setSmuggle] = useState({ group: "0", amount: "100" });
   const assigned = new Set(g.groups.flatMap((gr) => gr.members.map((m) => m.id)));
   return (
-    <Section title={`密輸ゲーム（${g.phase}）`}>
+    <Section title={`密輸ゲーム（${phaseLabel(g.phase)}）`}>
       <div>
         <button onClick={() => send({ type: "game2/autoAssign" })}>有効なユーザーを自動で振り分け</button>
-        {(["setup", "playing", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game2/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
+      </div>
+      {/* 密輸ゲームには開始・終了のコマンドがないため、フェーズの切り替えが通常の進行操作になる */}
+      <div>
+        進行：
+        <PhaseSwitch phases={["setup", "playing", "finished"] as const} current={g.phase} onChange={(p) => send({ type: "game2/setPhase", phase: p })} />
       </div>
       <div className="grid2">
         {g.groups.map((gr) => (
-          <div key={gr.no} style={{ border: "1px solid #ccc", padding: 8 }}>
+          <div key={gr.no} className="subcard">
             <b>{gr.name}</b>
             {g.winner === gr.no && " 🏆"} 所持金 {gr.cash} / 密輸額 {gr.smuggled}
             <div>
@@ -555,7 +719,15 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
 function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game1;
   const [ballots, setBallots] = useState(String(GAME1_DEFAULT_BALLOTS));
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // 勝者の候補（各部屋の累計得票の多い順に、勝者の人数分）。サーバーが求める。
+  // 境目が同票で決まらない部屋は、境目より上の人だけが入る（残りは管理者が表から選ぶ）
+  const suggested = g.rooms.flatMap((r) => r.suggestedWinners);
+  // 選択は、手で変えるまでは自動（確定済みなら勝者、まだなら勝者の候補）。
+  // 得票が変わると自動の選択も追いかける。チェックを手で変えると、その時点の選択から手動になる
+  const [manual, setManual] = useState<Set<string> | null>(null);
+  const autoSelected = new Set(g.winners.length > 0 ? g.winners : suggested);
+  const selected = manual ?? autoSelected;
+  const setSelected = setManual;
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
@@ -569,14 +741,12 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
     setSelected(next);
   };
   const nameOf = (id: string) => view.users.find((u) => u.id === id)?.name ?? id;
-  // 勝者の候補（得票上位）。同票で境界が決まらない部屋は、境界より上の人だけ（判定はサーバー）
-  const suggested = g.rooms.flatMap((r) => r.suggestedWinners);
   // 同票の警告は、得票が確定した後（結果発表・勝者確定）だけ出す
   const showTies = g.phase === "result" || g.phase === "finished";
   const tiedRooms = showTies ? g.rooms.filter((r) => r.tiedAtBoundary.length > 0) : [];
   const differsFromSuggestion = tiedRooms.length === 0 && (suggested.length !== selected.size || suggested.some((id) => !selected.has(id)));
   return (
-    <Section title={`英雄ゲーム（ターン${g.turn} / ${g.phase}）`}>
+    <Section title={`英雄ゲーム（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
       <div>
         投票権の使い残し：
         <label>
@@ -593,12 +763,6 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
         <button onClick={() => send({ type: "game1/startTurn" })}>次のターンの投票を開始</button>
         <button onClick={() => send({ type: "game1/close" })}>投票を締め切る</button>
-        ｜フェーズを直接変更：
-        {(["setup", "voting", "result", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game1/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
       </div>
       <div>
         票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
@@ -620,13 +784,15 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
         <span className={g.winnersPerRoom > 0 ? "" : "muted"}>（現在：{g.winnersPerRoom > 0 ? `各部屋 ${g.winnersPerRoom} 人` : "未設定"}）</span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+      <div className="grid3">
         {g.rooms.map((room) => (
-          <div key={room.no} style={{ border: "1px solid #ccc", padding: 8 }}>
-            <b>{room.name}</b>（{room.members.length}人・累計得票の多い順）
-            <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
-              勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
-            </span>
+          <div key={room.no} className="subcard">
+            <div className="room-head">
+              <b>{room.name}</b>（{room.members.length}人・累計得票の多い順）
+              <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
+                勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
+              </span>
+            </div>
             {showTies && room.tiedAtBoundary.length > 0 && (
               <p className="invalid-text">
                 同票で勝ち残りの境界が決まりません：{room.tiedAtBoundary.map(nameOf).join("・")}（{room.members.find((m) => m.id === room.tiedAtBoundary[0])?.total}票）から {room.tiedSeats} 人を選んでください
@@ -651,10 +817,10 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
                     <td>{m.rank}</td>
-                    <td title={`投票内容：${JSON.stringify(m.votes)}`}>
+                    <td className="name" title={`投票内容：${JSON.stringify(m.votes)}`}>
                       {m.name}
                       {m.winner && " 🏆"}
-                      {m.voted ? "" : <span className="muted">（未投票）</span>}
+                      {!m.voted && <span className="mini-tag">未投票</span>}
                     </td>
                     <td
                       style={{ cursor: "pointer" }}
@@ -694,29 +860,32 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <div>
         <button
-          disabled={g.winnersPerRoom <= 0}
-          title={g.winnersPerRoom > 0 ? "" : "先に勝者の人数を設定してください"}
-          onClick={() => setSelected(new Set(suggested))}
-        >
-          得票上位を勝者に選択（各部屋 {g.winnersPerRoom || "-"} 人）
-        </button>
-        {tiedRooms.length > 0 && <span className="invalid-text">同票の部屋は、境界より上の人だけを選びます。残りは表から選んでください</span>}
-      </div>
-      <div>
-        <button
+          className="primary"
           disabled={!canSettle}
           title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
             confirm(
               `選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）` +
                 (differsFromSuggestion ? "\n※ 得票上位の候補と異なる人が選ばれています" : ""),
-            ) &&
-            send({ type: "game1/settle", winners: [...selected] })
+            ) && (send({ type: "game1/settle", winners: [...selected] }), setManual(null))
           }
         >
           選択した人を勝者に確定
         </button>
+        <button disabled={manual === null} title="手で変えたチェックを、自動の選択（各部屋で累計得票の多い順の候補）に戻します" onClick={() => setManual(null)}>
+          自動の選択に戻す
+        </button>
         <button onClick={() => setSelected(new Set())}>選択を解除</button>
+        <span className="muted">
+          {manual === null
+            ? g.winners.length > 0
+              ? "チェック：確定した勝者"
+              : "チェック：自動（各部屋で累計得票の多い順に、勝者の人数分）"
+            : "チェック：手動で変更中"}
+        </span>
+        {tiedRooms.length > 0 && manual === null && g.winners.length === 0 && (
+          <span className="invalid-text">同票の部屋は、境界より上の人だけを自動で選んでいます。残りは表から選んでください</span>
+        )}
       </div>
       <p className="muted">
         未所属：
@@ -728,6 +897,12 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
             </button>
           ))}
       </p>
+      <PhaseFixer
+        phases={["setup", "voting", "result", "finished"] as const}
+        current={g.phase}
+        onChange={(p) => send({ type: "game1/setPhase", phase: p })}
+        note="ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。"
+      />
     </Section>
   );
 }
@@ -765,6 +940,7 @@ function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
       <button onClick={() => setSelected(new Set(view.users.filter((u) => u.status === "active").map((u) => u.id)))}>今有効な人を選ぶ</button>
       <button onClick={() => setSelected(new Set())}>選択を解除</button>
       <button
+        className="primary"
         disabled={selected.size === 0}
         onClick={() =>
           confirm(`次の ${selected.size} 人を勝ち残りに確定しますか？（それ以外の有効な人は敗退）
@@ -784,7 +960,7 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
   const [question, setQuestion] = useState("");
   const label = (a: "yes" | "no" | null) => (a === "yes" ? "Yes" : a === "no" ? "No" : "-");
   return (
-    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""} / ${g.phase}）`}>
+    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
       <div>
         オーナー：
         <UserSelect users={view.users} value={g.ownerId ?? ""} onChange={(id) => send({ type: "game3/setOwner", userId: id || null })} />
@@ -796,12 +972,6 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game3/openVoting" })}>投票を開始</button>
         <button onClick={() => send({ type: "game3/close" })}>締め切る（投票完了）</button>
         <button onClick={() => confirm("結果を発表しますか？（多数派の有効なユーザーは敗退）") && send({ type: "game3/reveal" })}>結果を発表</button>
-        ｜フェーズを直接変更：
-        {(["setup", "question", "voting", "closed", "result", "finished"] as const).map((p) => (
-          <button key={p} className={g.phase === p ? "active" : ""} onClick={() => send({ type: "game3/setPhase", phase: p })}>
-            {p}
-          </button>
-        ))}
       </div>
       <div>
         質問：<b>{g.question || <span className="muted">（未入力）</span>}</b>
@@ -838,6 +1008,12 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
           ))}
         </ol>
       </details>
+      <PhaseFixer
+        phases={["setup", "question", "voting", "closed", "result", "finished"] as const}
+        current={g.phase}
+        onChange={(p) => send({ type: "game3/setPhase", phase: p })}
+        note="ターン番号・質問・回答・敗退は変わりません。"
+      />
     </Section>
   );
 }
