@@ -111,9 +111,6 @@ body:has(.noir) { background: #050a18; }
 .noir .nr-logo-sub { font-family: var(--font-display); font-size: 8.5px; letter-spacing: .14em; line-height: 1.15; color: var(--ivory-faint); }
 .noir .nr-topbar-side { display: flex; align-items: center; gap: var(--space-3); }
 .noir .nr-signal { display: flex; align-items: center; gap: var(--space-2); font-size: 11.5px; letter-spacing: .12em; color: var(--ivory-dim); white-space: nowrap; }
-.noir .nr-sound { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; border: var(--rule-faint); font-size: 11px; letter-spacing: .08em; color: var(--ivory-faint); }
-.noir .nr-sound svg { width: 16px; height: 16px; }
-.noir .nr-sound.is-on { color: var(--gold-bright); border-color: var(--gold-dim); }
 .noir .nr-signal.is-connecting .nr-dot,
 .noir .nr-signal.is-reconnecting .nr-dot { background: var(--danger); animation: nr-breathe 2.4s ease-in-out infinite; }
 .noir .nr-signal.is-reconnecting { color: var(--danger); }
@@ -396,28 +393,60 @@ body:has(.noir) { background: #050a18; }
 
 /* ---------- 英雄ゲーム：投票 ---------- */
 .noir .nr-section-title { font-family: var(--font-mincho); font-weight: 600; font-size: 17px; letter-spacing: .12em; }
-.noir .nr-ballot { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-5); padding: var(--space-4); border: var(--rule); background: rgba(8, 18, 42, .45); }
-.noir .nr-ballot-meter { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: var(--rule-faint); padding-bottom: var(--space-3); text-align: center; }
-.noir .nr-ballot-meter > div + div { border-left: var(--rule-faint); }
-.noir .nr-ballot-no { display: block; font-family: var(--font-display); font-size: 34px; line-height: 1.1; font-variant-numeric: lining-nums; }
-.noir .nr-ballot-meter .is-warn .nr-ballot-no { color: var(--danger); }
+.noir .nr-ballot { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); padding: var(--space-4) var(--space-4) 0; border: var(--rule); background: rgba(8, 18, 42, .45); }
 .noir .nr-ballot-rule { text-align: center; font-size: 12.5px; letter-spacing: .08em; color: var(--gold); }
-.noir .nr-cand-list { list-style: none; margin: 0; padding: 0; }
-.noir .nr-cand { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--rule-faint); }
-.noir .nr-cand-name { display: flex; flex-direction: column; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.noir .nr-hint.is-warn { color: var(--danger); }
+
+/* 名前検索 */
+.noir .nr-search { display: flex; flex-direction: column; gap: 2px; }
+.noir .nr-search-input {
+  width: 100%; min-height: 44px; padding: 0 var(--space-3);
+  border: var(--rule-faint); border-radius: 0; background: rgba(5, 10, 24, .6); color: var(--ivory);
+  font: inherit; font-size: 16px; /* 16px 未満だと iPhone で入力時に拡大される */
+  -webkit-appearance: none; appearance: none;
+}
+.noir .nr-search-input:focus { outline: none; border-color: var(--gold-bright); }
+.noir .nr-search-input::placeholder { color: var(--ivory-faint); opacity: .6; font-size: 14px; }
+.noir .nr-search-count { font-size: 12px; letter-spacing: .06em; color: var(--ivory-faint); text-align: right; }
+
+/* 投票先の一覧（1人1行） */
+.noir .nr-cand-list { list-style: none; margin: 0; padding: 0; border-top: var(--rule-faint); }
+.noir .nr-cand { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 48px; padding: 2px 0 2px var(--space-2); border-bottom: var(--rule-faint); border-left: 2px solid transparent; }
+.noir .nr-cand.is-set { border-left-color: var(--gold); background: rgba(185, 160, 106, .06); }
+.noir .nr-cand-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.noir .nr-cand-text { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noir .nr-cand.is-set .nr-cand-text { color: var(--gold-bright); }
 .noir .nr-cand-name small { font-size: 11px; color: var(--ivory-faint); }
 .noir .nr-stepper { display: inline-flex; align-items: stretch; flex: none; border: var(--rule); }
 .noir .nr-stepper button { width: 44px; min-height: 44px; font-size: 20px; color: var(--gold-bright); }
 .noir .nr-stepper button:disabled { color: var(--ivory-faint); opacity: .4; }
 .noir .nr-stepper button:active:not(:disabled) { background: rgba(185, 160, 106, .14); }
 .noir .nr-stepper input {
-  width: 52px; margin: 0; padding: 0; border: 0; border-left: var(--rule-faint); border-right: var(--rule-faint); border-radius: 0;
+  width: 48px; margin: 0; padding: 0; border: 0; border-left: var(--rule-faint); border-right: var(--rule-faint); border-radius: 0;
   background: rgba(5, 10, 24, .6); color: var(--ivory); text-align: center;
   font-family: var(--font-display); font-size: 22px; font-variant-numeric: lining-nums;
   -moz-appearance: textfield;
 }
 .noir .nr-stepper input::-webkit-outer-spin-button, .noir .nr-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.noir .nr-hint.is-warn { color: var(--danger); }
+
+/* 残り票数と投票ボタン：一覧を見ている間は画面の下に固定（sticky のため一覧の最後の行は隠れない） */
+.noir .nr-ballot-dock {
+  position: sticky; bottom: 0; z-index: 3;
+  display: flex; flex-direction: column; gap: 6px;
+  margin: var(--space-2) calc(var(--space-4) * -1) 0;
+  padding: var(--space-3) var(--space-4) calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
+  border-top: var(--rule);
+  background: linear-gradient(180deg, rgb(9, 18, 42), rgb(5, 10, 24));
+  box-shadow: 0 -12px 24px rgba(3, 6, 15, .55);
+}
+.noir .nr-dock-meter { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-size: 12px; letter-spacing: .06em; color: var(--ivory-dim); }
+.noir .nr-dock-meter > span + span { border-left: var(--rule-faint); }
+.noir .nr-dock-meter b { margin-left: 4px; font-family: var(--font-display); font-weight: 500; font-size: 24px; line-height: 1; color: var(--ivory); }
+.noir .nr-dock-meter .is-warn, .noir .nr-dock-meter .is-warn b { color: var(--danger); }
+.noir .nr-dock-hint { min-height: 1.5em; text-align: center; font-size: 12px; line-height: 1.5; letter-spacing: .04em; color: var(--ivory-faint); }
+.noir .nr-dock-hint.is-warn { color: var(--danger); }
+/* 入力欄にフォーカスしたとき、固定部分の後ろに隠れないようにする */
+html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 
 /* ---------- 英雄ゲーム：ランキング ---------- */
 .noir .nr-ranking { margin-top: var(--space-6); }

@@ -1,6 +1,6 @@
 // プレイヤー画面（デザイン：ANALOG NOIR / HAL GAMING TOMOE）
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { PlayerView } from "../../shared/views";
 import { useGameConnection } from "../lib/connection";
@@ -11,7 +11,6 @@ import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
 import { LoginScreen } from "../player/LoginScreen";
-import { playSound, useSoundSetting } from "../player/sound";
 import { WaitingScreen } from "../player/WaitingScreen";
 
 const ID_KEY = "liargame.playerId";
@@ -21,8 +20,7 @@ export function PlayerPage() {
   const conn = useGameConnection<PlayerView>(userId ? { role: "player", id: userId } : null);
   const [panel, setPanel] = useState<"medals" | "rules" | null>(null);
   const closePanel = useCallback(() => setPanel(null), []);
-  const [soundOn, toggleSound] = useSoundSetting();
-  useSoundCues(conn.view);
+  useSafeAreaViewport();
 
   const logout = () => {
     save(ID_KEY, null);
@@ -46,7 +44,7 @@ export function PlayerPage() {
   const view = conn.view;
   return (
     <NoirShell
-      top={<TopBar status={conn.status} sound={{ on: soundOn, toggle: toggleSound }} />}
+      top={<TopBar status={conn.status} />}
       footer={<FooterNav onMedals={() => setPanel("medals")} onRules={() => setPanel("rules")} onLogout={logout} />}
       toast={conn.error}
     >
@@ -122,21 +120,18 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
   }
 }
 
-/** 画面や進行が変わったときに効果音を鳴らす（ミュート中は鳴らない）。最初に届いたデータでは鳴らさない */
-function useSoundCues(view: PlayerView | null): void {
-  const prev = useRef<{ key: string; phase: string; smuggle: number } | null>(null);
+/**
+ * スマホの画面の端（ノッチ・ホームバー）まで使い、余白は CSS の env(safe-area-inset-*) で取る。
+ * 管理画面・投影用画面に影響しないよう、参加者画面を開いている間だけ viewport を切り替える
+ */
+function useSafeAreaViewport(): void {
   useEffect(() => {
-    if (!view) return;
-    const g = view.game;
-    const phase = "phase" in g ? g.phase : g.screen === "final" ? (g.winners.length > 0 ? "announced" : "waiting") : "";
-    const now = { key: g.screen, phase, smuggle: g.screen === "game2" ? (g.lastSmuggle?.no ?? 0) : 0 };
-    const before = prev.current;
-    prev.current = now;
-    if (!before) return;
-    if (before.key !== now.key) return playSound("transition");
-    if (now.smuggle > before.smuggle) return playSound("alert");
-    if (before.phase === now.phase) return;
-    if (now.phase === "voting") playSound("voteOpen");
-    else if (["result", "finished", "announced"].includes(now.phase)) playSound("reveal");
-  }, [view]);
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) return;
+    const before = meta.content;
+    if (!/viewport-fit/.test(before)) meta.content = `${before}, viewport-fit=cover`;
+    return () => {
+      meta.content = before;
+    };
+  }, []);
 }

@@ -3,14 +3,14 @@
 // 表示するのはサーバーから届いた「投影用の画面データ」だけ（締切前の投票内容などは届かない）
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { FinalScreenView } from "../../shared/final";
-import type { Game1Phase, Game1ScreenRoom, Game1ScreenView } from "../../shared/games/game1";
+import type { Game1Phase, Game1RankEntry, Game1ScreenRoom, Game1ScreenView } from "../../shared/games/game1";
 import type { Game2Phase, Game2ScreenView } from "../../shared/games/game2";
 import type { Game3Phase, Game3ScreenView } from "../../shared/games/game3";
 import type { ScreenView } from "../../shared/views";
-import { SingleInputLogin } from "../components/Common";
 import { Game2Board } from "../components/Game2Board";
 import { useGameConnection, type ConnectionStatus } from "../lib/connection";
 import { load, save } from "../lib/storage";
+import { LoginScreen } from "../player/LoginScreen";
 import { NoiseLayer } from "../player/NoiseLayer";
 import { Corners, HgtEmblem, HgtLogo, Lotus } from "../player/Ornament";
 import "../player/noir.css";
@@ -24,7 +24,14 @@ export function ScreenPage() {
   const [key, setKey] = useState<string | null>(() => load(KEY_KEY));
   const conn = useGameConnection<ScreenView>(key ? { role: "screen", key } : null);
   if (!key || conn.rejected) {
-    return <SingleInputLogin title="投影用画面" label="管理キー" error={conn.rejected ? "管理キーが違います" : null} onSubmit={(k) => (save(KEY_KEY, k), setKey(k))} />;
+    // 会場に映る画面なので、管理キーは伏せ字で入力する
+    return (
+      <LoginScreen
+        field={{ label: "管理キー（投影用画面）", placeholder: "管理キーを入力", submit: "表示する", secret: true }}
+        error={conn.rejected ? "管理キーが違います" : null}
+        onSubmit={(k) => (save(KEY_KEY, k), setKey(k))}
+      />
+    );
   }
   const view = conn.view;
   return (
@@ -178,71 +185,201 @@ function BcWaiting({ view }: { view: ScreenView }) {
 
 // ---------- 英雄ゲーム ----------
 
+/** 1部屋の人数がこれ以下なら、3部屋を並べて表示する。超えるときは1部屋ずつ切り替える */
+const G1_SIDE_BY_SIDE_MAX = 10;
+/** 1部屋ずつ表示するときの自動切り替えの間隔 */
+const G1_ROTATE_MS = { result: 16000, voting: 12000 } as const;
+
 function BcGame1({ game }: { game: Game1ScreenView }) {
+  if (game.phase === "setup" || game.phase === "voting") return <BcGame1Voting game={game} />;
+  const rooms = game.rooms.filter((r) => r.ranking.length > 0);
+  if (rooms.length === 0) return <BcCenterNotice title="参加者がいません" />;
+  const winnersNote = game.winnersPerRoom > 0 ? `勝ち残り 各部屋 ${game.winnersPerRoom} 名` : "";
+  if (Math.max(...rooms.map((r) => r.ranking.length)) <= G1_SIDE_BY_SIDE_MAX) {
+    return (
+      <div className="bc-g1">
+        <div className="bc-subhead">
+          <h2>{game.phase === "finished" ? "勝ち残り確定" : "得票ランキング"}</h2>
+          <span>{[winnersNote, "累計得票の多い順"].filter(Boolean).join("・")}</span>
+        </div>
+        <div className="bc-rooms">
+          {rooms.map((room) => (
+            <BcRoom key={room.no} room={room} phase={game.phase} revealKey={`${game.turn}-${game.phase}`} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return <BcRoomCarousel rooms={rooms} phase={game.phase} turn={game.turn} note={winnersNote} intervalMs={G1_ROTATE_MS.result} />;
+}
+
+/** 投票受付中：3部屋の進み具合を大きく。2ターン目以降は、前ターンまでの順位を1部屋ずつ切り替えて下に出す */
+function BcGame1Voting({ game }: { game: Game1ScreenView }) {
+  const rooms = game.rooms.filter((r) => r.ranking.length > 0);
+  if (game.phase === "setup" && game.turn === 0) return <BcCenterNotice title="まもなく投票が始まります" />;
+  // 1ターン目は全員0票なので順位は出さない
+  const withRanking = game.turn >= 2 && rooms.length > 0;
+  const voted = rooms.reduce((a, r) => a + (r.progress?.voted ?? 0), 0);
+  const all = rooms.reduce((a, r) => a + (r.progress?.total ?? r.ranking.length), 0);
   return (
-    <div className="bc-g1">
+    <div className={`bc-g1 bc-g1-voting ${withRanking ? "has-ranking" : ""}`}>
       <div className="bc-subhead">
-        <h2>全室投票状況</h2>
-        <span>{game.winnersPerRoom > 0 ? `勝ち残り 各部屋 ${game.winnersPerRoom} 名・累計得票の多い順` : "累計得票の多い順"}</span>
+        <h2>{game.phase === "setup" ? "まもなく投票が始まります" : "投票の進み具合"}</h2>
+        {game.phase === "voting" && (
+          <span className="bc-g1-overall">
+            全体 <b>{voted}</b> / {all} 名 投票済み<em>{all > 0 ? Math.round((voted / all) * 100) : 0}%</em>
+          </span>
+        )}
       </div>
-      <div className="bc-rooms">
-        {game.rooms.map((room) => (
-          <BcRoom key={room.no} room={room} phase={game.phase} revealKey={`${game.turn}-${game.phase}`} />
-        ))}
+      <div className="bc-progress-rooms">
+        {rooms.map((room) => {
+          const p = room.progress;
+          const total = p?.total ?? room.ranking.length;
+          const done = p?.voted ?? 0;
+          const ratio = total > 0 ? done / total : 0;
+          return (
+            <div key={room.no} className={`bc-panel bc-progress ${p && done === total && total > 0 ? "is-done" : ""}`}>
+              <div className="bc-progress-title">
+                <span className="bc-room-no">{ROMAN[room.no]}</span>
+                <h3>{room.name}</h3>
+                <span className="bc-progress-state">{!p ? "受付前" : done === total && total > 0 ? "投票完了" : "受付中"}</span>
+              </div>
+              <div className="bc-progress-main">
+                {!withRanking && <ProgressRing ratio={ratio} />}
+                <div className="bc-progress-nums">
+                  <span className="bc-progress-label">投票済み</span>
+                  <span className="bc-progress-count">
+                    <b>{done}</b>
+                    <span>/ {total} 名</span>
+                  </span>
+                  <span className="bc-progress-pct">
+                    進捗率 <b>{Math.round(ratio * 100)}</b>%
+                  </span>
+                </div>
+              </div>
+              {withRanking && (
+                <div className="bc-progress-bar" aria-hidden="true">
+                  <span style={{ width: `${ratio * 100}%` }} />
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
+      {withRanking && <BcRoomCarousel rooms={rooms} phase={game.phase} turn={game.turn} note="前ターンまでの累計" intervalMs={G1_ROTATE_MS.voting} compact />}
     </div>
+  );
+}
+
+/**
+ * 1部屋ずつ切り替えて順位を表示する。自動で切り替わり、手動の切り替え・一時停止もできる
+ * 操作：画面の「部屋」ボタン・一時停止ボタン、またはキーボード（← → / 1〜3 / Space）
+ */
+function BcRoomCarousel(props: { rooms: Game1ScreenRoom[]; phase: Game1Phase; turn: number; note: string; intervalMs: number; compact?: boolean }) {
+  const { rooms, phase } = props;
+  const count = rooms.length;
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  // 手動で切り替えたり再開したりしたら、自動切り替えの時間を数え直す
+  const [cycle, setCycle] = useState(0);
+  const current = Math.min(index, count - 1);
+  const go = (i: number) => {
+    setIndex(((i % count) + count) % count);
+    setCycle((c) => c + 1);
+  };
+  const togglePause = () => {
+    setPaused((p) => !p);
+    setCycle((c) => c + 1);
+  };
+  // 進行が変わったら（結果発表・勝者確定・次のターン）最初の部屋から
+  useEffect(() => {
+    setIndex(0);
+    setCycle((c) => c + 1);
+  }, [phase, props.turn]);
+  useEffect(() => {
+    if (paused || count <= 1) return;
+    const t = setTimeout(() => setIndex((i) => (i + 1) % count), props.intervalMs);
+    return () => clearTimeout(t);
+  }, [current, paused, count, props.intervalMs, cycle]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "ArrowRight") go(current + 1);
+      else if (e.key === "ArrowLeft") go(current - 1);
+      else if (e.key === " " || e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        togglePause();
+      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= count) go(Number(e.key) - 1);
+      else return;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const room = rooms[current]!;
+  const reveal = phase === "result";
+  return (
+    <div className={`bc-carousel ${props.compact ? "is-compact" : ""}`}>
+      <div className="bc-carousel-head">
+        <span className="bc-room-no">{ROMAN[room.no]}</span>
+        <h3 className="bc-carousel-name">{room.name}</h3>
+        <span className="bc-carousel-meta">
+          {room.ranking.length} 名{props.note && `・${props.note}`}
+          {phase === "finished" && <b className="bc-carousel-fixed">勝ち残り確定</b>}
+        </span>
+        <div className="bc-carousel-ctrl">
+          {rooms.map((r, i) => (
+            <button key={r.no} type="button" className={`bc-carousel-tab ${i === current ? "is-active" : ""}`} onClick={() => go(i)} aria-pressed={i === current}>
+              {r.name}
+              {i === current && !paused && count > 1 && <span key={cycle} className="bc-carousel-timer" style={{ animationDuration: `${props.intervalMs}ms` }} />}
+            </button>
+          ))}
+          {count > 1 && (
+            <button type="button" className={`bc-carousel-pause ${paused ? "is-paused" : ""}`} onClick={togglePause} title="Space キーでも一時停止・再開できます。← → で部屋を切り替え">
+              {paused ? "▶ 再開" : "Ⅱ 一時停止"}
+            </button>
+          )}
+        </div>
+      </div>
+      <BcRankList key={`${room.no}-${cycle}-${phase}`} ranking={room.ranking} reveal={reveal} finished={phase === "finished"} maxRows={props.compact ? 12 : 17} />
+    </div>
+  );
+}
+
+/** 順位の一覧。人数が多いときは列を分ける（34人なら 17人ずつ 2列）。結果発表では下位から順に表示する */
+function BcRankList({ ranking, reveal, finished, maxRows }: { ranking: Game1RankEntry[]; reveal: boolean; finished: boolean; maxRows: number }) {
+  const n = ranking.length;
+  const cols = Math.max(1, Math.ceil(n / maxRows));
+  const rows = Math.max(1, Math.ceil(n / cols));
+  return (
+    <ol className={`bc-big-rank ${reveal ? "is-reveal" : ""} ${finished ? "is-finished" : ""}`} style={{ "--cols": cols, "--rows": rows } as CSSProperties}>
+      {ranking.map((r, i) => (
+        <li key={r.id} className={`bc-big-row ${r.winner ? "is-winner" : ""}`} style={{ "--d": reveal ? n - 1 - i : Math.floor(i / 4) } as CSSProperties}>
+          <span className="bc-rank-no">{pad2(r.rank)}</span>
+          <span className="bc-rank-name">{r.name}</span>
+          {r.winner && <small className="bc-tag">勝ち残り</small>}
+          <span className="bc-leader" />
+          <span className="bc-rank-val">
+            {r.total}
+            <small>票</small>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
 function BcRoom({ room, phase, revealKey }: { room: Game1ScreenRoom; phase: Game1Phase; revealKey: string }) {
   const n = room.ranking.length;
-  const cols = n > 12 ? 2 : 1;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  const p = room.progress;
-  const ratio = p && p.total > 0 ? p.voted / p.total : 0;
-  const reveal = phase === "result";
   return (
     <div className={`bc-panel bc-room ${phase === "finished" ? "is-finished" : ""}`}>
       <div className="bc-room-head">
         <span className="bc-room-no">{ROMAN[room.no]}</span>
         <div className="bc-room-name">
           <h3>{room.name}</h3>
-          <span>{p ? (p.voted === p.total && p.total > 0 ? "投票完了" : "投票受付中") : `${n} 名`}</span>
+          <span>{n} 名</span>
         </div>
-        {p && <ProgressRing ratio={ratio} />}
       </div>
-      {p && (
-        <p className="bc-room-progress">
-          <span className="bc-room-progress-label">投票済み</span>
-          <b>{p.voted}</b>
-          <span className="bc-room-progress-total">/ {p.total} 名</span>
-        </p>
-      )}
-      <div className="bc-room-rank-head">
-        <span>得票ランキング</span>
-        <span>{phase === "voting" ? "前ターンまでの累計" : "累計"}</span>
-      </div>
-      {n === 0 ? (
-        <p className="bc-empty">参加者がいません</p>
-      ) : (
-        <ol key={revealKey} className={`bc-room-rank ${reveal ? "is-reveal" : ""}`} style={{ "--cols": cols, "--rows": rows } as CSSProperties}>
-          {room.ranking.map((r, i) => (
-            // 結果発表では下位から順に表示する
-            <li key={r.id} className={`bc-room-row ${r.winner ? "is-winner" : ""}`} style={{ "--d": n - 1 - i } as CSSProperties}>
-              <span className="bc-rank-no">{pad2(r.rank)}</span>
-              <span className="bc-rank-name">
-                {r.name}
-                {r.winner && <small className="bc-tag">勝ち残り</small>}
-              </span>
-              <span className="bc-leader" />
-              <span className="bc-rank-val">
-                {r.total}
-                <small>票</small>
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
+      <BcRankList key={revealKey} ranking={room.ranking} reveal={phase === "result"} finished={phase === "finished"} maxRows={G1_SIDE_BY_SIDE_MAX} />
     </div>
   );
 }

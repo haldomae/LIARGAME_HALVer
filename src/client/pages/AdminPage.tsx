@@ -186,7 +186,7 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
     <>
       <aside className="admin-side">
         <div className="admin-brand">
-          <div className="admin-brand-title">LIAR GAME</div>
+          <div className="admin-brand-title">HGT</div>
           <div className="admin-brand-sub">管理画面 {status}</div>
         </div>
         <nav className="admin-nav">

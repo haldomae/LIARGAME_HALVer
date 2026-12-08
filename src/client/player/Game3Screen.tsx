@@ -6,7 +6,6 @@ import type { Command } from "../../shared/commands";
 import type { Game3Answer, Game3Phase, Game3PlayerView } from "../../shared/games/game3";
 import type { User } from "../../shared/types";
 import { Banner, ChoiceButton, EliminatedTag, FramedCard, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
-import { playSound } from "./sound";
 
 const ANSWER_LABEL = { yes: "YES", no: "NO" } as const;
 const ANSWER_JA = { yes: "はい", no: "いいえ" } as const;
@@ -28,7 +27,6 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
   const eliminatedBefore = eliminated && !(r?.eliminatedNames.includes(me.name) ?? false);
   const answer = (a: Game3Answer) => {
     if (game.myAnswer === a) return;
-    playSound("submit");
     send({ type: "game3/answer", answer: a });
   };
 

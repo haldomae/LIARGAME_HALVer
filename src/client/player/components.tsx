@@ -25,14 +25,13 @@ export function NoirShell(props: { top: ReactNode; footer?: ReactNode; toast?: s
   );
 }
 
-/** 上部バー：ロゴ・接続状態・音声の切り替え */
-export function TopBar({ status, sound }: { status: ConnectionStatus | null; sound?: { on: boolean; toggle: () => void } }) {
+/** 上部バー：ロゴ・接続状態 */
+export function TopBar({ status }: { status: ConnectionStatus | null }) {
   return (
     <div className="nr-topbar">
       <HgtLogo />
       <div className="nr-topbar-side">
         {status && <ConnectionIndicator status={status} />}
-        {sound && <SoundToggle on={sound.on} toggle={sound.toggle} />}
       </div>
     </div>
   );
@@ -46,19 +45,6 @@ export function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
       <span className="nr-dot" />
       <span>{STATUS_LABEL[status]}</span>
     </div>
-  );
-}
-
-/** 音声のオン・オフ（初期状態はオフ） */
-export function SoundToggle({ on, toggle }: { on: boolean; toggle: () => void }) {
-  return (
-    <button type="button" className={`nr-sound ${on ? "is-on" : ""}`} aria-pressed={on} aria-label={on ? "音声をオフにする" : "音声をオンにする"} onClick={toggle}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
-        <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-        {on ? <path d="M15.5 9a4.2 4.2 0 0 1 0 6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" /> : <path d="M16 9.5l5 5M21 9.5l-5 5" />}
-      </svg>
-      <span>{on ? "音声オン" : "音声オフ"}</span>
-    </button>
   );
 }
 
