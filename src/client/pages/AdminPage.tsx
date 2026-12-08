@@ -1,7 +1,7 @@
 // 管理画面（デバッグ用）。サーバーの機能を一通り操作できることが目的で、見た目は後で作り直す
 import { useState } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
-import type { Game1RoomNo } from "../../shared/games/game1";
+import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
@@ -554,7 +554,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
 
 function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game1;
-  const [ballots, setBallots] = useState("15");
+  const [ballots, setBallots] = useState(String(GAME1_DEFAULT_BALLOTS));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
@@ -568,8 +568,27 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
     else next.add(id);
     setSelected(next);
   };
+  const nameOf = (id: string) => view.users.find((u) => u.id === id)?.name ?? id;
+  // 勝者の候補（得票上位）。同票で境界が決まらない部屋は、境界より上の人だけ（判定はサーバー）
+  const suggested = g.rooms.flatMap((r) => r.suggestedWinners);
+  // 同票の警告は、得票が確定した後（結果発表・勝者確定）だけ出す
+  const showTies = g.phase === "result" || g.phase === "finished";
+  const tiedRooms = showTies ? g.rooms.filter((r) => r.tiedAtBoundary.length > 0) : [];
+  const differsFromSuggestion = tiedRooms.length === 0 && (suggested.length !== selected.size || suggested.some((id) => !selected.has(id)));
   return (
     <Section title={`英雄ゲーム（ターン${g.turn} / ${g.phase}）`}>
+      <div>
+        投票権の使い残し：
+        <label>
+          <input type="radio" name="g1-require-all" checked={!g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: false })} />
+          使い残しを許可する
+        </label>
+        <label>
+          <input type="radio" name="g1-require-all" checked={g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: true })} />
+          すべて使うことを必須とする
+        </label>
+        <span className="muted">（必須のときは、配られた票数と投票の合計が一致しないと投票できません。切り替える前に送られた投票はそのままです）</span>
+      </div>
       <div>
         <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
         <button onClick={() => send({ type: "game1/startTurn" })}>次のターンの投票を開始</button>
@@ -587,7 +606,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button disabled={selected.size === 0} onClick={() => send({ type: "game1/setBallots", userIds: [...selected], count: Number(ballots) })}>
           選択した人（{selected.size}人）に設定
         </button>
-        <span className="muted">（表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
+        <span className="muted">（設定していない人は基本の {GAME1_DEFAULT_BALLOTS} 票。表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
       </div>
       <div>
         票の移動：
@@ -604,14 +623,20 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
         {g.rooms.map((room) => (
           <div key={room.no} style={{ border: "1px solid #ccc", padding: 8 }}>
-            <b>{room.name}</b>（{room.members.length}人）
+            <b>{room.name}</b>（{room.members.length}人・累計得票の多い順）
             <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
               勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
             </span>
+            {showTies && room.tiedAtBoundary.length > 0 && (
+              <p className="invalid-text">
+                同票で勝ち残りの境界が決まりません：{room.tiedAtBoundary.map(nameOf).join("・")}（{room.members.find((m) => m.id === room.tiedAtBoundary[0])?.total}票）から {room.tiedSeats} 人を選んでください
+              </p>
+            )}
             <table>
               <thead>
                 <tr>
                   <th></th>
+                  <th>順位</th>
                   <th>名前</th>
                   <th title="使った票 / 配った票">票</th>
                   <th title="今のターンの得票（途中経過）">今</th>
@@ -625,6 +650,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                     <td>
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
+                    <td>{m.rank}</td>
                     <td title={`投票内容：${JSON.stringify(m.votes)}`}>
                       {m.name}
                       {m.winner && " 🏆"}
@@ -668,10 +694,23 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <div>
         <button
+          disabled={g.winnersPerRoom <= 0}
+          title={g.winnersPerRoom > 0 ? "" : "先に勝者の人数を設定してください"}
+          onClick={() => setSelected(new Set(suggested))}
+        >
+          得票上位を勝者に選択（各部屋 {g.winnersPerRoom || "-"} 人）
+        </button>
+        {tiedRooms.length > 0 && <span className="invalid-text">同票の部屋は、境界より上の人だけを選びます。残りは表から選んでください</span>}
+      </div>
+      <div>
+        <button
           disabled={!canSettle}
           title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
-            confirm(`選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）`) &&
+            confirm(
+              `選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）` +
+                (differsFromSuggestion ? "\n※ 得票上位の候補と異なる人が選ばれています" : ""),
+            ) &&
             send({ type: "game1/settle", winners: [...selected] })
           }
         >
