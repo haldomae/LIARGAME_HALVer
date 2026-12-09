@@ -11,6 +11,7 @@ import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
 import { LoginScreen } from "../player/LoginScreen";
+import { MedalCoin } from "../player/MedalCoin";
 import { SpectatorView } from "../player/SpectatorView";
 import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
@@ -91,7 +92,8 @@ export function PlayerPage() {
           head={
             // 保有枚数は上に固定し、一覧だけをスクロールする
             <div className="nr-medal-total">
-              <span className="nr-label">有効なメダルの合計</span>
+              <MedalCoin tone="gold" size={52} label="メダルを回す" />
+              <span className="nr-label nr-medal-total-coin">有効なメダルの合計</span>
               <span className="nr-medal-total-no">
                 {view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
                 <small>枚</small>
@@ -106,6 +108,7 @@ export function PlayerPage() {
             <ul className="nr-medal-list">
               {view.medals.map((m) => (
                 <li key={m.ownerId} className={`nr-medal-row ${m.valid ? "" : "is-invalid"}`}>
+                  <MedalCoin tone={m.valid ? "gold" : "invalid"} size={40} label={m.valid ? `${m.ownerName}のメダルを回す` : `${m.ownerName}のメダル（無効）`} />
                   <span className="nr-medal-name">
                     {m.ownerName}
                     <small>のメダル</small>
