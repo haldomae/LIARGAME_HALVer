@@ -40,6 +40,8 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       draft.userOrder = draft.userOrder.filter((id) => id !== cmd.userId);
       // 本人の保有分と、他の人が持っている本人のメダルを消す
       delete draft.medals.holdings[cmd.userId];
+      delete draft.missions.assignments[cmd.userId];
+      delete draft.missions.achievements[cmd.userId];
       // 公開済みのランキングからも消す（順位は公開した時点のまま）
       if (draft.medals.published) draft.medals.published.entries = draft.medals.published.entries.filter((r) => r.userId !== cmd.userId);
       for (const map of Object.values(draft.medals.holdings)) delete map[cmd.userId];

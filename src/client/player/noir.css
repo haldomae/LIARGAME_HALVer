@@ -590,3 +590,13 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-grade.is-bronze { color: #d49a68; }
 .noir .nr-grade.is-silver { color: #d6dbe1; }
 .noir .nr-grade.is-gold { color: var(--gold-bright); }
+
+/* シークレットミッション（自分だけに見える） */
+.noir .nr-mission { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border: var(--rule); background: rgba(185, 160, 106, .05); }
+.noir .nr-mission summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+.noir .nr-mission summary::-webkit-details-marker { display: none; }
+.noir .nr-mission-state { font-size: 12px; padding: 0 8px; border: var(--rule-faint); color: var(--ivory-dim); }
+.noir .nr-mission-state.is-done { border-color: var(--gold); color: var(--gold-bright); }
+.noir .nr-mission-title { margin-top: var(--space-3); font-family: var(--font-mincho); font-size: 20px; letter-spacing: .1em; color: var(--gold-bright); }
+.noir .nr-live-missions li { font-size: 13px; padding: 4px 0; border-bottom: var(--rule-faint); }
+.noir .nr-live-missions b { color: var(--gold-bright); font-weight: 500; }

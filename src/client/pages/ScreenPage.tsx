@@ -8,6 +8,7 @@ import type { FinalScreenView } from "../../shared/final";
 import type { Game1Phase, Game1ScreenRoom, Game1ScreenView } from "../../shared/games/game1";
 import type { Game2Phase, Game2ScreenView } from "../../shared/games/game2";
 import { voidReason, type Game3Phase, type Game3ScreenView } from "../../shared/games/game3";
+import type { PublishedMission } from "../../shared/missions";
 import type { NoticeView, ScreenView, TimerView } from "../../shared/views";
 import { Game2Board } from "../components/Game2Board";
 import { useGameConnection, type ConnectionStatus } from "../lib/connection";
@@ -88,7 +89,7 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
             turn: game.turn,
             totalTurns: game.totalTurns,
           }}
-          body={<BcGame1 game={game} />}
+          body={<BcGame1 game={game} missions={view.missions} />}
         />
       );
     case "game2":
@@ -102,7 +103,7 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
             live: game.phase === "playing",
             battle: game.battles.total > 0 || game.phase === "playing" ? { no: game.battles.total, total: game.battles.regularBattles } : undefined,
           }}
-          body={<BcGame2 game={game} />}
+          body={<BcGame2 game={game} missions={view.missions} />}
         />
       );
     case "game3":
@@ -117,7 +118,7 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
             turn: game.turn,
             totalTurns: game.totalTurns,
           }}
-          body={<BcGame3 game={game} />}
+          body={<BcGame3 game={game} missions={view.missions} />}
         />
       );
     case "final":
@@ -125,7 +126,7 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
         <BcFrame
           {...common}
           head={{ eyebrow: "FINAL", title: "最終結果", badge: game.done ? "発表完了" : game.revealed.length > 0 ? "発表中" : "まもなく発表", live: game.revealed.length > 0 && !game.done }}
-          body={<BcFinal game={game} />}
+          body={<BcFinal game={game} missions={view.missions} />}
         />
       );
   }
@@ -304,7 +305,7 @@ const RANK_ROWS = 10;
 function BcWaiting({ view, clockOffset }: { view: ScreenView; clockOffset: number }) {
   const game = view.game;
   const recap = game.screen === "waiting" ? game.recap : undefined;
-  const hasRecap = !!recap && !!(recap.game1 || recap.game2 || recap.game3);
+  const hasRecap = !!recap && !!(recap.game1 || recap.game2 || recap.game3 || view.missions.length > 0);
   const ranking = view.medalRanking?.entries ?? [];
   const panels: WaitingPanel[] = [...(ranking.length > 0 ? (["ranking"] as const) : []), ...(hasRecap ? (["recap"] as const) : [])];
   const rankPager = usePager(ranking.length, RANK_ROWS, WAITING_ROTATE_MS, String(view.medalRanking?.at ?? 0));
@@ -372,14 +373,14 @@ function BcWaiting({ view, clockOffset }: { view: ScreenView; clockOffset: numbe
           </ol>
         </div>
       )}
-      {panel === "recap" && recap && <BcRecap recap={recap} />}
+      {panel === "recap" && recap && <BcRecap recap={recap} missions={view.missions} />}
       {!panel && <div />}
     </div>
   );
 }
 
 /** 直近のゲーム結果（発表済みのものだけ） */
-function BcRecap({ recap }: { recap: NonNullable<Extract<ScreenView["game"], { screen: "waiting" }>["recap"]> }) {
+function BcRecap({ recap, missions }: { recap: NonNullable<Extract<ScreenView["game"], { screen: "waiting" }>["recap"]>; missions: PublishedMission[] }) {
   return (
     <div className="bc-panel bc-recap">
       <h2 className="bc-panel-title">これまでの結果</h2>
@@ -395,6 +396,15 @@ function BcRecap({ recap }: { recap: NonNullable<Extract<ScreenView["game"], { s
           <p>
             <b>{recap.game2.winnerName}</b> の勝利　
             {recap.game2.groups.map((g) => `${g.name} ${formatYen(g.total)}`).join("／")}
+          </p>
+        </div>
+      )}
+      {missions.length > 0 && (
+        <div className="bc-recap-item">
+          <span className="bc-eyebrow">SECRET MISSION</span>
+          <p>
+            達成 <b>{missions.length}</b> 名（{missions.slice(0, 6).map((m) => m.name).join("・")}
+            {missions.length > 6 && ` ほか ${missions.length - 6} 名`}）
           </p>
         </div>
       )}
@@ -417,6 +427,8 @@ const ROOM_LABELS = ["部屋1", "部屋2", "部屋3"] as const;
 const G1_ROWS = 13;
 /** 投票の進み具合を一緒に出すときの最大の人数（25人なら 9・8・8 の3ページ） */
 const G1_ROWS_WITH_PROGRESS = 9;
+/** ミッションの欄（2行）を出すときに減らす行数 */
+const G1_ROWS_FOR_MISSIONS = 4;
 /** 一覧のページを切り替える間隔 */
 const G1_PAGE_MS = 14000;
 
@@ -424,7 +436,7 @@ const G1_PAGE_MS = 14000;
  * 英雄ゲーム：3部屋を常に横に並べる（特定の部屋だけを表示することはしない）
  * 各部屋の枠の中に、上から「部屋名」「投票の進み具合」「得票ランキング（自動でページ送り）」を出す
  */
-function BcGame1({ game }: { game: Game1ScreenView }) {
+function BcGame1({ game, missions }: { game: Game1ScreenView; missions: PublishedMission[] }) {
   if (game.phase === "setup" && game.turn === 0) return <BcCenterNotice title="まもなく投票が始まります" />;
   const rooms = game.rooms.filter((r) => r.ranking.length > 0);
   if (rooms.length === 0) return <BcCenterNotice title="部屋の割り当てを待っています" />;
@@ -451,6 +463,7 @@ function BcGame1({ game }: { game: Game1ScreenView }) {
             rankingLabel={rankingLabel}
             highlight={highlight === room.no}
             announced={game.announced}
+            missions={missions.filter((m) => m.game === "game1" && m.room === room.no)}
           />
         ))}
       </div>
@@ -466,6 +479,8 @@ function BcRoomCard(props: {
   rankingLabel: string;
   highlight: boolean;
   announced: boolean;
+  /** この部屋の人の、公開済みのミッション達成（英雄ゲーム中に公開したもの） */
+  missions: PublishedMission[];
 }) {
   const { room, phase } = props;
   const p = room.progress;
@@ -473,7 +488,9 @@ function BcRoomCard(props: {
   const done = p?.voted ?? 0;
   const ratio = total > 0 ? done / total : 0;
   const resetKey = `${room.no}-${props.turn}-${phase}-${props.announced}`;
-  const pager = usePager(room.ranking.length, p ? G1_ROWS_WITH_PROGRESS : G1_ROWS, G1_PAGE_MS, resetKey);
+  // 進み具合・ミッションの欄を出すときは、一覧の行を減らして文字の大きさを保つ（詰め込まない）
+  const maxRows = Math.max(5, G1_ROWS - (p ? G1_ROWS - G1_ROWS_WITH_PROGRESS : 0) - (props.missions.length > 0 ? G1_ROWS_FOR_MISSIONS : 0));
+  const pager = usePager(room.ranking.length, maxRows, G1_PAGE_MS, resetKey);
   const rows = room.ranking.slice(pager.page * pager.per, (pager.page + 1) * pager.per);
   const reveal = phase === "result";
   const finished = phase === "finished" && props.announced;
@@ -530,6 +547,31 @@ function BcRoomCard(props: {
           </div>
         )
       )}
+      {/* ミッションの達成者はランキングの直下に。いなければ枠ごと出さない */}
+      {props.missions.length > 0 && <BcMissionStrip missions={props.missions} rows={2} />}
+    </div>
+  );
+}
+
+/** 公開済みのミッション達成（多いときは自動でページ送り。省略しない） */
+function BcMissionStrip({ missions, rows }: { missions: PublishedMission[]; rows: number }) {
+  const pager = usePager(missions.length, rows, 8000, missions.map((m) => m.name).join(","));
+  const shown = missions.slice(pager.page * pager.per, (pager.page + 1) * pager.per);
+  return (
+    <div className="bc-missions">
+      <div className="bc-missions-head">
+        <span>ミッション達成 {missions.length} 名</span>
+        <PageDots page={pager.page} pages={pager.pages} />
+      </div>
+      <ul key={pager.page}>
+        {shown.map((m) => (
+          <li key={`${m.name}-${m.at}`}>
+            <b>{m.name}</b>
+            <span>{m.title}</span>
+            {m.turn > 0 && m.game !== "game2" && <small>ターン{m.turn}</small>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -554,7 +596,8 @@ function ProgressRing({ ratio }: { ratio: number }) {
 const G2_BATTLE_ROWS = 6;
 
 /** 密輸ゲーム：A・Bグループを左右に。下に対戦の状況と、これまでの対戦（自動でページ送り） */
-function BcGame2({ game }: { game: Game2ScreenView }) {
+function BcGame2({ game, missions }: { game: Game2ScreenView; missions: PublishedMission[] }) {
+  const g2Missions = missions.filter((m) => m.game === "game2");
   const b = game.battles;
   const pager = usePager(b.recent.length, G2_BATTLE_ROWS, 12000, String(b.total));
   const rows = b.recent.slice(pager.page * pager.per, (pager.page + 1) * pager.per);
@@ -571,6 +614,12 @@ function BcGame2({ game }: { game: Game2ScreenView }) {
           <p className="bc-g2-counts">
             密輸した回数 A <b>{b.counts[0]}</b> ・ B <b>{b.counts[1]}</b>
           </p>
+          {g2Missions.length > 0 && (
+            <BcMissionStrip
+              missions={[...g2Missions].sort((x, y) => (x.group ?? 9) - (y.group ?? 9)).map((m) => ({ ...m, title: `${m.group === null ? "" : `${name(m.group)}・`}${m.title}` }))}
+              rows={3}
+            />
+          )}
         </div>
         <div className="bc-g2-log">
           <div className="bc-room-ranking-head">
@@ -598,7 +647,8 @@ function BcGame2({ game }: { game: Game2ScreenView }) {
 
 // ---------- 少数決 ----------
 
-function BcGame3({ game }: { game: Game3ScreenView }) {
+function BcGame3({ game, missions }: { game: Game3ScreenView; missions: PublishedMission[] }) {
+  const g3Missions = missions.filter((m) => m.game === "game3");
   const r = game.result;
   const showResult = r && (game.phase === "result" || game.phase === "finished");
   // 前のターンの結果（今のターンの結果を出していないとき）
@@ -656,6 +706,7 @@ function BcGame3({ game }: { game: Game3ScreenView }) {
         </div>
       )}
 
+      {g3Missions.length > 0 && (showResult || game.phase === "finished") && <BcMissionStrip missions={g3Missions} rows={1} />}
       {previous && game.phase !== "finished" && (
         <p className="bc-g3-previous">
           <span>
@@ -717,7 +768,7 @@ function BcEliminatedNames({ names }: { names: string[] }) {
 // ---------- 最終結果 ----------
 
 /** 最終結果：5位から1位へ。1位が発表されたら、特別な演出で大きく出す */
-function BcFinal({ game }: { game: FinalScreenView }) {
+function BcFinal({ game, missions }: { game: FinalScreenView; missions: PublishedMission[] }) {
   const unit = game.scoring === "points" ? "点" : "枚";
   const label = game.scoring === "points" ? "得点" : "有効なメダル";
   if (!game.frozen) return <BcCenterNotice title="まもなく最終結果を発表します" />;
@@ -754,6 +805,12 @@ function BcFinal({ game }: { game: FinalScreenView }) {
         ))}
       </ol>
       {!game.done && game.nextRank && <p className="bc-final-next">次は {game.nextRank}位の発表です</p>}
+      {/* すべて発表した後に、公開済みのミッションを振り返る */}
+      {game.done && missions.length > 0 && (
+        <div className="bc-final-missions">
+          <BcMissionStrip missions={missions} rows={2} />
+        </div>
+      )}
     </div>
   );
 }

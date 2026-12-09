@@ -2,6 +2,7 @@
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
 import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
+import type { MissionAdminView, MyMissionView, PublishedMission } from "./missions";
 import type { MedalGrade, ScoreBreakdown, ScoringSettings } from "./scoring";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
@@ -72,6 +73,8 @@ export interface PlayerView {
   medals: MedalEntry[];
   /** 自分の得点の内訳（ポイント制のときだけ。枚数制では null） */
   score: ScoreBreakdown | null;
+  /** 自分のシークレットミッション（機能が OFF・未割り当てなら null。他人のミッションは送らない） */
+  mission: MyMissionView | null;
   /** 右上ボタンで見る、今の画面のルール */
   rule: RuleText;
   game: PlayerGameView;
@@ -102,6 +105,8 @@ export interface ScreenView {
   screen: ScreenId;
   game: ScreenGameView;
   rule: RuleText;
+  /** 公開したシークレットミッションの達成（機能が OFF なら空。未公開の達成・割り当ては送らない） */
+  missions: PublishedMission[];
   /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開、または待機画面以外では null（通信量を減らすため） */
   medalRanking: PublishedRanking | null;
   timer: TimerView | null;
@@ -136,6 +141,7 @@ export interface AdminView {
   canUndo: boolean;
   /** 得点のルール */
   scoring: ScoringSettings;
+  missions: MissionAdminView;
   /** 「取り消す」で戻る操作（確認ダイアログに出す）。取り消せないときは null */
   undoTarget: LogEntry | null;
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */

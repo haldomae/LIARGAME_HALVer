@@ -4,6 +4,7 @@ import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, MedalEntry, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
 import { medalEntries, validMedalCount } from "./core/medals";
+import { missionAdminView, myMission, publishedMissions } from "./core/missions";
 import { gradeOf, gradeValue, scoreBreakdown } from "./core/scoring";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
@@ -81,6 +82,7 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     screen: state.screen,
     medals: playerMedals(state, userId),
     score: state.scoring.mode === "points" ? scoreBreakdown(state, userId) : null,
+    mission: myMission(state, userId),
     rule: state.rules[state.screen],
     game: playerGameView(state, userId),
     timer: state.timer,
@@ -89,7 +91,7 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, timer: state.timer, notice: state.notice };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, missions: publishedMissions(state), timer: state.timer, notice: state.notice };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {
@@ -118,6 +120,7 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
     canUndo: session.canUndo,
     undoTarget: session.undoTarget,
     scoring: state.scoring,
+    missions: missionAdminView(state),
     timer: state.timer,
     notice: state.notice,
     operators: [...operators],

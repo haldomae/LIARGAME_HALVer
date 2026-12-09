@@ -386,3 +386,14 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .g2-group .g2-members { font-size: calc(var(--u) * 20); }
 .noir.bc .bc-g2-status p { font-size: calc(var(--u) * 28); }
 .noir.bc .bc-g2-counts { white-space: nowrap; }
+
+/* シークレットミッションの達成（ランキングの直下） */
+.noir.bc .bc-missions { flex: none; margin-top: calc(var(--u) * 10); padding-top: calc(var(--u) * 8); border-top: 1px solid var(--gold-dim); }
+.noir.bc .bc-missions-head { display: flex; align-items: center; gap: calc(var(--u) * 12); font-size: calc(var(--u) * 20); letter-spacing: .14em; color: var(--gold); }
+.noir.bc .bc-missions ul { list-style: none; margin: calc(var(--u) * 4) 0 0; padding: 0; }
+.noir.bc .bc-missions li { display: flex; align-items: baseline; gap: calc(var(--u) * 14); padding: calc(var(--u) * 3) 0; font-size: calc(var(--u) * 24); white-space: nowrap; overflow: hidden; animation: bc-rise .5s ease-out both; }
+.noir.bc .bc-missions li b { font-weight: 500; color: var(--gold-bright); }
+.noir.bc .bc-missions li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ivory-dim); }
+.noir.bc .bc-missions li small { margin-left: auto; font-size: .75em; color: var(--ivory-faint); }
+.noir.bc .bc-g3 .bc-missions { margin-top: calc(var(--u) * 16); }
+.noir.bc .bc-final-missions { position: relative; width: calc(var(--u) * 1200); }

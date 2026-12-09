@@ -47,7 +47,18 @@ export function SpectatorView({ view, status, clockOffset }: { view: ScreenView 
       {g.screen === "game2" && <LiveGame2 game={g} />}
       {g.screen === "game3" && <LiveGame3 game={g} />}
       {g.screen === "final" && <LiveFinal game={g} />}
-      {(g.screen === "waiting" || g.screen === "final") && view.medalRanking && g.screen !== "final" && <LiveRanking view={view} />}
+      {g.screen === "waiting" && view.medalRanking && <LiveRanking view={view} />}
+      {view.missions.length > 0 && (
+        <FramedCard label={`シークレットミッション達成（${view.missions.length} 名）`} ornament={false}>
+          <ul className="nr-live-missions">
+            {view.missions.map((m) => (
+              <li key={`${m.name}-${m.at}`}>
+                <b>{m.name}</b>　{m.title}
+              </li>
+            ))}
+          </ul>
+        </FramedCard>
+      )}
     </div>
   );
 }

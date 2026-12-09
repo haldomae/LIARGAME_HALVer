@@ -5,6 +5,7 @@ import { handleFinalCommand } from "./core/final";
 import { handleFlowCommand } from "./core/flow";
 import { handleMedalCommand } from "./core/medals";
 import { handleRuleCommand } from "./core/rules";
+import { handleMissionCommand } from "./core/missions";
 import { handleScoringCommand } from "./core/scoring";
 import { handleUserCommand } from "./core/users";
 import { GameError } from "./errors";
@@ -41,6 +42,8 @@ function dispatchCommand(draft: RootState, actor: Actor, cmd: Without<Command, "
       return handleFinalCommand(draft, actor, cmd as Parameters<typeof handleFinalCommand>[2]);
     case "rules":
       return handleRuleCommand(draft, actor, cmd as Parameters<typeof handleRuleCommand>[2]);
+    case "missions":
+      return handleMissionCommand(draft, actor, cmd as Parameters<typeof handleMissionCommand>[2]);
     case "scoring":
       return handleScoringCommand(draft, actor, cmd as Parameters<typeof handleScoringCommand>[2]);
     case "game1":

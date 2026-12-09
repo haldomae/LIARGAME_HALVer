@@ -76,6 +76,24 @@ export function PlayerPage() {
         <>
           {view.timer && <TimerStrip timer={view.timer} clockOffset={conn.clockOffset} />}
           <GameArea view={view} send={conn.send} />
+          {view.mission && (
+            // 自分のミッションは自分にだけ届く。他の人には見えない
+            <details className="nr-mission">
+              <summary>
+                <span className="nr-label">シークレットミッション</span>
+                <span className={`nr-mission-state ${view.mission.achieved ? "is-done" : ""}`}>{view.mission.achieved ? "達成" : "挑戦中"}</span>
+              </summary>
+              <p className="nr-mission-title">{view.mission.title}</p>
+              <p className="nr-text">{view.mission.detail}</p>
+              <p className="nr-hint">
+                {view.mission.achieved
+                  ? view.mission.published
+                    ? "達成が中継画面で発表されました"
+                    : "達成を確認しました。発表をお待ちください"
+                  : "達成したら運営に声をかけてください。他の人には内容を教えないでください"}
+              </p>
+            </details>
+          )}
           <button type="button" className="nr-live-btn" onClick={() => setSpectating(true)}>
             {view.me.status === "eliminated" ? "中継（HGT LIVE）を見る" : "観戦モード（HGT LIVE）"}
           </button>

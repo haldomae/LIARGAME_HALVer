@@ -109,6 +109,7 @@ const TABS = [
   { id: "game2", label: "密輸ゲーム", icon: "💰", group: "ゲーム" },
   { id: "game3", label: "少数決", icon: "⚖️", group: "ゲーム" },
   { id: "final", label: "最終結果", icon: "🏆", group: "ゲーム" },
+  { id: "missions", label: "ミッション", icon: "🎯", group: "ゲーム" },
   { id: "scoring", label: "得点ルール", icon: "🧮", group: "設定" },
   { id: "rules", label: "ルール", icon: "📖", group: "設定" },
   { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
@@ -330,6 +331,7 @@ function AdminBody(props: {
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "ops" && <OpsSection view={view} send={send} clockOffset={props.clockOffset} />}
       {tab === "scoring" && <ScoringSection view={view} send={send} />}
+      {tab === "missions" && <MissionsSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
           <table>
@@ -521,6 +523,141 @@ function AnnouncePanel(props: {
       {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
       <span className="announce-note">{props.note}</span>
     </div>
+  );
+}
+
+/** シークレットミッション（任意機能。OFF のときは参加者・中継画面に何も出ない） */
+function MissionsSection({ view, send }: { view: AdminView; send: Send }) {
+  const m = view.missions;
+  const [edit, setEdit] = useState<{ id?: string; title: string; detail: string }>({ title: "", detail: "" });
+  const [filter, setFilter] = useState<"all" | "achieved" | "unpublished">("all");
+  const title = (id: string | null) => m.catalog.find((c) => c.id === id)?.title ?? "-";
+  const rows = m.rows.filter((r) => (filter === "achieved" ? r.achieved : filter === "unpublished" ? r.achieved && !r.published : true));
+  const assigned = m.rows.filter((r) => r.missionId).length;
+  const achieved = m.rows.filter((r) => r.achieved).length;
+  return (
+    <>
+      <Section title="シークレットミッション（任意機能）">
+        <div className={`announce ${m.enabled ? "is-done" : ""}`}>
+          <span className="announce-state">{m.enabled ? "ON（参加者に自分のミッションを表示中）" : "OFF（参加者・中継画面には何も出ません）"}</span>
+          <button
+            className={m.enabled ? "" : "primary announce-btn"}
+            onClick={() => confirm(m.enabled ? "シークレットミッションを OFF にしますか？（参加者・中継画面から消えます。記録は残ります）" : "シークレットミッションを ON にしますか？") && send({ type: "missions/setEnabled", enabled: !m.enabled })}
+          >
+            {m.enabled ? "OFF にする" : "ON にする"}
+          </button>
+          <span className="announce-note">
+            達成は運営が確認して記録します（自動判定はしません）。報酬は「得点ルール」で設定します（0点なら称号のみ。ポイント制のときだけ得点に足します）。割り当て {assigned} 人・達成 {achieved} 人
+          </span>
+        </div>
+        <div className="announce">
+          <span className="announce-state">未公開の達成：{m.unpublished} 人</span>
+          <button
+            className="primary announce-btn"
+            disabled={m.unpublished === 0}
+            onClick={() => confirm(`未公開の達成 ${m.unpublished} 人を公開しますか？\n中継画面に、今のゲーム・ターンの結果と一緒に表示されます。`) && send({ type: "missions/publish" })}
+          >
+            まとめて公開
+          </button>
+          <span className="announce-note">各ターンの結果発表と同じタイミングで公開すると、中継画面のランキングの下に表示されます。</span>
+        </div>
+      </Section>
+      <Section title="お題">
+        <table>
+          <tbody>
+            {m.catalog.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <b>{c.title}</b>
+                </td>
+                <td>{c.detail}</td>
+                <td className="nowrap">
+                  <button onClick={() => setEdit({ id: c.id, title: c.title, detail: c.detail })}>編集</button>
+                  <button onClick={() => confirm(`お題「${c.title}」を削除しますか？（割り当ても解除します）`) && send({ type: "missions/remove", id: c.id })}>削除</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div>
+          名前 <input value={edit.title} placeholder="例：ネゴシエーター" onChange={(e) => setEdit({ ...edit, title: e.target.value })} style={{ width: 160 }} />
+          内容 <input value={edit.detail} placeholder="例：3人以上と交渉する" onChange={(e) => setEdit({ ...edit, detail: e.target.value })} style={{ width: 280 }} />
+          <button
+            onClick={() => {
+              send({ type: "missions/upsert", ...(edit.id ? { id: edit.id } : {}), title: edit.title, detail: edit.detail });
+              setEdit({ title: "", detail: "" });
+            }}
+          >
+            {edit.id ? "編集を保存" : "お題を追加"}
+          </button>
+          {edit.id && <button onClick={() => setEdit({ title: "", detail: "" })}>やめる</button>}
+        </div>
+      </Section>
+      <Section title="割り当てと達成">
+        <div>
+          <button onClick={() => confirm("まだ割り当てていない人に、ランダムにミッションを割り当てますか？") && send({ type: "missions/assignRandom", overwrite: false })}>
+            未割り当ての人にランダムに割り当て
+          </button>
+          <button onClick={() => confirm("全員のミッションをランダムに割り当て直しますか？（達成済みの人は変わりません）") && send({ type: "missions/assignRandom", overwrite: true })}>
+            全員を割り当て直す
+          </button>
+          ｜表示：
+          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+            <option value="all">全員</option>
+            <option value="achieved">達成した人</option>
+            <option value="unpublished">未公開の達成</option>
+          </select>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>名前</th>
+              <th>ミッション</th>
+              <th>達成</th>
+              <th>公開</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.userId} className={r.active ? "" : "eliminated"}>
+                <td>{r.name}</td>
+                <td>
+                  <select value={r.missionId ?? ""} disabled={r.achieved} onChange={(e) => send({ type: "missions/assign", userId: r.userId, missionId: e.target.value || null })}>
+                    <option value="">（なし）</option>
+                    {m.catalog.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  {r.achieved ? (
+                    <button onClick={() => confirm(`${r.name} の達成を取り消しますか？`) && send({ type: "missions/achieve", userId: r.userId, achieved: false })}>✓ 達成（取り消す）</button>
+                  ) : (
+                    <button
+                      disabled={!r.missionId}
+                      onClick={() => confirm(`${r.name} のミッション「${title(r.missionId)}」の達成を記録しますか？`) && send({ type: "missions/achieve", userId: r.userId, achieved: true })}
+                    >
+                      達成を記録
+                    </button>
+                  )}
+                </td>
+                <td>
+                  {r.published ? (
+                    <button onClick={() => send({ type: "missions/unpublish", userId: r.userId })}>公開中（取り消す）</button>
+                  ) : r.achieved ? (
+                    <span className="muted">未公開</span>
+                  ) : (
+                    ""
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+    </>
   );
 }
 
