@@ -246,3 +246,12 @@
   .admin-content { padding: 16px; }
   .admin .grid2, .admin .grid3, .admin .stats { grid-template-columns: 1fr; }
 }
+
+/* 勝者の発表（確定とは別の操作） */
+.admin .announce { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.admin .announce.is-pending { border-color: #e7b54a; background: #fff8e6; }
+.admin .announce.is-done { border-color: var(--ok); background: var(--ok-soft); }
+.admin .announce-state { font-weight: 700; }
+.admin .announce-note { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.admin button.announce-btn { padding: 8px 18px; font-weight: 700; }
+.admin .announce-blocked { font-size: 12.5px; font-weight: normal; }

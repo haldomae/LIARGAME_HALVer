@@ -156,18 +156,22 @@ export function Banner({ tone, title, sub }: { tone: "win" | "lose" | "neutral";
   );
 }
 
-/** 下部ナビ：メダル確認・ルール確認・ログアウト */
-export function FooterNav(props: { onMedals: () => void; onRules: () => void; onLogout: () => void }) {
+/** 下部ナビ：メダル確認・ルール確認・ログアウト。ルール確認が不要な画面では onRules を渡さない（メダル確認だけを中央に置く） */
+export function FooterNav(props: { onMedals: () => void; onRules?: () => void; onLogout: () => void }) {
   return (
     <div className="nr-footer">
-      <div className="nr-footer-nav">
+      <div className={`nr-footer-nav ${props.onRules ? "" : "is-single"}`}>
         <button type="button" className="nr-footer-btn" onClick={props.onMedals}>
           メダル確認
         </button>
-        <span className="nr-footer-divider" aria-hidden="true" />
-        <button type="button" className="nr-footer-btn" onClick={props.onRules}>
-          ルール確認
-        </button>
+        {props.onRules && (
+          <>
+            <span className="nr-footer-divider" aria-hidden="true" />
+            <button type="button" className="nr-footer-btn" onClick={props.onRules}>
+              ルール確認
+            </button>
+          </>
+        )}
       </div>
       <button type="button" className="nr-logout" onClick={props.onLogout}>
         ログアウト
@@ -176,8 +180,11 @@ export function FooterNav(props: { onMedals: () => void; onRules: () => void; on
   );
 }
 
-/** 画面の中央に出すモーダル。背景のタップ・右上の×・下の「閉じる」・Esc キーで閉じる。長い内容は中でスクロールする */
-export function NoirModal(props: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * 画面の中央に出すモーダル。背景のタップ・右上の×・下の「閉じる」・Esc キーで閉じる。
+ * 見出し・head（合計など、常に見せたいもの）・「閉じる」は固定し、本文だけを中でスクロールする
+ */
+export function NoirModal(props: { title: string; onClose: () => void; head?: ReactNode; children: ReactNode }) {
   const { onClose } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -199,6 +206,7 @@ export function NoirModal(props: { title: string; onClose: () => void; children:
           ×
         </button>
         <h2 className="nr-modal-title">{props.title}</h2>
+        {props.head && <div className="nr-modal-head">{props.head}</div>}
         <div className="nr-modal-body">{props.children}</div>
         <button type="button" className="nr-modal-close" onClick={onClose}>
           閉じる

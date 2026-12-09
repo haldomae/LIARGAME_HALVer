@@ -7,7 +7,7 @@ import { handleMedalCommand } from "./core/medals";
 import { handleRuleCommand } from "./core/rules";
 import { handleUserCommand } from "./core/users";
 import { GameError } from "./errors";
-import { game1 } from "./games/game1";
+import { game1, lockGame1Announcement } from "./games/game1";
 import { game2 } from "./games/game2";
 import { game3 } from "./games/game3";
 import type { RootState } from "./state";
@@ -16,6 +16,18 @@ type Without<T, K extends string> = T extends { type: K } ? never : T;
 
 /** draft を書き換え、操作ログ用の要約を返す。admin/undo は Session が扱う */
 export function applyCommand(draft: RootState, actor: Actor, cmd: Without<Command, "admin/undo">): string {
+  const summary = dispatchCommand(draft, actor, cmd);
+  // 次のゲーム（密輸ゲーム・少数決・最終結果）の画面に切り替えたり、そのゲームを操作したりしたら、
+  // 英雄ゲームの発表は取り消せなくする（取り消すと、次のゲームの前提の敗退状態が変わってしまうため）
+  const category = cmd.type.split("/")[0];
+  const toNextGame = cmd.type === "flow/setScreen" && ["game2", "game3", "final"].includes(cmd.screen);
+  if (toNextGame || (actor.role === "admin" && (category === "game2" || category === "game3" || category === "final"))) {
+    lockGame1Announcement(draft);
+  }
+  return summary;
+}
+
+function dispatchCommand(draft: RootState, actor: Actor, cmd: Without<Command, "admin/undo">): string {
   const category = cmd.type.split("/")[0];
   switch (category) {
     case "user":

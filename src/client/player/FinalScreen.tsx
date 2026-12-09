@@ -1,4 +1,4 @@
-// 最終結果：管理者が勝者を確定するまでは「発表をお待ちください」
+// 最終結果：管理者が勝者を発表するまでは「まもなく発表します」（確定していても、発表前は勝者が届かない）
 import type { FinalPlayerView } from "../../shared/final";
 import { Banner, FramedCard, Notice, ScreenTitle, pad2 } from "./components";
 
@@ -7,7 +7,7 @@ export function FinalScreen({ game }: { game: FinalPlayerView }) {
     <div className="nr-game">
       <ScreenTitle title="最終結果" />
       {game.winners.length === 0 ? (
-        <Notice title="発表をお待ちください" />
+        <Notice title="まもなく発表します" sub="そのままお待ちください" />
       ) : (
         <>
           {game.amIWinner && <Banner tone="win" title="おめでとうございます" sub="あなたは勝者です" />}

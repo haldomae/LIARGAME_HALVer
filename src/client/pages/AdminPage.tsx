@@ -158,13 +158,14 @@ function tabHint(view: AdminView, id: TabId): string {
     case "users":
       return `${view.users.length}人`;
     case "game1":
+      if (view.game1.phase === "finished") return view.game1.announced ? "発表済み" : "未発表";
       return PHASE_LABELS[view.game1.phase] ?? view.game1.phase;
     case "game2":
       return PHASE_LABELS[view.game2.phase] ?? view.game2.phase;
     case "game3":
       return PHASE_LABELS[view.game3.phase] ?? view.game3.phase;
     case "final":
-      return view.final.winners.length ? `${view.final.winners.length}人` : "";
+      return view.final.winners.length ? `${view.final.winners.length}人・${view.final.announced ? "発表済み" : "未発表"}` : "";
     case "logs":
       return String(view.logs.length);
     default:
@@ -273,9 +274,23 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
     setSelected(next);
   };
   const setWinners = (ids: string[]) => send({ type: "final/setWinners", userIds: ids });
+  const locked = f.announced;
   return (
     <>
       <Section title="確定した勝者">
+        <AnnouncePanel
+          settled={f.winners.length > 0}
+          announced={f.announced}
+          winners={f.winners.map((w) => w.name)}
+          onAnnounce={() => send({ type: "final/announce" })}
+          onCancel={() => send({ type: "final/cancelAnnounce" })}
+          note={
+            (f.announced
+              ? "参加者・投影用画面に勝者を表示しています。勝者を変更するときは、先に「発表を取り消す」を押してください。"
+              : "勝者を確定しても、発表するまでは参加者・投影用画面に勝者を送りません（「まもなく発表します」と表示）。") +
+            (view.screen === "final" ? "" : "　※ 勝者が表示されるのは、プレイヤーの画面が［最終結果］のときです。")
+          }
+        />
         {f.winners.length === 0 ? (
           <p className="muted">まだ確定していません</p>
         ) : (
@@ -286,7 +301,9 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
                   <td>🏆 {w.name}</td>
                   <td>有効なメダル {w.validCount} 枚</td>
                   <td>
-                    <button onClick={() => setWinners(winnerIds.filter((id) => id !== w.id))}>勝者から外す</button>
+                    <button disabled={locked} onClick={() => setWinners(winnerIds.filter((id) => id !== w.id))}>
+                      勝者から外す
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -296,15 +313,15 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
         <div>
           勝者に追加：
           <UserSelect users={view.users.filter((u) => !winnerIds.includes(u.id))} value={addId} onChange={setAddId} />
-          <button disabled={!addId} onClick={() => (setWinners([...winnerIds, addId]), setAddId(""))}>
+          <button disabled={!addId || locked} onClick={() => (setWinners([...winnerIds, addId]), setAddId(""))}>
             追加
           </button>
-          <button disabled={f.winners.length === 0} onClick={() => confirm("確定した勝者をすべて取り消しますか？") && setWinners([])}>
+          <button disabled={f.winners.length === 0 || locked} onClick={() => confirm("確定した勝者をすべて取り消しますか？") && setWinners([])}>
             すべて取り消す
           </button>
         </div>
         <p className="muted">
-          プレイヤーと投影用画面に勝者を見せるには、右上の「プレイヤーの画面」で［最終結果］に切り替えてください（切り替えるまでは送りません）。
+          プレイヤーと投影用画面に勝者を見せるには、「勝者を発表する」を押し、右上の「プレイヤーの画面」で［最終結果］に切り替えてください（両方がそろうまでは送りません）。
         </p>
       </Section>
 
@@ -320,10 +337,11 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
           <button onClick={() => setSelected(new Set())}>選択を解除</button>
           <button
             className="primary"
-            disabled={selected.size === 0}
+            disabled={selected.size === 0 || locked}
+            title={locked ? "発表済みです。変更する場合は、先に発表を取り消してください" : ""}
             onClick={() => {
               const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
-              if (confirm(`次の ${selected.size} 人を最終的な勝者に確定しますか？（今の勝者は置き換わります）\n${names.join("、")}`)) setWinners([...selected]);
+              if (confirm(`次の ${selected.size} 人を最終的な勝者に確定しますか？（今の勝者は置き換わります。発表するまでは参加者に表示されません）\n${names.join("、")}`)) setWinners([...selected]);
             }}
           >
             選んだ {selected.size} 人を勝者に確定
@@ -359,6 +377,51 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
         {f.candidates.length === 0 && <p className="muted">有効なメダルを持っている人がいません</p>}
       </Section>
     </>
+  );
+}
+
+/**
+ * 勝者の発表（確定とは別の操作）。発表前は「確定済み・未発表」、発表後は「発表済み」を表示する
+ * 発表は全員の画面に一斉に出る操作なので、押す前に確認する
+ */
+function AnnouncePanel(props: {
+  settled: boolean;
+  announced: boolean;
+  winners: string[];
+  onAnnounce: () => void;
+  onCancel: () => void;
+  cancelConfirm?: string;
+  /** 発表を取り消せない理由（取り消せるなら null） */
+  cancelBlockedReason?: string | null;
+  note: string;
+}) {
+  const { settled, announced } = props;
+  return (
+    <div className={`announce ${announced ? "is-done" : settled ? "is-pending" : ""}`}>
+      <span className="announce-state">{announced ? "📣 発表済み" : settled ? "🔒 確定済み・未発表" : "未確定"}</span>
+      {settled && <span>勝者 {props.winners.length} 人</span>}
+      {!announced && (
+        <button
+          className="primary announce-btn"
+          disabled={!settled}
+          title={settled ? "" : "先に勝者を確定してください"}
+          onClick={() => confirm(`勝者 ${props.winners.length} 人を発表しますか？\n全員の画面に一斉に表示されます。\n${props.winners.join("、")}`) && props.onAnnounce()}
+        >
+          勝者を発表する
+        </button>
+      )}
+      {announced && (
+        <button
+          disabled={!!props.cancelBlockedReason}
+          title={props.cancelBlockedReason ?? ""}
+          onClick={() => confirm(props.cancelConfirm ?? "発表を取り消しますか？（参加者・投影用画面は「まもなく発表します」に戻ります）") && props.onCancel()}
+        >
+          発表を取り消す
+        </button>
+      )}
+      {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
+      <span className="announce-note">{props.note}</span>
+    </div>
   );
 }
 
@@ -519,7 +582,6 @@ function UsersSection({ view, send }: { view: AdminView; send: Send }) {
   );
 }
 
-/** ユーザーを名前で選ぶプルダウン（値はID） */
 function UserSelect({ users, value, onChange }: { users: AdminUserRow[]; value: string; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
@@ -861,16 +923,17 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       <div>
         <button
           className="primary"
-          disabled={!canSettle}
-          title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
+          disabled={!canSettle || g.announced}
+          title={g.announced ? "発表済みです。変更する場合は、下の「フェーズを直接変更」で戻してから確定し直してください" : canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
             confirm(
-              `選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）` +
+              `選択した ${selected.size} 人を勝者に確定しますか？\n` +
+                "（まだ発表しません。参加者・投影用画面には「まもなく発表します」と表示され、発表するまでは何度でも確定し直せます。部屋にいるそれ以外の人は、発表したときに敗退になります）" +
                 (differsFromSuggestion ? "\n※ 得票上位の候補と異なる人が選ばれています" : ""),
             ) && (send({ type: "game1/settle", winners: [...selected] }), setManual(null))
           }
         >
-          選択した人を勝者に確定
+          {g.winners.length > 0 && !g.announced ? "選択した人で確定し直す" : "選択した人を勝者に確定"}
         </button>
         <button disabled={manual === null} title="手で変えたチェックを、自動の選択（各部屋で累計得票の多い順の候補）に戻します" onClick={() => setManual(null)}>
           自動の選択に戻す
@@ -887,6 +950,25 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
           <span className="invalid-text">同票の部屋は、境界より上の人だけを自動で選んでいます。残りは表から選んでください</span>
         )}
       </div>
+      <AnnouncePanel
+        settled={g.phase === "finished" && g.winners.length > 0}
+        announced={g.announced}
+        winners={g.winners.map(nameOf)}
+        onAnnounce={() => send({ type: "game1/announce" })}
+        onCancel={() => send({ type: "game1/cancelAnnounce" })}
+        cancelConfirm={
+          "英雄ゲームの勝者の発表を取り消しますか？\n" +
+          "・参加者・投影用画面は「まもなく発表します」に戻ります\n" +
+          "・この発表で敗退になった人を有効に戻します（メダルも有効に戻ります）。他のゲームなどで敗退していた人はそのままです\n" +
+          "・勝者は「確定済み・未発表」に戻り、確定し直してから発表できます"
+        }
+        cancelBlockedReason={g.cancelBlockedReason}
+        note={
+          g.announced
+            ? "参加者・投影用画面に勝者を表示しています。部屋にいたそれ以外の人は敗退になりました。勝者を変更するときは「発表を取り消す」を押してください（次のゲームへ進んだ後は取り消せません）。"
+            : "勝者を確定しても、発表するまでは参加者・投影用画面に勝者を送りません（「まもなく発表します」と表示）。発表すると全員の画面に一斉に表示され、部屋にいるそれ以外の人が敗退になります。"
+        }
+      />
       <p className="muted">
         未所属：
         {view.users
@@ -901,7 +983,10 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         phases={["setup", "voting", "result", "finished"] as const}
         current={g.phase}
         onChange={(p) => send({ type: "game1/setPhase", phase: p })}
-        note="ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。"
+        note={
+          "ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。" +
+          (g.announced ? "勝者の発表中は戻せません。先に「発表を取り消す」を行ってください。" : "")
+        }
       />
     </Section>
   );

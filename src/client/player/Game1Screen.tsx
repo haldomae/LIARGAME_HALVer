@@ -10,7 +10,7 @@ const PHASE_LABEL: Record<Game1Phase, string> = {
   setup: "準備中",
   voting: "投票受付中",
   result: "結果発表",
-  finished: "勝者確定",
+  finished: "勝者発表",
 };
 
 const total = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
@@ -41,7 +41,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
     <div className="nr-game">
       <ScreenTitle title="英雄ゲーム" turn={game.turn} aside={me.status === "eliminated" ? <EliminatedTag /> : undefined} />
       <StatusRow
-        label={PHASE_LABEL[game.phase]}
+        label={game.phase === "finished" && !game.announced ? "まもなく発表" : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}
         right={game.progress ? `${game.progress.voted} / ${game.progress.total} 名 投票済み` : undefined}
       />
@@ -60,6 +60,8 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
 
           {game.phase === "setup" && <Notice title="まもなく投票が始まります" />}
+          {/* 勝者は確定していても、運営が発表するまでは届かない */}
+          {game.phase === "finished" && !game.announced && <Notice title="まもなく発表します" sub="勝ち残った人を発表します。そのままお待ちください" />}
 
           {game.phase === "voting" && (
             <div className="nr-ballot" aria-label="投票">

@@ -39,6 +39,7 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       delete draft.medals.holdings[cmd.userId];
       for (const map of Object.values(draft.medals.holdings)) delete map[cmd.userId];
       draft.final.winners = draft.final.winners.filter((id) => id !== cmd.userId);
+      if (draft.final.winners.length === 0) draft.final.announced = false;
       return `ユーザー「${name}」（${cmd.userId}）を削除`;
     }
     case "user/setStatus": {

@@ -9,7 +9,8 @@ export const GAME1_DEFAULT_BALLOTS = 15;
 export type Game1VoteMap = Record<UserId, number>;
 /**
  * setup = 準備中 / voting = 投票中 / result = 結果発表（締切後） / finished = 勝者確定
- * 進行は voting → result → voting … を繰り返す
+ * 進行は voting → result → voting … を繰り返す。
+ * 勝者の確定（finished）の後、管理者が「発表」するまでは、勝者を参加者・投影用画面に送らない
  */
 export type Game1Phase = "setup" | "voting" | "result" | "finished";
 
@@ -41,8 +42,18 @@ export type Game1Command =
   | { type: "game1/setTotal"; userId: UserId; total: number }
   /** フェーズを直接変更する（操作を間違えたときの修正用） */
   | { type: "game1/setPhase"; phase: Game1Phase }
-  /** 勝者を確定し、部屋にいるそれ以外のユーザーを敗退にする */
-  | { type: "game1/settle"; winners: UserId[] };
+  /**
+   * 勝者を確定する（まだ発表しない）。発表前なら何度でも確定し直せる。
+   * 参加者・投影用画面には、発表するまで勝者を送らない
+   */
+  | { type: "game1/settle"; winners: UserId[] }
+  /** 確定した勝者を発表する。部屋にいるそれ以外のユーザーをこのとき敗退にする */
+  | { type: "game1/announce" }
+  /**
+   * 発表を取り消し、「確定済み・未発表」に戻す。発表で敗退にした人を有効に戻す（メダルも有効に戻る）。
+   * 次のゲームへ進んだ後（密輸ゲーム・少数決・最終結果の画面や操作）は取り消せない
+   */
+  | { type: "game1/cancelAnnounce" };
 
 /** 締め切ったターンまでの得票（全員に見せてよい情報） */
 export interface Game1RankEntry {
@@ -54,6 +65,7 @@ export interface Game1RankEntry {
   lastTurn: number;
   /** 累計得票（管理者の直接操作を含む） */
   total: number;
+  /** 勝者か。参加者・投影用画面では、発表するまで常に false */
   winner: boolean;
 }
 
@@ -90,7 +102,9 @@ export interface Game1PlayerView {
   ranking: Game1RankEntry[];
   /** 各部屋の勝者の人数（0 は未設定） */
   winnersPerRoom: number;
-  /** 勝者の確定後だけ入る。部屋に入っていない人は null */
+  /** 勝者を発表したか（確定していても、発表前は false） */
+  announced: boolean;
+  /** 勝者の発表後だけ入る。部屋に入っていない人は null */
   myResult: "winner" | "loser" | null;
 }
 
@@ -108,6 +122,8 @@ export interface Game1ScreenView {
   turn: number;
   /** 各部屋の勝者の人数（0 は未設定）。プレイヤーにも見せている情報 */
   winnersPerRoom: number;
+  /** 勝者を発表したか（確定していても、発表前は false） */
+  announced: boolean;
   rooms: Game1ScreenRoom[];
 }
 
@@ -145,7 +161,12 @@ export interface Game1AdminView {
   phase: Game1Phase;
   turn: number;
   rooms: Game1AdminRoom[];
+  /** 確定した勝者（発表前を含む） */
   winners: UserId[];
+  /** 勝者を発表したか */
+  announced: boolean;
+  /** 発表を取り消せない理由（取り消せるとき・発表前は null） */
+  cancelBlockedReason: string | null;
   winnersPerRoom: number;
   /** 投票権をすべて使うことが必須か */
   requireAllBallots: boolean;

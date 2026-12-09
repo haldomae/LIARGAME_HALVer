@@ -51,7 +51,16 @@ function Broadcast({ view, status }: { view: ScreenView; status: ConnectionStatu
     case "waiting":
       return <BcFrame title="" status={status} body={<BcWaiting view={view} />} />;
     case "game1":
-      return <BcFrame title="英雄ゲーム" status={status} badge={GAME1_LABEL[game.phase]} live={game.phase === "voting"} turn={game.turn} body={<BcGame1 game={game} />} />;
+      return (
+        <BcFrame
+          title="英雄ゲーム"
+          status={status}
+          badge={game.phase === "finished" && !game.announced ? "まもなく発表" : GAME1_LABEL[game.phase]}
+          live={game.phase === "voting" || (game.phase === "finished" && game.announced)}
+          turn={game.turn}
+          body={<BcGame1 game={game} />}
+        />
+      );
     case "game2":
       return <BcFrame title="密輸ゲーム" status={status} badge={GAME2_LABEL[game.phase]} live={game.phase === "playing"} body={<BcGame2 game={game} />} />;
     case "game3":
@@ -71,7 +80,7 @@ function Broadcast({ view, status }: { view: ScreenView; status: ConnectionStatu
   }
 }
 
-const GAME1_LABEL: Record<Game1Phase, string> = { setup: "準備中", voting: "投票受付中", result: "結果発表", finished: "勝者確定" };
+const GAME1_LABEL: Record<Game1Phase, string> = { setup: "準備中", voting: "投票受付中", result: "結果発表", finished: "勝者発表" };
 const GAME2_LABEL: Record<Game2Phase, string> = { setup: "準備中", playing: "進行中", finished: "決着" };
 const GAME3_LABEL: Record<Game3Phase, string> = {
   setup: "準備中",
@@ -195,6 +204,8 @@ function BcGame1({ game }: { game: Game1ScreenView }) {
   const rooms = game.rooms.filter((r) => r.ranking.length > 0);
   if (rooms.length === 0) return <BcCenterNotice title="参加者がいません" />;
   const winnersNote = game.winnersPerRoom > 0 ? `勝ち残り 各部屋 ${game.winnersPerRoom} 名` : "";
+  // 勝者は確定していても、運営が発表するまでは届かない
+  if (game.phase === "finished" && !game.announced) return <BcCenterNotice title="まもなく発表します" sub={winnersNote || undefined} />;
   if (Math.max(...rooms.map((r) => r.ranking.length)) <= G1_SIDE_BY_SIDE_MAX) {
     return (
       <div className="bc-g1">

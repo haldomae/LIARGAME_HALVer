@@ -81,9 +81,21 @@ export function normalizeState(saved: unknown): RootState {
     ...s,
     medals: { ...init.medals, ...s.medals },
     rules: migrateRules({ ...init.rules, ...s.rules }),
-    game1: { ...init.game1, ...s.game1 },
+    game1: {
+      ...init.game1,
+      ...s.game1,
+      // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
+      announced: s.game1?.announced ?? s.game1?.phase === "finished",
+      // 取り消し用の記録がない（この機能より前の）発表は取り消せない
+      announcement: s.game1?.announcement ?? null,
+    },
     game2: { ...init.game2, ...s.game2 },
     game3: { ...init.game3, ...s.game3 },
-    final: { ...init.final, ...s.final },
+    final: {
+      ...init.final,
+      ...s.final,
+      // 同じく、確定済みの最終的な勝者は発表済みとして扱う
+      announced: s.final?.announced ?? (s.final?.winners?.length ?? 0) > 0,
+    },
   };
 }
