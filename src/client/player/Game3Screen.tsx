@@ -3,7 +3,7 @@
 // 敗退した人も投票に参加できる（敗退した人の票も判定に数える。結果は変わらない）
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
-import type { Game3Answer, Game3Phase, Game3PlayerView } from "../../shared/games/game3";
+import { voidReason, type Game3Answer, type Game3Phase, type Game3PlayerView } from "../../shared/games/game3";
 import type { User } from "../../shared/types";
 import { Banner, ChoiceButton, EliminatedTag, FramedCard, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
 
@@ -113,14 +113,14 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
             })}
           </div>
           <p className="nr-verdict">
-            {r.majority === null ? "同数のため、このターンは無効です" : `少数派は「${ANSWER_LABEL[r.majority === "yes" ? "no" : "yes"]}」`}
+            {r.majority === null ? `${voidReason(r)}のため、このターンは無効です` : `少数派は「${ANSWER_LABEL[r.majority === "yes" ? "no" : "yes"]}」`}
           </p>
           {eliminatedBefore ? (
             game.myOutcome !== "no_answer" &&
             game.myOutcome !== null && (
               <Banner
                 tone="neutral"
-                title={game.myOutcome === "minority" ? "少数派でした" : game.myOutcome === "majority" ? "多数派でした" : "同数のため無効です"}
+                title={game.myOutcome === "minority" ? "少数派でした" : game.myOutcome === "majority" ? "多数派でした" : `${voidReason(r)}のため無効です`}
                 sub="敗退中のため、あなたの結果は変わりません"
               />
             )
@@ -128,7 +128,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
             <>
               {game.myOutcome === "minority" && <Banner tone="win" title="少数派です。勝ち！" />}
               {game.myOutcome === "majority" && <Banner tone="lose" title="多数派でした。負け…" />}
-              {game.myOutcome === "void" && <Banner tone="neutral" title="同数のため無効です" />}
+              {game.myOutcome === "void" && <Banner tone="neutral" title={`${voidReason(r)}のため無効です`} />}
             </>
           )}
           {game.myOutcome === "no_answer" && <p className="nr-hint">あなたは投票しませんでした</p>}

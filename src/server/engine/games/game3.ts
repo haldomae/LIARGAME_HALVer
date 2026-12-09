@@ -12,6 +12,7 @@ import type {
   Game3ResultView,
   Game3ScreenView,
 } from "../../../shared/games/game3";
+import { isVoidTally, voidReason } from "../../../shared/games/game3";
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
 import { GameError } from "../errors";
@@ -176,7 +177,8 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       case "game3/reveal": {
         if (g.phase !== "closed") throw new GameError("先に投票を締め切ってください");
         const { yes, no } = count(draft);
-        const majority: Game3Answer | null = yes === no ? null : yes > no ? "yes" : "no";
+        // 同数、または片方が0票（少数派がいない）なら、そのターンは無効で誰も敗退しない
+        const majority: Game3Answer | null = isVoidTally(yes, no) ? null : yes > no ? "yes" : "no";
         const eliminated: UserId[] = [];
         if (majority !== null) {
           for (const id of voterIds(draft)) {
@@ -192,7 +194,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         g.results.push({ turn: g.turn, question: g.question, yes, no, majority, eliminated, answers: { ...g.answers } });
         g.phase = "result";
         return majority === null
-          ? `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no} の同数のため無効`
+          ? `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。${voidReason({ yes, no })}のため無効`
           : `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。多数派（${ANSWER_LABEL[majority]}）の ${eliminated.length} 人が敗退`;
       }
       case "game3/setPhase":

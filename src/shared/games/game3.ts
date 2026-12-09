@@ -46,7 +46,7 @@ export interface Game3ResultView {
   question: string;
   yes: number;
   no: number;
-  /** 多数派。同数でそのターンが無効なら null */
+  /** 多数派。同数、または片方が0票でそのターンが無効なら null */
   majority: Game3Answer | null;
   /** このターンで敗退した人の名前 */
   eliminatedNames: string[];
@@ -116,4 +116,17 @@ export interface Game3AdminView {
   history: Game3ResultView[];
   /** 確定した勝ち残りの人（未確定なら空） */
   survivors: UserId[];
+}
+
+/**
+ * そのターンが無効か（同数、または片方が0票。少数派がいないため）
+ * サーバーの判定と、画面に出す理由の両方で使う
+ */
+export function isVoidTally(yes: number, no: number): boolean {
+  return yes === no || yes === 0 || no === 0;
+}
+
+/** 無効になった理由（画面表示用） */
+export function voidReason(r: { yes: number; no: number }): string {
+  return r.yes === r.no ? "同数" : "片方が0票";
 }

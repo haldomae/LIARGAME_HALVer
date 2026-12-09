@@ -149,6 +149,24 @@ describe("ゲーム3：少数決", () => {
     expect(screenGame(s).result?.majority).toBeNull();
   });
 
+  it("片方が0票（全員が同じ答え）のときもそのターンは無効で、多数派の勝ち残りも敗退しない", () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    answer(s, "b", "yes");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(s.state.users.a?.status).toBe("active");
+    expect(s.state.users.b?.status).toBe("active");
+    expect(playerGame(s, "a").myOutcome).toBe("void");
+    expect(screenGame(s).result).toMatchObject({ yes: 2, no: 0, majority: null, eliminatedNames: [] });
+    expect(s.data.logs.at(-1)?.summary).toContain("片方が0票のため無効");
+  });
+
+  it("誰も投票しなかったターンも無効", () => {
+    const s = votingSession();
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(screenGame(s).result).toMatchObject({ yes: 0, no: 0, majority: null });
+  });
+
   it("設定したターン数を超えて始められない。次のターンは質問と投票がリセットされる", () => {
     const s = votingSession();
     answer(s, "a", "yes");
