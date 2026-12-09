@@ -397,3 +397,17 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-missions li small { margin-left: auto; font-size: .75em; color: var(--ivory-faint); }
 .noir.bc .bc-g3 .bc-missions { margin-top: calc(var(--u) * 16); }
 .noir.bc .bc-final-missions { position: relative; width: calc(var(--u) * 1200); }
+/* 1位が同点で複数いるとき */
+.noir.bc .bc-champion-names { display: flex; flex-direction: column; align-items: center; }
+.noir.bc .bc-champion.is-n2 .bc-champion-name { font-size: calc(var(--u) * 104); }
+.noir.bc .bc-champion.is-n3 .bc-champion-name { font-size: calc(var(--u) * 76); }
+.noir.bc .bc-champion.is-n4 .bc-champion-names { flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: calc(var(--u) * 56); max-width: calc(var(--u) * 1600); }
+.noir.bc .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
+/* 最後にミッションの振り返りを出すときは、全体を少し詰めて画面に収める */
+.noir.bc .bc-final.has-recap { gap: calc(var(--u) * 16); }
+.noir.bc .bc-final.has-recap .bc-champion-name { font-size: calc(var(--u) * 120); }
+.noir.bc .bc-final.has-recap .bc-champion.is-n2 .bc-champion-name { font-size: calc(var(--u) * 84); }
+.noir.bc .bc-final.has-recap .bc-champion.is-n3 .bc-champion-name { font-size: calc(var(--u) * 62); }
+.noir.bc .bc-final.has-recap .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 56); }
+.noir.bc .bc-final.has-recap .bc-final-list.is-small li { padding: calc(var(--u) * 6) calc(var(--u) * 28); }
+.noir.bc .bc-final.has-recap .bc-final-list.is-small .bc-final-name { font-size: calc(var(--u) * 38); }

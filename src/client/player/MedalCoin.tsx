@@ -10,7 +10,8 @@ export type CoinTone = "gold" | "invalid" | "standard" | "bronze" | "silver";
 const PALETTE: Record<CoinTone, { hi: string; mid: string; lo: string; ink: string; rim: string }> = {
   gold: { hi: "#fbeab0", mid: "#d8ab4f", lo: "#8c6420", ink: "#6a4812", rim: "#b98a2e" },
   invalid: { hi: "#a7a9ad", mid: "#7c7f85", lo: "#4b4e54", ink: "#3b3e44", rim: "#686b71" },
-  standard: { hi: "#dbe3ec", mid: "#8d9db1", lo: "#4b5a70", ink: "#34425a", rim: "#71829a" },
+  // STANDARD（ブルーグレー）は SILVER と見分けやすいよう、青みを強めにする
+  standard: { hi: "#cddcf0", mid: "#7590b8", lo: "#344a6e", ink: "#26385a", rim: "#5c7aa3" },
   bronze: { hi: "#f5cfa6", mid: "#bf7d44", lo: "#6d3f1b", ink: "#55300f", rim: "#9a6131" },
   silver: { hi: "#ffffff", mid: "#c3c9d1", lo: "#6f7780", ink: "#4c535c", rim: "#9aa2ac" },
 };

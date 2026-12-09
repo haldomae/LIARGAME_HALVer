@@ -777,16 +777,19 @@ function BcFinal({ game, missions }: { game: FinalScreenView; missions: Publishe
   const others = game.revealed.filter((w) => w.rank !== 1).sort((a, b) => a.rank - b.rank);
   const latestRank = game.revealed.at(-1)!.rank;
   return (
-    <div className={`bc-final ${champions.length > 0 ? "has-champion" : ""}`}>
+    <div className={`bc-final ${champions.length > 0 ? "has-champion" : ""} ${game.done && missions.length > 0 ? "has-recap" : ""}`}>
       <Lotus className="bc-final-lotus" />
       {champions.length > 0 && (
-        <div className="bc-champion" key={champions.map((c) => c.id).join(",")}>
+        // 1位が同点で複数いるときは、人数に合わせて文字を小さくし、2位以下・ミッションの振り返りが画面に収まるようにする
+        <div className={`bc-champion is-n${Math.min(champions.length, 4)}`} key={champions.map((c) => c.id).join(",")}>
           <span className="bc-champion-label">CHAMPION</span>
-          {champions.map((c) => (
-            <p key={c.id} className="bc-champion-name">
-              {c.name}
-            </p>
-          ))}
+          <div className="bc-champion-names">
+            {champions.map((c) => (
+              <p key={c.id} className="bc-champion-name">
+                {c.name}
+              </p>
+            ))}
+          </div>
           <p className="bc-final-medal">
             {label} <b>{champions[0]!.score}</b> {unit}
           </p>
@@ -808,7 +811,7 @@ function BcFinal({ game, missions }: { game: FinalScreenView; missions: Publishe
       {/* すべて発表した後に、公開済みのミッションを振り返る */}
       {game.done && missions.length > 0 && (
         <div className="bc-final-missions">
-          <BcMissionStrip missions={missions} rows={2} />
+          <BcMissionStrip missions={missions} rows={1} />
         </div>
       )}
     </div>
