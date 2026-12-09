@@ -26,7 +26,8 @@ body:has(.noir) { background: #050a18; }
   /* 書体 */
   --font-display: "Cormorant Garamond", "Times New Roman", "Hiragino Mincho ProN", serif;
   --font-mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
-  --font-body: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+  /* 本文は端末の書体（Web フォントを読み込まない。軽量化） */
+  --font-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", "Meiryo", system-ui, sans-serif;
   /* 余白 */
   --space-1: 4px;
   --space-2: 8px;
