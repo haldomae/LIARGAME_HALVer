@@ -2,7 +2,7 @@
 // 見た目は admin.css（.admin の中だけに効く）
 import { useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
-import type { Game1RoomNo } from "../../shared/games/game1";
+import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
@@ -186,7 +186,7 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
     <>
       <aside className="admin-side">
         <div className="admin-brand">
-          <div className="admin-brand-title">LIAR GAME</div>
+          <div className="admin-brand-title">HGT</div>
           <div className="admin-brand-sub">管理画面 {status}</div>
         </div>
         <nav className="admin-nav">
@@ -718,21 +718,19 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
 
 function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game1;
-  const [ballots, setBallots] = useState("15");
-  // 選択は、手で変えるまでは自動（確定済みなら勝者、まだなら各部屋の累計得票の少ない順に勝者の人数分）。
+  const [ballots, setBallots] = useState(String(GAME1_DEFAULT_BALLOTS));
+  // 勝者の候補（各部屋の累計得票の多い順に、勝者の人数分）。サーバーが求める。
+  // 境目が同票で決まらない部屋は、境目より上の人だけが入る（残りは管理者が表から選ぶ）
+  const suggested = g.rooms.flatMap((r) => r.suggestedWinners);
+  // 選択は、手で変えるまでは自動（確定済みなら勝者、まだなら勝者の候補）。
   // 得票が変わると自動の選択も追いかける。チェックを手で変えると、その時点の選択から手動になる
   const [manual, setManual] = useState<Set<string> | null>(null);
-  const autoSelected = new Set(
-    g.winners.length > 0 ? g.winners : g.winnersPerRoom > 0 ? g.rooms.flatMap((r) => r.members.slice(0, g.winnersPerRoom).map((m) => m.id)) : [],
-  );
+  const autoSelected = new Set(g.winners.length > 0 ? g.winners : suggested);
   const selected = manual ?? autoSelected;
   const setSelected = setManual;
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
-  /** 勝者の境目（N 位と N+1 位）が同じ累計得票の部屋は、自動では決めきれないので知らせる */
-  const tieAtBoundary = (r: (typeof g.rooms)[number]) =>
-    g.winnersPerRoom > 0 && r.members.length > g.winnersPerRoom && r.members[g.winnersPerRoom - 1]!.total === r.members[g.winnersPerRoom]!.total;
   // 勝者の確定ボタンは、人のいる全部屋で選択人数が設定どおりのときだけ押せる（最終判定はサーバー）
   const pickedPerRoom = g.rooms.map((r) => r.members.filter((m) => selected.has(m.id)).length);
   const canSettle = g.winnersPerRoom > 0 && g.rooms.every((r, i) => r.members.length === 0 || pickedPerRoom[i] === g.winnersPerRoom);
@@ -742,8 +740,25 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
     else next.add(id);
     setSelected(next);
   };
+  const nameOf = (id: string) => view.users.find((u) => u.id === id)?.name ?? id;
+  // 同票の警告は、得票が確定した後（結果発表・勝者確定）だけ出す
+  const showTies = g.phase === "result" || g.phase === "finished";
+  const tiedRooms = showTies ? g.rooms.filter((r) => r.tiedAtBoundary.length > 0) : [];
+  const differsFromSuggestion = tiedRooms.length === 0 && (suggested.length !== selected.size || suggested.some((id) => !selected.has(id)));
   return (
     <Section title={`英雄ゲーム（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
+      <div>
+        投票権の使い残し：
+        <label>
+          <input type="radio" name="g1-require-all" checked={!g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: false })} />
+          使い残しを許可する
+        </label>
+        <label>
+          <input type="radio" name="g1-require-all" checked={g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: true })} />
+          すべて使うことを必須とする
+        </label>
+        <span className="muted">（必須のときは、配られた票数と投票の合計が一致しないと投票できません。切り替える前に送られた投票はそのままです）</span>
+      </div>
       <div>
         <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
         <button onClick={() => send({ type: "game1/startTurn" })}>次のターンの投票を開始</button>
@@ -755,7 +770,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button disabled={selected.size === 0} onClick={() => send({ type: "game1/setBallots", userIds: [...selected], count: Number(ballots) })}>
           選択した人（{selected.size}人）に設定
         </button>
-        <span className="muted">（表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
+        <span className="muted">（設定していない人は基本の {GAME1_DEFAULT_BALLOTS} 票。表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
       </div>
       <div>
         票の移動：
@@ -773,18 +788,21 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         {g.rooms.map((room) => (
           <div key={room.no} className="subcard">
             <div className="room-head">
-              <b>{room.name}</b>（{room.members.length}人）
+              <b>{room.name}</b>（{room.members.length}人・累計得票の多い順）
               <span className={g.winnersPerRoom > 0 && room.members.length > 0 && pickedPerRoom[room.no] !== g.winnersPerRoom ? "invalid-text" : "muted"}>
                 勝者に選択：{pickedPerRoom[room.no]} / {g.winnersPerRoom || "-"} 人
               </span>
-              {manual === null && tieAtBoundary(room) && g.winners.length === 0 && (
-                <span className="invalid-text" title="勝者の境目に累計得票が同じ人がいます。チェックを確認・調整してください">同数あり・要確認</span>
-              )}
             </div>
+            {showTies && room.tiedAtBoundary.length > 0 && (
+              <p className="invalid-text">
+                同票で勝ち残りの境界が決まりません：{room.tiedAtBoundary.map(nameOf).join("・")}（{room.members.find((m) => m.id === room.tiedAtBoundary[0])?.total}票）から {room.tiedSeats} 人を選んでください
+              </p>
+            )}
             <table>
               <thead>
                 <tr>
                   <th></th>
+                  <th>順位</th>
                   <th>名前</th>
                   <th title="使った票 / 配った票">票</th>
                   <th title="今のターンの得票（途中経過）">今</th>
@@ -798,6 +816,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                     <td>
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
+                    <td>{m.rank}</td>
                     <td className="name" title={`投票内容：${JSON.stringify(m.votes)}`}>
                       {m.name}
                       {m.winner && " 🏆"}
@@ -845,13 +864,15 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
           disabled={!canSettle}
           title={canSettle ? "" : "勝者の人数を設定し、各部屋でちょうどその人数を選んでください"}
           onClick={() =>
-            confirm(`選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）`) &&
-            (send({ type: "game1/settle", winners: [...selected] }), setManual(null))
+            confirm(
+              `選択した ${selected.size} 人を勝者に確定しますか？（部屋にいるそれ以外の人は敗退）` +
+                (differsFromSuggestion ? "\n※ 得票上位の候補と異なる人が選ばれています" : ""),
+            ) && (send({ type: "game1/settle", winners: [...selected] }), setManual(null))
           }
         >
           選択した人を勝者に確定
         </button>
-        <button disabled={manual === null} title="手で変えたチェックを、自動の選択（各部屋で累計得票の少ない順）に戻します" onClick={() => setManual(null)}>
+        <button disabled={manual === null} title="手で変えたチェックを、自動の選択（各部屋で累計得票の多い順の候補）に戻します" onClick={() => setManual(null)}>
           自動の選択に戻す
         </button>
         <button onClick={() => setSelected(new Set())}>選択を解除</button>
@@ -859,9 +880,12 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
           {manual === null
             ? g.winners.length > 0
               ? "チェック：確定した勝者"
-              : "チェック：自動（各部屋で累計得票の少ない順に、勝者の人数分）"
+              : "チェック：自動（各部屋で累計得票の多い順に、勝者の人数分）"
             : "チェック：手動で変更中"}
         </span>
+        {tiedRooms.length > 0 && manual === null && g.winners.length === 0 && (
+          <span className="invalid-text">同票の部屋は、境界より上の人だけを自動で選んでいます。残りは表から選んでください</span>
+        )}
       </div>
       <p className="muted">
         未所属：

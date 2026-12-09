@@ -1,18 +1,20 @@
 // ゲーム1：英雄ゲーム
 // 参加者は全ユーザー。3部屋に分かれ、配られた票を同じ部屋の自分以外に振り分ける。
-// 投票 → 結果発表 を数ターン繰り返し、累計得票の少ない人が勝者（勝者は管理者が選ぶ）
-import type {
-  Game1AdminMember,
-  Game1AdminView,
-  Game1Command,
-  Game1Member,
-  Game1Phase,
-  Game1PlayerView,
-  Game1Progress,
-  Game1RankEntry,
-  Game1RoomNo,
-  Game1ScreenView,
-  Game1VoteMap,
+// 投票 → 結果発表 を数ターン繰り返し、累計得票の多い上位の人が勝ち残る（勝者は管理者が選ぶ）
+import {
+  GAME1_DEFAULT_BALLOTS,
+  type Game1AdminRoom,
+  type Game1AdminMember,
+  type Game1AdminView,
+  type Game1Command,
+  type Game1Member,
+  type Game1Phase,
+  type Game1PlayerView,
+  type Game1Progress,
+  type Game1RankEntry,
+  type Game1RoomNo,
+  type Game1ScreenView,
+  type Game1VoteMap,
 } from "../../../shared/games/game1";
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
@@ -26,7 +28,7 @@ export interface Game1State {
   turn: number;
   /** ユーザーID → 部屋番号 */
   rooms: Record<UserId, Game1RoomNo>;
-  /** ユーザーID → 配る票数 */
+  /** ユーザーID → 配る票数（設定していない人は基本の投票権 GAME1_DEFAULT_BALLOTS） */
   ballots: Record<UserId, number>;
   /** 今のターンの投票。投票者ID → 投票先ID → 票数（投票した人は空でもキーがある） */
   votes: Record<UserId, Game1VoteMap>;
@@ -37,10 +39,28 @@ export interface Game1State {
   winners: UserId[];
   /** 各部屋の勝者の人数（0 は未設定）。勝者の確定は、全部屋でちょうどこの人数のときだけできる */
   winnersPerRoom: number;
+  /** 投票権をすべて使うことが必須か（false = 使い残しを許可する） */
+  requireAllBallots: boolean;
 }
 
 export function createGame1State(): Game1State {
-  return { phase: "setup", turn: 0, rooms: {}, ballots: {}, votes: {}, results: [], adjustments: {}, winners: [], winnersPerRoom: 0 };
+  return {
+    phase: "setup",
+    turn: 0,
+    rooms: {},
+    ballots: {},
+    votes: {},
+    results: [],
+    adjustments: {},
+    winners: [],
+    winnersPerRoom: 0,
+    requireAllBallots: false,
+  };
+}
+
+/** その人に配る票数 */
+function ballotsOf(state: RootState, id: UserId): number {
+  return state.game1.ballots[id] ?? GAME1_DEFAULT_BALLOTS;
 }
 
 const ROOM_NOS = [0, 1, 2] as const;
@@ -97,7 +117,7 @@ function total(state: RootState, id: UserId): number {
   return g.results.reduce((a, r) => a + (r[id] ?? 0), 0) + (g.adjustments[id] ?? 0);
 }
 
-function rankEntry(state: RootState, id: UserId): Game1RankEntry {
+function rankEntry(state: RootState, id: UserId): Omit<Game1RankEntry, "rank"> {
   return {
     id,
     name: state.users[id]?.name ?? id,
@@ -107,11 +127,29 @@ function rankEntry(state: RootState, id: UserId): Game1RankEntry {
   };
 }
 
-/** 累計得票の少ない順（同数なら作成順） */
+/** 累計得票の多い順（同数なら作成順）。順位は同数なら同順位（例：1, 2, 2, 4） */
 function ranking(state: RootState, room: Game1RoomNo): Game1RankEntry[] {
-  return roomMembers(state, room)
+  const sorted = roomMembers(state, room)
     .map((id) => rankEntry(state, id))
-    .sort((a, b) => a.total - b.total);
+    .sort((a, b) => b.total - a.total);
+  return sorted.map((r) => ({ ...r, rank: sorted.findIndex((x) => x.total === r.total) + 1 }));
+}
+
+/**
+ * 勝者の候補：得票上位から勝者の人数ぶん。
+ * 境界（勝者の人数番目と次の人）が同票なら、境界より上の人だけを候補にし、同票の人を tied として返す
+ */
+function suggestWinners(ranked: Game1RankEntry[], count: number): Pick<Game1AdminRoom, "suggestedWinners" | "tiedAtBoundary" | "tiedSeats"> {
+  if (count <= 0) return { suggestedWinners: [], tiedAtBoundary: [], tiedSeats: 0 };
+  if (ranked.length <= count) return { suggestedWinners: ranked.map((r) => r.id), tiedAtBoundary: [], tiedSeats: 0 };
+  const boundary = ranked[count - 1]!.total;
+  if (ranked[count]!.total !== boundary) return { suggestedWinners: ranked.slice(0, count).map((r) => r.id), tiedAtBoundary: [], tiedSeats: 0 };
+  const above = ranked.filter((r) => r.total > boundary).map((r) => r.id);
+  return {
+    suggestedWinners: above,
+    tiedAtBoundary: ranked.filter((r) => r.total === boundary).map((r) => r.id),
+    tiedSeats: count - above.length,
+  };
 }
 
 /** 投票中だけ、部屋の投票済み人数を返す。誰が投票したかは含めない */
@@ -152,9 +190,12 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         if (!draft.users[target] || g.rooms[target] !== room) throw new GameError("同じ部屋の人にだけ投票できます");
         votes[target] = count;
       }
-      const ballots = g.ballots[voter] ?? 0;
+      const ballots = ballotsOf(draft, voter);
       const used = sum(votes);
       if (used > ballots) throw new GameError(`票が足りません（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
+      if (g.requireAllBallots && used !== ballots) {
+        throw new GameError(`配られた票をすべて使ってください（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
+      }
       g.votes[voter] = votes;
       return `${userName(draft, voter)} が投票（${used}票）`;
     }
@@ -196,12 +237,16 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         assertCount(cmd.count, "票数");
         if (cmd.count === 0) throw new GameError("1票以上を指定してください");
         if (cmd.from === cmd.to) throw new GameError("同じユーザーの間では票を移動できません");
-        const have = g.ballots[cmd.from] ?? 0;
+        const have = ballotsOf(draft, cmd.from);
         if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の票は ${have} 票しかありません`);
         g.ballots[cmd.from] = have - cmd.count;
-        g.ballots[cmd.to] = (g.ballots[cmd.to] ?? 0) + cmd.count;
+        g.ballots[cmd.to] = ballotsOf(draft, cmd.to) + cmd.count;
         return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ票を ${cmd.count} 票移動`;
       }
+      case "game1/setRequireAllBallots":
+        if (typeof cmd.required !== "boolean") throw new GameError("設定の内容を読み取れませんでした");
+        g.requireAllBallots = cmd.required;
+        return `英雄ゲームの投票権を「${cmd.required ? "すべて使うことを必須" : "使い残しを許可"}」に設定`;
       case "game1/setWinnersPerRoom":
         assertCount(cmd.count, "勝者の人数");
         g.winnersPerRoom = cmd.count;
@@ -284,9 +329,11 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       turn: g.turn,
       myRoom: room,
       myRoomName: room === null ? null : ROOM_NAMES[room],
-      ballots: g.ballots[userId] ?? 0,
+      ballots: ballotsOf(state, userId),
+      requireAllBallots: g.requireAllBallots,
       // 他人の投票内容は送らない。自分の投票だけ
       myVotes: g.votes[userId] ?? {},
+      voted: g.votes[userId] !== undefined,
       candidates: room === null ? [] : roomMembers(state, room).filter((id) => id !== userId).map((id) => member(state, id)),
       progress: room === null ? null : progress(state, room),
       ranking: room === null ? [] : ranking(state, room),
@@ -302,6 +349,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       screen: "game1",
       phase: g.phase,
       turn: g.turn,
+      winnersPerRoom: g.winnersPerRoom,
       rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no), progress: progress(state, no) })),
     };
   },
@@ -313,22 +361,27 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       turn: g.turn,
       winners: g.winners,
       winnersPerRoom: g.winnersPerRoom,
-      rooms: ROOM_NOS.map((no) => ({
-        no,
-        name: ROOM_NAMES[no],
-        members: ranking(state, no).map((r): Game1AdminMember => {
-          const votes = g.votes[r.id] ?? {};
-          return {
-            ...r,
-            ballots: g.ballots[r.id] ?? 0,
-            used: sum(votes),
-            voted: g.votes[r.id] !== undefined,
-            currentReceived: currentReceived(state, r.id),
-            votes,
-            adjustment: g.adjustments[r.id] ?? 0,
-          };
-        }),
-      })),
+      requireAllBallots: g.requireAllBallots,
+      rooms: ROOM_NOS.map((no): Game1AdminRoom => {
+        const ranked = ranking(state, no);
+        return {
+          no,
+          name: ROOM_NAMES[no],
+          ...suggestWinners(ranked, g.winnersPerRoom),
+          members: ranked.map((r): Game1AdminMember => {
+            const votes = g.votes[r.id] ?? {};
+            return {
+              ...r,
+              ballots: ballotsOf(state, r.id),
+              used: sum(votes),
+              voted: g.votes[r.id] !== undefined,
+              currentReceived: currentReceived(state, r.id),
+              votes,
+              adjustment: g.adjustments[r.id] ?? 0,
+            };
+          }),
+        };
+      }),
     };
   },
 };

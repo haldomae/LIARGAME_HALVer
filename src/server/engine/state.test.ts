@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES } from "../../shared/rules";
+import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES } from "../../shared/rules";
 import { createInitialState, normalizeState } from "./state";
 import { Session, createSessionData } from "./session";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./views";
@@ -9,6 +9,7 @@ import { run } from "./testing";
 function oldShapeState(): unknown {
   const s = createInitialState() as unknown as Record<string, Record<string, unknown>>;
   delete s.game1!.winnersPerRoom;
+  delete s.game1!.requireAllBallots;
   delete s.game2!.lastSmuggle;
   s.game3 = { phase: "setup", turn: 0 };
   s.users = { u1: { id: "u1", name: "一郎", status: "active", eliminatedIn: null } };
@@ -46,5 +47,18 @@ describe("保存データの互換", () => {
   it("今の形の保存データは変わらない", () => {
     const state = createInitialState();
     expect(normalizeState(structuredClone(state))).toEqual(state);
+  });
+
+  it("以前の初期値のままのルールは今の初期値に置き換え、書き換えたルールは残す", () => {
+    const saved = createInitialState();
+    saved.rules.game1 = { ...PREVIOUS_DEFAULT_RULES.game1![0]! };
+    saved.rules.game2 = { title: "密輸ゲーム", body: "運営が書き換えた文章" };
+    const state = normalizeState(saved);
+    expect(state.rules.game1).toEqual(DEFAULT_RULES.game1);
+    expect(state.rules.game2).toEqual({ title: "密輸ゲーム", body: "運営が書き換えた文章" });
+  });
+
+  it("古い保存データでは、投票権の使い残しは「許可」になる", () => {
+    expect(normalizeState(oldShapeState()).game1.requireAllBallots).toBe(false);
   });
 });

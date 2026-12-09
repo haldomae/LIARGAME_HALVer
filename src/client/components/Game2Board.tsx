@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Game2GroupNo, Game2GroupView, Game2SmuggleEvent } from "../../shared/games/game2";
 
 /** 値が変わったら、前の値から新しい値まで数字を動かす */
-function useCountUp(value: number, ms = 900): number {
+export function useCountUp(value: number, ms = 900): number {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {
@@ -67,7 +67,9 @@ function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
   if (!visible) return null;
   return (
     <div className="g2-banner" key={visible.no}>
-      🚨 {visible.groupName} 密輸成功！ <span className="g2-banner-amount">{visible.amount.toLocaleString()}</span>
+      <span className="g2-banner-label">密輸成功</span>
+      <span className="g2-banner-group">{visible.groupName}</span>
+      <span className="g2-banner-amount">{visible.amount.toLocaleString()}</span>
     </div>
   );
 }
@@ -92,7 +94,7 @@ export function Game2Board(props: {
           >
             <div className="g2-name">
               {g.name}
-              {winner === g.no && " 🏆 勝利"}
+              {winner === g.no && <span className="g2-win">勝利</span>}
               {myGroup === g.no && <span className="g2-mine">あなたのグループ</span>}
             </div>
             <Amount label="所持金" value={g.cash} />

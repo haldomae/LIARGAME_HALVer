@@ -1,5 +1,5 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
-import { DEFAULT_RULES, type RuleText } from "../../shared/rules";
+import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
@@ -57,6 +57,16 @@ export function userName(state: RootState, userId: UserId): string {
   return state.users[userId]?.name ?? userId;
 }
 
+/** 以前の初期値のまま（書き換えていない）ルールを、今の初期値に置き換える */
+function migrateRules(rules: Record<ScreenId, RuleText>): Record<ScreenId, RuleText> {
+  const out = { ...rules };
+  for (const id of Object.keys(out) as ScreenId[]) {
+    const r = out[id];
+    if (PREVIOUS_DEFAULT_RULES[id]?.some((p) => p.title === r.title && p.body === r.body)) out[id] = { ...DEFAULT_RULES[id] };
+  }
+  return out;
+}
+
 /**
  * 保存データを今の形にそろえる（読み込み時に使う）
  * 機能の追加で RootState に項目が増えても、古いバージョンで保存したデータを読めるように、
@@ -70,7 +80,7 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
-    rules: { ...init.rules, ...s.rules },
+    rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: { ...init.game1, ...s.game1 },
     game2: { ...init.game2, ...s.game2 },
     game3: { ...init.game3, ...s.game3 },

@@ -3,6 +3,8 @@
 import type { UserId } from "../types";
 
 export type Game1RoomNo = 0 | 1 | 2;
+/** 基本の投票権（管理者が人ごとに設定していない人に配る票数） */
+export const GAME1_DEFAULT_BALLOTS = 15;
 /** 投票先ID → 票数 */
 export type Game1VoteMap = Record<UserId, number>;
 /**
@@ -20,6 +22,11 @@ export type Game1Command =
   | { type: "game1/setBallots"; userIds: UserId[]; count: number }
   /** 配る票を from から to へ移す（管理者による票数の変更） */
   | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number }
+  /**
+   * 投票権の使い残しの扱いを設定する
+   * false = 使い残しを許可する / true = すべて使うことを必須とする（配られた票数と投票の合計が一致しないと投票できない）
+   */
+  | { type: "game1/setRequireAllBallots"; required: boolean }
   /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
   | { type: "game1/setWinnersPerRoom"; count: number }
   /** 次のターンの投票を始める */
@@ -39,6 +46,8 @@ export type Game1Command =
 
 /** 締め切ったターンまでの得票（全員に見せてよい情報） */
 export interface Game1RankEntry {
+  /** 部屋の中での順位（累計得票の多い順。同数は同順位） */
+  rank: number;
   id: UserId;
   name: string;
   /** 直前に締め切ったターンの得票 */
@@ -69,11 +78,15 @@ export interface Game1PlayerView {
   ballots: number;
   /** 今のターンの自分の投票 */
   myVotes: Game1VoteMap;
+  /** 今のターンに自分が投票したか（0票で送った場合も true） */
+  voted: boolean;
   /** 投票できる相手（同じ部屋の自分以外） */
   candidates: Game1Member[];
   /** 自分の部屋の投票済み人数（投票中のみ） */
   progress: Game1Progress | null;
-  /** 自分の部屋の、締め切ったターンまでの得票（少ない順） */
+  /** 投票権をすべて使うことが必須か（false なら使い残してよい） */
+  requireAllBallots: boolean;
+  /** 自分の部屋の、締め切ったターンまでの得票（多い順） */
   ranking: Game1RankEntry[];
   /** 各部屋の勝者の人数（0 は未設定） */
   winnersPerRoom: number;
@@ -84,7 +97,7 @@ export interface Game1PlayerView {
 export interface Game1ScreenRoom {
   no: Game1RoomNo;
   name: string;
-  /** 締め切ったターンまでの得票（少ない順） */
+  /** 締め切ったターンまでの得票（多い順） */
   ranking: Game1RankEntry[];
   progress: Game1Progress | null;
 }
@@ -93,6 +106,8 @@ export interface Game1ScreenView {
   screen: "game1";
   phase: Game1Phase;
   turn: number;
+  /** 各部屋の勝者の人数（0 は未設定）。プレイヤーにも見せている情報 */
+  winnersPerRoom: number;
   rooms: Game1ScreenRoom[];
 }
 
@@ -113,8 +128,17 @@ export interface Game1AdminMember extends Game1RankEntry {
 export interface Game1AdminRoom {
   no: Game1RoomNo;
   name: string;
-  /** 累計得票の少ない順 */
+  /** 累計得票の多い順 */
   members: Game1AdminMember[];
+  /**
+   * 勝者の候補（得票上位から勝者の人数ぶん）。同票で境界が決まらないときは、境界より上の人だけを入れる
+   * 勝者の人数が未設定（0）なら空
+   */
+  suggestedWinners: UserId[];
+  /** 同票で勝ち残りの境界が決まらないとき、境界にいる同票の人（決まるときは空） */
+  tiedAtBoundary: UserId[];
+  /** tiedAtBoundary の中から勝者に選ぶ必要がある人数 */
+  tiedSeats: number;
 }
 
 export interface Game1AdminView {
@@ -123,4 +147,6 @@ export interface Game1AdminView {
   rooms: Game1AdminRoom[];
   winners: UserId[];
   winnersPerRoom: number;
+  /** 投票権をすべて使うことが必須か */
+  requireAllBallots: boolean;
 }
