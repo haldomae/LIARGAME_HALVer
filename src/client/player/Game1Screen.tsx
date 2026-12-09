@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { Game1Phase, Game1PlayerView, Game1RankEntry } from "../../shared/games/game1";
 import type { User } from "../../shared/types";
+import { Avatar } from "../avatar/Avatar";
 import { Banner, EliminatedTag, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
 
 const PHASE_LABEL: Record<Game1Phase, string> = {
   setup: "準備中",
   voting: "投票受付中",
   result: "結果発表",
-  finished: "勝者確定",
+  finished: "勝者発表",
 };
 
 const total = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
@@ -41,7 +42,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
     <div className="nr-game">
       <ScreenTitle title="英雄ゲーム" turn={game.turn} aside={me.status === "eliminated" ? <EliminatedTag /> : undefined} />
       <StatusRow
-        label={PHASE_LABEL[game.phase]}
+        label={game.phase === "finished" && !game.announced ? "まもなく発表" : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}
         right={game.progress ? `${game.progress.voted} / ${game.progress.total} 名 投票済み` : undefined}
       />
@@ -60,6 +61,8 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
 
           {game.phase === "setup" && <Notice title="まもなく投票が始まります" />}
+          {/* 勝者は確定していても、運営が発表するまでは届かない */}
+          {game.phase === "finished" && !game.announced && <Notice title="まもなく発表します" sub="勝ち残った人を発表します。そのままお待ちください" />}
 
           {game.phase === "voting" && (
             <div className="nr-ballot" aria-label="投票">
@@ -92,6 +95,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
                       const sent = game.myVotes[c.id] ?? 0;
                       return (
                         <li key={c.id} className={`nr-cand ${n > 0 ? "is-set" : ""}`}>
+                          <Avatar avatar={c.avatar} className="nr-cand-av" />
                           <span className="nr-cand-name">
                             <span className="nr-cand-text">{c.name}</span>
                             {sent > 0 && <small>送信済み {sent}</small>}
@@ -170,6 +174,7 @@ function Ranking({ ranking, meId, phase }: { ranking: Game1RankEntry[]; meId: st
         {ranking.map((r) => (
           <li key={r.id} className={`nr-rank-row ${r.id === meId ? "is-me" : ""} ${r.winner ? "is-winner" : ""}`}>
             <span className="nr-rank-no">{pad2(r.rank)}</span>
+            <Avatar avatar={r.avatar} className="nr-rank-av" />
             <span className="nr-rank-name">
               {r.name}
               {r.id === meId && <small className="nr-rank-tag">あなた</small>}

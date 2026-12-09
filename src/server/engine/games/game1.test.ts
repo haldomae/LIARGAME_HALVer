@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Game1PlayerView, Game1ScreenView } from "../../../shared/games/game1";
 import { player, run, sessionWithUsers } from "../testing";
+import { normalizeState } from "../state";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 import type { Session } from "../session";
 
@@ -197,7 +198,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     const room = buildAdminView(s, new Set()).game1.rooms[0]!;
     expect(room).toMatchObject({ suggestedWinners: ["b"], tiedAtBoundary: ["c", "d"], tiedSeats: 1 });
     // 管理者が同票の中から選べば確定できる
-    run(s, { type: "game1/settle", winners: ["b", "d"] });
+    run(s, { type: "game1/settle", winners: ["b", "d"] }, { type: "game1/announce" });
     expect(s.state.users.c?.status).toBe("eliminated");
     expect(s.state.users.d?.status).toBe("active");
   });
@@ -222,9 +223,12 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect(s.state.game1.votes).toEqual({ a: { c: 2 } });
   });
 
-  it("勝者を確定すると、部屋にいるそれ以外のユーザーが敗退する", () => {
+  it("勝者を発表すると、部屋にいるそれ以外のユーザーが敗退する", () => {
     const s = votingSession();
     run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["a", "d"] });
+    // 確定しただけでは、まだ誰も敗退しない
+    for (const id of ["a", "b", "c", "d", "e"]) expect(s.state.users[id]?.status).toBe("active");
+    run(s, { type: "game1/announce" });
     expect(s.state.users.a?.status).toBe("active");
     expect(s.state.users.d?.status).toBe("active");
     for (const id of ["b", "c", "e"]) expect(s.state.users[id]).toMatchObject({ status: "eliminated", eliminatedIn: "game1" });
@@ -236,6 +240,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     const s = votingSession();
     expect(() => s.dispatch(player("a"), { type: "game1/setBallots", userIds: ["a"], count: 99 })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game1/settle", winners: ["a"] })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "game1/announce" })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game1/setRequireAllBallots", required: true })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game1/close" })).toThrow("管理者のみ");
   });
@@ -256,13 +261,84 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect(s.state.game1.phase).toBe("result");
   });
 
-  it("勝者の確定後、プレイヤーには自分の勝ち負けが届く（確定前は null）", () => {
+  it("勝者の発表後、プレイヤーには自分の勝ち負けが届く（確定前・発表前は null）", () => {
     const s = votingSession();
     run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 });
     expect(playerGame(s, "a").myResult).toBeNull();
     run(s, { type: "game1/settle", winners: ["a", "d"] });
+    expect(playerGame(s, "a").myResult).toBeNull();
+    run(s, { type: "game1/announce" });
     expect(playerGame(s, "a").myResult).toBe("winner");
     expect(playerGame(s, "b").myResult).toBe("loser");
+  });
+
+  describe("勝者の確定と発表", () => {
+    function settled(): Session {
+      const s = votingSession();
+      s.dispatch(player("b"), { type: "game1/vote", votes: { a: 4, c: 1 } });
+      run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["a", "d"] });
+      return s;
+    }
+
+    it("発表前は、勝者を参加者・投影用画面のデータに入れない（敗退も、自分の勝ち負けも送らない）", () => {
+      const s = settled();
+      for (const id of ["a", "b", "c", "d", "e"]) {
+        const v = buildPlayerView(s.state, id)!;
+        expect(v.me.status).toBe("active");
+        expect(v.medals.every((m) => m.valid)).toBe(true);
+        const g = playerGame(s, id);
+        expect(g).toMatchObject({ phase: "finished", announced: false, myResult: null });
+        expect(g.ranking.every((r) => !r.winner)).toBe(true);
+      }
+      const sc = screenGame(s);
+      expect(sc.announced).toBe(false);
+      expect(sc.rooms.flatMap((r) => r.ranking).every((r) => !r.winner)).toBe(true);
+      expect(JSON.stringify(buildScreenView(s.state))).not.toMatch(/"winner":true|"winners"/);
+      expect(JSON.stringify(buildPlayerView(s.state, "a"))).not.toMatch(/"winner":true|"winners"|"eliminated"/);
+      // 管理者には確定した勝者が見える
+      const admin = buildAdminView(s, new Set()).game1;
+      expect(admin).toMatchObject({ winners: ["a", "d"], announced: false });
+      expect(admin.rooms[0]!.members.find((m) => m.id === "a")?.winner).toBe(true);
+    });
+
+    it("発表前なら勝者を変更でき、発表で一斉に公開される", () => {
+      const s = settled();
+      run(s, { type: "game1/settle", winners: ["b", "e"] });
+      expect(s.state.game1.winners).toEqual(["b", "e"]);
+      run(s, { type: "game1/announce" });
+      expect(playerGame(s, "b")).toMatchObject({ announced: true, myResult: "winner" });
+      expect(playerGame(s, "a").myResult).toBe("loser");
+      expect(screenGame(s).rooms[0]!.ranking.find((r) => r.id === "b")?.winner).toBe(true);
+      expect(buildPlayerView(s.state, "a")!.me.status).toBe("eliminated");
+    });
+
+    it("発表後は勝者を変更できない。二重の発表・確定前の発表もできない", () => {
+      const s = votingSession();
+      run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 1 });
+      expect(() => run(s, { type: "game1/announce" })).toThrow("先に勝者を確定");
+      run(s, { type: "game1/settle", winners: ["a", "d"] }, { type: "game1/announce" });
+      expect(() => run(s, { type: "game1/announce" })).toThrow("発表済み");
+      expect(() => run(s, { type: "game1/settle", winners: ["b", "e"] })).toThrow("発表済み");
+      // フェーズを戻すと、確定・発表が取り消される
+      run(s, { type: "game1/setPhase", phase: "result" });
+      expect(s.state.game1).toMatchObject({ winners: [], announced: false });
+    });
+
+    it("発表の状態は保存データから読み込み直しても変わらない", () => {
+      const s = settled();
+      expect(normalizeState(structuredClone(s.state)).game1).toMatchObject({ announced: false, winners: ["a", "d"] });
+      run(s, { type: "game1/announce" });
+      expect(normalizeState(structuredClone(s.state)).game1.announced).toBe(true);
+    });
+
+    it("発表の機能がなかった頃の、勝者確定済みのデータは発表済みとして読み込む", () => {
+      const s = settled();
+      const saved = structuredClone(s.state) as unknown as { game1: Record<string, unknown> };
+      delete saved.game1.announced;
+      expect(normalizeState(saved).game1.announced).toBe(true);
+      saved.game1.phase = "result";
+      expect(normalizeState(saved).game1.announced).toBe(false);
+    });
   });
 
   it("管理者は配る票を人から人へ移動できる。持っている以上は移動できない", () => {

@@ -66,6 +66,11 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
   - 行の削除だけではファイルの空き領域に消したデータの中身が残るため。SQLite の `secure_delete` や `VACUUM` は Durable Object では使えない（`SQLITE_AUTH`）
   - 取り消し用の履歴にも消したデータが残らないよう、リセットでは履歴を空にする（リセットは取り消せない）
   - ※ Cloudflare は SQLite の Durable Object について、過去30日の任意の時点に戻せるバックアップ（Point-in-time recovery）を自動で持っている。アプリからは消せない
+- **プロフィール画像**：画像の本体は状態（`RootState`）に入れず、ストレージの `photo:<番号>` に別に保存する
+  - 状態は操作ごとに複製し、取り消し用の履歴にも残るため。状態にはユーザーごとの番号（`avatar.photo`）だけを持つ
+  - 設定・削除は HTTP（`POST` / `DELETE /api/avatar?userId=…`、ヘッダー `X-Admin-Key`）。受け取った Durable Object が保存してから、内部で `user/setPhoto` を実行する（WebSocket からは送れない）
+  - 取得は `GET /avatar/<番号>`。番号は推測できない32桁の16進数で、画面に表示された人だけが知っている。`nosniff`・`CSP: sandbox` を付けて返す
+  - 置き換え・削除した古い画像は、取り消し用の履歴で使われていなければ消す。リセット時は残るユーザーの画像だけを保存し直す
 - 保存のタイミング
   - 管理者の操作：すぐ保存
   - プレイヤーの操作：2秒ごとにまとめて保存（書き込み回数を抑える）

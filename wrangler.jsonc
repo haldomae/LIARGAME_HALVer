@@ -6,8 +6,8 @@
   "assets": {
     // 画面（SPA）はどのURLでも index.html を返す
     "not_found_handling": "single-page-application",
-    // WebSocket の接続口だけは Worker が先に処理する
-    "run_worker_first": ["/ws"]
+    // WebSocket の接続口と、プロフィール画像の取得・設定は Worker が先に処理する
+    "run_worker_first": ["/ws", "/avatar/*", "/api/*"]
   },
   "durable_objects": {
     "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }],

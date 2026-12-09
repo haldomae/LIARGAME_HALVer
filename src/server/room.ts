@@ -9,6 +9,8 @@ import type { Actor } from "./engine/actor";
 import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
+import { PHOTO_ID } from "./engine/core/users";
+import { PHOTO_MAX_BYTES, sniffImageType, type PhotoBlob } from "./photo";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
 
 /** 各接続に付けておく情報（休止から復帰しても残る） */
@@ -30,6 +32,8 @@ const BROADCAST_DELAY = 50;
 const PLAYER_SAVE_DELAY = 2000;
 
 const histKey = (id: number) => `hist:${id}`;
+/** プロフィール画像の本体の保存先（状態とは別に保存する。状態は操作ごとに複製されるため） */
+const photoKey = (id: string) => `photo:${id}`;
 
 export class GameRoom extends DurableObject<Env> {
   private session = new Session();
@@ -103,10 +107,12 @@ export class GameRoom extends DurableObject<Env> {
   // ---------- 接続 ----------
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/avatar/")) return this.getPhoto(url.pathname.slice("/avatar/".length));
+    if (url.pathname === "/api/avatar") return this.putPhoto(request, url);
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("WebSocket で接続してください", { status: 426 });
     }
-    const url = new URL(request.url);
     const role = url.searchParams.get("role");
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -150,6 +156,10 @@ export class GameRoom extends DurableObject<Env> {
     if (msg.type !== "command") return;
 
     const att = ws.deserializeAttachment() as Attachment;
+    // 画像の付け替えは、アップロード（/api/avatar）を受けたときにサーバーの中だけで行う
+    if (msg.command?.type === "user/setPhoto") {
+      return this.send(ws, { type: "error", message: "プロフィール画像は管理画面のユーザー一覧から設定してください", requestId: msg.requestId });
+    }
     const actor: Actor =
       att.role === "player" ? { role: "player", userId: att.userId! } : att.role === "admin" ? { role: "admin" } : { role: "screen" };
 
@@ -165,8 +175,11 @@ export class GameRoom extends DurableObject<Env> {
       // リセット：保存先のデータベースを丸ごと削除してから、残すデータだけを保存し直す
       // （行を消すだけではファイルの空き領域に消したデータの中身が残るため。
       //   SQLite の secure_delete や VACUUM は Durable Object では使えない）
+      // 残っているユーザーのプロフィール画像は、削除の前に読み出して保存し直す
+      const keep = await this.ctx.storage.get<PhotoBlob>(this.usedPhotoIds().map(photoKey));
       await this.ctx.storage.deleteAll();
       this.storedHistoryIds = [];
+      if (keep.size > 0) await this.ctx.storage.put(Object.fromEntries(keep));
       await this.save();
     } else if (actor.role === "admin") {
       await this.save();
@@ -188,6 +201,74 @@ export class GameRoom extends DurableObject<Env> {
 
   async webSocketError(): Promise<void> {
     this.scheduleBroadcast();
+  }
+
+  // ---------- プロフィール画像 ----------
+
+  /** 今の状態で使われている画像の番号 */
+  private usedPhotoIds(state = this.session.state): string[] {
+    return Object.values(state.users).flatMap((u) => (u.avatar?.photo ? [u.avatar.photo] : []));
+  }
+
+  /** 画像を返す。番号は推測できない文字列なので、番号を知っている人（画面に表示された人）だけが取得できる */
+  private async getPhoto(id: string): Promise<Response> {
+    if (!PHOTO_ID.test(id)) return new Response("Not found", { status: 404 });
+    const photo = await this.ctx.storage.get<PhotoBlob>(photoKey(id));
+    if (!photo) return new Response("Not found", { status: 404 });
+    return new Response(photo.data, {
+      headers: {
+        "Content-Type": photo.type,
+        // 番号は画像ごとに変わるので、ずっとキャッシュしてよい
+        "Cache-Control": "public, max-age=31536000, immutable",
+        // 画像として以外は解釈させない
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cross-Origin-Resource-Policy": "same-origin",
+      },
+    });
+  }
+
+  /**
+   * 画像の設定（POST）・削除（DELETE）。管理キーが必要
+   * POST /api/avatar?userId=… 本文は画像そのもの（PNG / JPEG / WebP、PHOTO_MAX_BYTES まで）
+   */
+  private async putPhoto(request: Request, url: URL): Promise<Response> {
+    const json = (status: number, body: object) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    if (!this.env.ADMIN_KEY || request.headers.get("X-Admin-Key") !== this.env.ADMIN_KEY) return json(403, { error: "管理キーが違います" });
+    if (request.method !== "POST" && request.method !== "DELETE") return json(405, { error: "この操作には対応していません" });
+    const userId = url.searchParams.get("userId") ?? "";
+    const user = this.session.state.users[userId];
+    if (!user) return json(404, { error: `ユーザー「${userId}」は存在しません` });
+
+    let photo: string | null = null;
+    if (request.method === "POST") {
+      const declared = Number(request.headers.get("Content-Length") ?? "0");
+      if (declared > PHOTO_MAX_BYTES) return json(413, { error: `画像が大きすぎます（${Math.round(PHOTO_MAX_BYTES / 1024)}KBまで）` });
+      const data = await request.arrayBuffer();
+      if (data.byteLength === 0) return json(400, { error: "画像が空です" });
+      if (data.byteLength > PHOTO_MAX_BYTES) return json(413, { error: `画像が大きすぎます（${Math.round(PHOTO_MAX_BYTES / 1024)}KBまで）` });
+      // 申告された形式は信用せず、ファイルの先頭を見て判定する（SVG など、スクリプトを含められる形式は受け付けない）
+      const type = sniffImageType(new Uint8Array(data));
+      if (!type) return json(415, { error: "PNG・JPEG・WebP の画像を選んでください" });
+      photo = crypto.randomUUID().replaceAll("-", "");
+      await this.ctx.storage.put(photoKey(photo), { type, data } satisfies PhotoBlob);
+    }
+
+    const before = user.avatar?.photo ?? null;
+    try {
+      this.session.dispatch({ role: "admin" }, { type: "user/setPhoto", userId, photo });
+    } catch (e) {
+      if (photo) await this.ctx.storage.delete(photoKey(photo));
+      return json(400, { error: e instanceof GameError ? e.message : "画像を設定できませんでした" });
+    }
+    // 古い画像は、取り消し用の履歴で使われていなければ消す（使われていれば、取り消したときのために残す）
+    if (before && !this.session.data.history.some((h) => this.usedPhotoIds(h.state).includes(before))) {
+      await this.ctx.storage.delete(photoKey(before));
+    }
+    await this.save();
+    this.scheduleBroadcast();
+    return json(200, { photo });
   }
 
   // ---------- 送信 ----------

@@ -45,7 +45,7 @@ export function PlayerPage() {
   return (
     <NoirShell
       top={<TopBar status={conn.status} />}
-      footer={<FooterNav onMedals={() => setPanel("medals")} onRules={() => setPanel("rules")} onLogout={logout} />}
+      footer={<FooterNav onMedals={() => setPanel("medals")} onRules={view && hasRules(view) ? () => setPanel("rules") : undefined} onLogout={logout} />}
       toast={conn.error}
     >
       {view ? (
@@ -57,14 +57,20 @@ export function PlayerPage() {
       )}
 
       {view && panel === "medals" && (
-        <NoirModal title="メダル保有状況" onClose={closePanel}>
-          <div className="nr-medal-total">
-            <span className="nr-label">有効なメダルの合計</span>
-            <span className="nr-medal-total-no">
-              {view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
-              <small>枚</small>
-            </span>
-          </div>
+        <NoirModal
+          title="メダル保有状況"
+          onClose={closePanel}
+          head={
+            // 保有枚数は上に固定し、一覧だけをスクロールする
+            <div className="nr-medal-total">
+              <span className="nr-label">有効なメダルの合計</span>
+              <span className="nr-medal-total-no">
+                {view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
+                <small>枚</small>
+              </span>
+            </div>
+          }
+        >
           {/* 並び順はサーバーで決める（有効なものが先・枚数の多い順） */}
           {view.medals.length === 0 ? (
             <p className="nr-empty">メダルを持っていません</p>
@@ -88,7 +94,7 @@ export function PlayerPage() {
           <p className="nr-modal-note">メダルの受け渡しは運営が行います。持ち主が敗退したメダルは無効になります。</p>
         </NoirModal>
       )}
-      {view && panel === "rules" && (
+      {view && panel === "rules" && hasRules(view) && (
         <NoirModal title={view.rule.title} onClose={closePanel}>
           <p className="nr-rule-body">{view.rule.body}</p>
         </NoirModal>
@@ -97,13 +103,18 @@ export function PlayerPage() {
   );
 }
 
+/** ルール確認を出す画面か。ゲーム中だけ出し、待機画面・最終結果では出さない */
+function hasRules(view: PlayerView): boolean {
+  return view.screen === "game1" || view.screen === "game2" || view.screen === "game3";
+}
+
 function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void }) {
   const game = view.game;
   switch (game.screen) {
     case "waiting":
       return (
         <>
-          <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} />
+          <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} avatar={view.me.avatar} />
           <WaitingScreen />
         </>
       );

@@ -1,6 +1,6 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
-import type { ScreenId, User, UserId } from "../../shared/types";
+import type { AvatarRef, ScreenId, User, UserId } from "../../shared/types";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -19,6 +19,8 @@ export interface RootState {
   users: Record<UserId, User>;
   /** 表示順（作成順） */
   userOrder: UserId[];
+  /** 次に作成するユーザーに付ける、自動生成のアバターの番号（削除しても使い回さない） */
+  nextAvatarSeed: number;
   medals: MedalState;
   screen: ScreenId;
   /** 画面ごとのルールの文章（管理者が書き換えられる） */
@@ -34,6 +36,7 @@ export function createInitialState(): RootState {
     schemaVersion: 1,
     users: {},
     userOrder: [],
+    nextAvatarSeed: 0,
     medals: { initialCount: 10, holdings: {} },
     screen: "waiting",
     rules: structuredClone(DEFAULT_RULES),
@@ -57,6 +60,15 @@ export function userName(state: RootState, userId: UserId): string {
   return state.users[userId]?.name ?? userId;
 }
 
+/** 画面に出すアバター（削除済みのユーザーなら、IDから決まる番号の自動生成アバター） */
+export function avatarOf(state: RootState, userId: UserId): AvatarRef {
+  const a = state.users[userId]?.avatar;
+  if (a) return a;
+  let h = 0;
+  for (const c of userId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { seed: h, photo: null };
+}
+
 /** 以前の初期値のまま（書き換えていない）ルールを、今の初期値に置き換える */
 function migrateRules(rules: Record<ScreenId, RuleText>): Record<ScreenId, RuleText> {
   const out = { ...rules };
@@ -65,6 +77,21 @@ function migrateRules(rules: Record<ScreenId, RuleText>): Record<ScreenId, RuleT
     if (PREVIOUS_DEFAULT_RULES[id]?.some((p) => p.title === r.title && p.body === r.body)) out[id] = { ...DEFAULT_RULES[id] };
   }
   return out;
+}
+
+/**
+ * アバターの番号がないユーザー（この機能より前に作成したユーザー）に、作成順で重複しない番号を付ける
+ * 番号は保存されるので、一度付いたら変わらない
+ */
+function migrateUsers(users: Record<UserId, User>, order: UserId[], savedNext: number | undefined): { users: Record<UserId, User>; nextAvatarSeed: number } {
+  const out: Record<UserId, User> = {};
+  let next = Math.max(savedNext ?? 0, ...Object.values(users).map((u) => (u.avatar ? u.avatar.seed + 1 : 0)));
+  const ids = [...order.filter((id) => users[id]), ...Object.keys(users).filter((id) => !order.includes(id))];
+  for (const id of ids) {
+    const u = users[id]!;
+    out[id] = u.avatar ? u : { ...u, avatar: { seed: next++, photo: null } };
+  }
+  return { users: out, nextAvatarSeed: next };
 }
 
 /**
@@ -79,11 +106,22 @@ export function normalizeState(saved: unknown): RootState {
   return {
     ...init,
     ...s,
+    ...migrateUsers(s.users ?? {}, s.userOrder ?? [], s.nextAvatarSeed),
     medals: { ...init.medals, ...s.medals },
     rules: migrateRules({ ...init.rules, ...s.rules }),
-    game1: { ...init.game1, ...s.game1 },
+    game1: {
+      ...init.game1,
+      ...s.game1,
+      // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
+      announced: s.game1?.announced ?? s.game1?.phase === "finished",
+    },
     game2: { ...init.game2, ...s.game2 },
     game3: { ...init.game3, ...s.game3 },
-    final: { ...init.final, ...s.final },
+    final: {
+      ...init.final,
+      ...s.final,
+      // 同じく、確定済みの最終的な勝者は発表済みとして扱う
+      announced: s.final?.announced ?? (s.final?.winners?.length ?? 0) > 0,
+    },
   };
 }

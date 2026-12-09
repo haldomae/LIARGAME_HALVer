@@ -10,6 +10,11 @@ export type UserCommand =
   /** ユーザーを作成する（作成時に自分のメダルを初期枚数ぶん持つ） */
   | { type: "user/create"; users: { id: UserId; name: string }[] }
   | { type: "user/delete"; userId: UserId }
+  /**
+   * プロフィール画像の番号を付け替える（null で削除）。
+   * 画像のアップロード・削除（/api/avatar）を受けたサーバーが内部で使う。管理画面から直接は送らない
+   */
+  | { type: "user/setPhoto"; userId: UserId; photo: string | null }
   /** 敗退・復活を手動で切り替える */
   | { type: "user/setStatus"; userId: UserId; status: UserStatus };
 

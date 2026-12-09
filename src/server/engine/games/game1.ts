@@ -19,7 +19,7 @@ import {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
 import { GameError } from "../errors";
-import { userName, type RootState } from "../state";
+import { avatarOf, userName, type RootState } from "../state";
 import type { GameModule } from "./types";
 
 export interface Game1State {
@@ -36,7 +36,10 @@ export interface Game1State {
   results: Record<UserId, number>[];
   /** 管理者が直接操作した票数（累計得票に足す） */
   adjustments: Record<UserId, number>;
+  /** 確定した勝者（発表前を含む） */
   winners: UserId[];
+  /** 勝者を発表したか。発表するまで、勝者は参加者・投影用画面に送らず、敗退の処理もしない */
+  announced: boolean;
   /** 各部屋の勝者の人数（0 は未設定）。勝者の確定は、全部屋でちょうどこの人数のときだけできる */
   winnersPerRoom: number;
   /** 投票権をすべて使うことが必須か（false = 使い残しを許可する） */
@@ -53,6 +56,7 @@ export function createGame1State(): Game1State {
     results: [],
     adjustments: {},
     winners: [],
+    announced: false,
     winnersPerRoom: 0,
     requireAllBallots: false,
   };
@@ -117,20 +121,30 @@ function total(state: RootState, id: UserId): number {
   return g.results.reduce((a, r) => a + (r[id] ?? 0), 0) + (g.adjustments[id] ?? 0);
 }
 
-function rankEntry(state: RootState, id: UserId): Omit<Game1RankEntry, "rank"> {
+/**
+ * 見せてよい勝者。管理者には確定した勝者をそのまま、参加者・投影用画面には発表した後だけ返す
+ * （発表前の勝者は、表示で隠すのではなく画面データに入れない）
+ */
+function visibleWinners(state: RootState, forAdmin: boolean): ReadonlySet<UserId> {
+  const g = state.game1;
+  return new Set(forAdmin || g.announced ? g.winners : []);
+}
+
+function rankEntry(state: RootState, id: UserId, winners: ReadonlySet<UserId>): Omit<Game1RankEntry, "rank"> {
   return {
     id,
     name: state.users[id]?.name ?? id,
     lastTurn: lastTurn(state, id),
     total: total(state, id),
-    winner: state.game1.winners.includes(id),
+    winner: winners.has(id),
+    avatar: avatarOf(state, id),
   };
 }
 
 /** 累計得票の多い順（同数なら作成順）。順位は同数なら同順位（例：1, 2, 2, 4） */
-function ranking(state: RootState, room: Game1RoomNo): Game1RankEntry[] {
+function ranking(state: RootState, room: Game1RoomNo, winners: ReadonlySet<UserId>): Game1RankEntry[] {
   const sorted = roomMembers(state, room)
-    .map((id) => rankEntry(state, id))
+    .map((id) => rankEntry(state, id, winners))
     .sort((a, b) => b.total - a.total);
   return sorted.map((r) => ({ ...r, rank: sorted.findIndex((x) => x.total === r.total) + 1 }));
 }
@@ -160,7 +174,7 @@ function progress(state: RootState, room: Game1RoomNo): Game1Progress | null {
 }
 
 function member(state: RootState, id: UserId): Game1Member {
-  return { id, name: state.users[id]?.name ?? id };
+  return { id, name: state.users[id]?.name ?? id, avatar: avatarOf(state, id) };
 }
 
 /** 投票中に部屋を移ったユーザーの、今のターンの投票と、その人への投票を取り消す */
@@ -287,9 +301,14 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       }
       case "game1/setPhase":
         g.phase = cmd.phase;
-        if (cmd.phase !== "finished") g.winners = [];
+        if (cmd.phase !== "finished") {
+          // 確定・発表を取り消す（発表で敗退にした人は戻さない。必要ならユーザーの画面で復活させる）
+          g.winners = [];
+          g.announced = false;
+        }
         return `英雄ゲームのフェーズを ${cmd.phase} に変更`;
       case "game1/settle": {
+        if (g.announced) throw new GameError("勝者はすでに発表済みです。変更する場合は、フェーズを戻してから確定し直してください");
         if (g.winnersPerRoom <= 0) throw new GameError("先に勝者の人数（各部屋）を設定してください");
         for (const id of cmd.winners) {
           assertUser(draft, id);
@@ -305,6 +324,16 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
             throw new GameError(`${ROOM_NAMES[room]}の勝者が ${n} 人です。各部屋 ${g.winnersPerRoom} 人ちょうどにしてください`);
           }
         }
+        // 敗退の処理は発表のときに行う（発表前に参加者の画面へ「敗退」が出て、勝者が分かってしまわないように）
+        const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));
+        g.winners = draft.userOrder.filter((id) => winners.has(id));
+        g.phase = "finished";
+        return `英雄ゲームの勝者を確定（未発表：勝者 ${winners.size} 人 / 発表時に ${losers.length} 人が敗退）`;
+      }
+      case "game1/announce": {
+        if (g.phase !== "finished" || g.winners.length === 0) throw new GameError("先に勝者を確定してください");
+        if (g.announced) throw new GameError("勝者はすでに発表済みです");
+        const winners = new Set(g.winners);
         const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));
         for (const id of losers) {
           const user = draft.users[id]!;
@@ -313,9 +342,8 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
             user.eliminatedIn = "game1";
           }
         }
-        g.winners = [...winners];
-        g.phase = "finished";
-        return `英雄ゲームの勝者を確定（勝者 ${winners.size} 人 / ${losers.length} 人が敗退）`;
+        g.announced = true;
+        return `英雄ゲームの勝者を発表（勝者 ${winners.size} 人 / ${losers.length} 人が敗退）`;
       }
     }
   },
@@ -323,6 +351,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
   playerView(state, userId) {
     const g = state.game1;
     const room = g.rooms[userId] ?? null;
+    const winners = visibleWinners(state, false);
     return {
       screen: "game1",
       phase: g.phase,
@@ -336,34 +365,39 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       voted: g.votes[userId] !== undefined,
       candidates: room === null ? [] : roomMembers(state, room).filter((id) => id !== userId).map((id) => member(state, id)),
       progress: room === null ? null : progress(state, room),
-      ranking: room === null ? [] : ranking(state, room),
+      ranking: room === null ? [] : ranking(state, room, winners),
       winnersPerRoom: g.winnersPerRoom,
-      // 勝者の確定後だけ、自分が勝ったか負けたかを返す
-      myResult: g.phase !== "finished" || room === null ? null : g.winners.includes(userId) ? "winner" : "loser",
+      announced: g.announced,
+      // 勝者の発表後だけ、自分が勝ったか負けたかを返す
+      myResult: g.phase !== "finished" || !g.announced || room === null ? null : winners.has(userId) ? "winner" : "loser",
     };
   },
 
   screenView(state) {
     const g = state.game1;
+    const winners = visibleWinners(state, false);
     return {
       screen: "game1",
       phase: g.phase,
       turn: g.turn,
       winnersPerRoom: g.winnersPerRoom,
-      rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no), progress: progress(state, no) })),
+      announced: g.announced,
+      rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no, winners), progress: progress(state, no) })),
     };
   },
 
   adminView(state) {
     const g = state.game1;
+    const winners = visibleWinners(state, true);
     return {
       phase: g.phase,
       turn: g.turn,
       winners: g.winners,
+      announced: g.announced,
       winnersPerRoom: g.winnersPerRoom,
       requireAllBallots: g.requireAllBallots,
       rooms: ROOM_NOS.map((no): Game1AdminRoom => {
-        const ranked = ranking(state, no);
+        const ranked = ranking(state, no, winners);
         return {
           no,
           name: ROOM_NAMES[no],

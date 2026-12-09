@@ -1,6 +1,8 @@
 // 参加者画面（ANALOG NOIR）の再利用部品
 // 見た目だけを担当する。表示するデータはサーバーから届いたものだけで、判定や計算はしない
 import { useEffect, type ReactNode } from "react";
+import type { AvatarRef } from "../../shared/types";
+import { Avatar } from "../avatar/Avatar";
 import type { ConnectionStatus } from "../lib/connection";
 import { NoiseLayer } from "./NoiseLayer";
 import { Corners, HgtLogo, Lotus } from "./Ornament";
@@ -48,13 +50,16 @@ export function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
   );
 }
 
-/** 参加者名・ID・敗退表示 */
-export function ParticipantStrip({ name, id, eliminated }: { name: string; id: string; eliminated: boolean }) {
+/** 参加者のプロフィール：画像・名前・ID・敗退表示 */
+export function ParticipantStrip({ name, id, eliminated, avatar }: { name: string; id: string; eliminated: boolean; avatar: AvatarRef }) {
   return (
     <div className="nr-participant">
-      <div>
-        <p className="nr-label">参加者</p>
-        <p className="nr-participant-name">{name}</p>
+      <div className="nr-participant-main">
+        <Avatar avatar={avatar} className="nr-participant-av" />
+        <div>
+          <p className="nr-label">参加者</p>
+          <p className="nr-participant-name">{name}</p>
+        </div>
       </div>
       <div className="nr-participant-side">
         {eliminated && <EliminatedTag />}
@@ -156,18 +161,22 @@ export function Banner({ tone, title, sub }: { tone: "win" | "lose" | "neutral";
   );
 }
 
-/** 下部ナビ：メダル確認・ルール確認・ログアウト */
-export function FooterNav(props: { onMedals: () => void; onRules: () => void; onLogout: () => void }) {
+/** 下部ナビ：メダル確認・ルール確認・ログアウト。ルール確認が不要な画面では onRules を渡さない（メダル確認だけを中央に置く） */
+export function FooterNav(props: { onMedals: () => void; onRules?: () => void; onLogout: () => void }) {
   return (
     <div className="nr-footer">
-      <div className="nr-footer-nav">
+      <div className={`nr-footer-nav ${props.onRules ? "" : "is-single"}`}>
         <button type="button" className="nr-footer-btn" onClick={props.onMedals}>
           メダル確認
         </button>
-        <span className="nr-footer-divider" aria-hidden="true" />
-        <button type="button" className="nr-footer-btn" onClick={props.onRules}>
-          ルール確認
-        </button>
+        {props.onRules && (
+          <>
+            <span className="nr-footer-divider" aria-hidden="true" />
+            <button type="button" className="nr-footer-btn" onClick={props.onRules}>
+              ルール確認
+            </button>
+          </>
+        )}
       </div>
       <button type="button" className="nr-logout" onClick={props.onLogout}>
         ログアウト
@@ -176,8 +185,11 @@ export function FooterNav(props: { onMedals: () => void; onRules: () => void; on
   );
 }
 
-/** 画面の中央に出すモーダル。背景のタップ・右上の×・下の「閉じる」・Esc キーで閉じる。長い内容は中でスクロールする */
-export function NoirModal(props: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * 画面の中央に出すモーダル。背景のタップ・右上の×・下の「閉じる」・Esc キーで閉じる。
+ * 見出し・head（合計など、常に見せたいもの）・「閉じる」は固定し、本文だけを中でスクロールする
+ */
+export function NoirModal(props: { title: string; onClose: () => void; head?: ReactNode; children: ReactNode }) {
   const { onClose } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -199,6 +211,7 @@ export function NoirModal(props: { title: string; onClose: () => void; children:
           ×
         </button>
         <h2 className="nr-modal-title">{props.title}</h2>
+        {props.head && <div className="nr-modal-head">{props.head}</div>}
         <div className="nr-modal-body">{props.children}</div>
         <button type="button" className="nr-modal-close" onClick={onClose}>
           閉じる

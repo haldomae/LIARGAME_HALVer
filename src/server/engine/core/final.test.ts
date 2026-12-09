@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FinalPlayerView, FinalScreenView } from "../../../shared/final";
 import type { Session } from "../session";
+import { normalizeState } from "../state";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
@@ -52,7 +53,7 @@ describe("最終結果", () => {
     run(s, { type: "final/setWinners", userIds: ["b"] });
     run(s, { type: "final/setWinners", userIds: ["c", "b", "b"] });
     expect(s.state.final.winners).toEqual(["b", "c"]);
-    expect(buildAdminView(s, new Set()).final.winners).toEqual([
+    expect(buildAdminView(s, new Set()).final.winners).toMatchObject([
       { id: "b", name: "名前b", validCount: 6 },
       { id: "c", name: "名前c", validCount: 1 },
     ]);
@@ -61,12 +62,18 @@ describe("最終結果", () => {
     expect(() => run(s, { type: "final/setWinners", userIds: ["zzz"] })).toThrow("存在しません");
   });
 
-  it("勝者は「最終結果」の画面にしたときだけプレイヤーと投影用画面に送る", () => {
+  it("勝者は、発表した後に「最終結果」の画面にしたときだけプレイヤーと投影用画面に送る", () => {
     const s = endgame();
     run(s, { type: "final/setWinners", userIds: ["b"] });
     expect(JSON.stringify(buildPlayerView(s.state, "a"))).not.toContain("winners");
     expect(JSON.stringify(buildScreenView(s.state))).not.toContain("winners");
     run(s, { type: "flow/setScreen", screen: "final" });
+    // 確定しただけ（発表前）は送らない
+    expect(playerFinal(s, "b")).toEqual({ screen: "final", winners: [], amIWinner: false });
+    expect(screenFinal(s).winners).toEqual([]);
+    expect(JSON.stringify(buildPlayerView(s.state, "a")!.game)).not.toContain("名前b");
+    expect(JSON.stringify(buildScreenView(s.state).game)).not.toContain("名前b");
+    run(s, { type: "final/announce" });
     expect(playerFinal(s, "b")).toMatchObject({ amIWinner: true, winners: [{ name: "名前b" }] });
     expect(playerFinal(s, "a").amIWinner).toBe(false);
     expect(screenFinal(s).winners.map((w) => w.name)).toEqual(["名前b"]);
@@ -79,8 +86,32 @@ describe("最終結果", () => {
     expect(s.state.final.winners).toEqual(["b"]);
   });
 
-  it("プレイヤーは勝者を確定できない", () => {
+  it("発表後は勝者を変更できず、発表を取り消すと「まもなく発表」に戻って変更できる", () => {
+    const s = endgame();
+    expect(() => run(s, { type: "final/announce" })).toThrow("先に勝者を確定");
+    run(s, { type: "flow/setScreen", screen: "final" }, { type: "final/setWinners", userIds: ["b"] }, { type: "final/announce" });
+    expect(() => run(s, { type: "final/announce" })).toThrow("発表済み");
+    expect(() => run(s, { type: "final/setWinners", userIds: ["c"] })).toThrow("発表済み");
+    run(s, { type: "final/cancelAnnounce" });
+    expect(screenFinal(s).winners).toEqual([]);
+    run(s, { type: "final/setWinners", userIds: ["c"] }, { type: "final/announce" });
+    expect(screenFinal(s).winners.map((w) => w.name)).toEqual(["名前c"]);
+    expect(() => run(s, { type: "final/cancelAnnounce" }, { type: "final/cancelAnnounce" })).toThrow("まだ発表していません");
+  });
+
+  it("発表の機能がなかった頃の、勝者確定済みのデータは発表済みとして読み込む", () => {
+    const s = endgame();
+    run(s, { type: "final/setWinners", userIds: ["b"] });
+    const saved = structuredClone(s.state) as unknown as { final: Record<string, unknown> };
+    expect(normalizeState(structuredClone(saved)).final.announced).toBe(false);
+    delete saved.final.announced;
+    expect(normalizeState(saved).final.announced).toBe(true);
+  });
+
+  it("プレイヤーは勝者を確定・発表できない", () => {
     const s = endgame();
     expect(() => s.dispatch(player("a"), { type: "final/setWinners", userIds: ["a"] })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "final/announce" })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "final/cancelAnnounce" })).toThrow("管理者のみ");
   });
 });
