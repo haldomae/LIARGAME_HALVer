@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sniffImageType } from "../../photo";
+import { sniffImageType, unusedPhotoIds } from "../../photo";
+import type { Session } from "../session";
 import { normalizeState } from "../state";
 import { ADMIN, player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
@@ -53,6 +54,43 @@ describe("プロフィール画像", () => {
     expect(buildScreenView(s.state).medalRanking.find((r) => r.userId === "b")?.avatar.photo).toBe(PHOTO);
     expect(buildAdminView(s, new Set()).users.find((u) => u.id === "b")?.avatar.photo).toBe(PHOTO);
     expect(buildPlayerView(s.state, "b")!.me.avatar.photo).toBe(PHOTO);
+  });
+});
+
+describe("使われなくなった画像の判定", () => {
+  const A = "a".repeat(32);
+  const B = "b".repeat(32);
+  const unused = (s: Session, stored: string[]) => unusedPhotoIds(stored, [s.state, ...s.data.history.map((h) => h.state)]);
+
+  it("置き換え・削除した画像は、取り消しで戻せる間は残し、戻せなくなったら削除の対象にする", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "user/setPhoto", userId: "a", photo: A }, { type: "user/setPhoto", userId: "a", photo: B });
+    // A は取り消せば戻るので残す
+    expect(unused(s, [A, B])).toEqual([]);
+    run(s, { type: "admin/undo" });
+    expect(s.state.users.a!.avatar.photo).toBe(A);
+    run(s, { type: "user/setPhoto", userId: "a", photo: B });
+    // 取り消しの履歴（30件）から外れると、A は削除の対象になる。使用中の B は対象にならない
+    for (let i = 0; i < 31; i++) run(s, { type: "medal/setInitialCount", count: i });
+    expect(unused(s, [A, B])).toEqual([A]);
+  });
+
+  it("削除したユーザーの画像も、取り消せなくなったら削除の対象にする", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "user/setPhoto", userId: "b", photo: B }, { type: "user/delete", userId: "b" });
+    expect(unused(s, [B])).toEqual([]);
+    for (let i = 0; i < 31; i++) run(s, { type: "medal/setInitialCount", count: i });
+    expect(unused(s, [B])).toEqual([B]);
+  });
+
+  it("リセットで履歴が消えると、今の状態で使われていない画像は削除の対象になる", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "user/setPhoto", userId: "a", photo: A }, { type: "user/setPhoto", userId: "b", photo: B }, { type: "user/setPhoto", userId: "a", photo: null });
+    run(s, { type: "reset/game", game: "game1" });
+    expect(s.data.history).toEqual([]);
+    expect(unused(s, [A, B])).toEqual([A]);
+    run(s, { type: "reset/users" });
+    expect(unused(s, [A, B])).toEqual([A, B]);
   });
 });
 

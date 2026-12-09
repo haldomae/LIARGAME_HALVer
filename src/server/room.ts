@@ -10,7 +10,7 @@ import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
 import { PHOTO_ID } from "./engine/core/users";
-import { PHOTO_MAX_BYTES, sniffImageType, type PhotoBlob } from "./photo";
+import { PHOTO_MAX_BYTES, photoIdsInUse, sniffImageType, unusedPhotoIds, type PhotoBlob } from "./photo";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
 
 /** 各接続に付けておく情報（休止から復帰しても残る） */
@@ -20,6 +20,8 @@ interface Attachment {
 }
 
 interface Meta {
+  /** 保存している画像の番号（この項目がない古いデータでは、読み込み時に保存先から数え直す） */
+  photoIds?: string[];
   seq: number;
   nextHistoryId: number;
   historyIds: number[];
@@ -38,6 +40,8 @@ const photoKey = (id: string) => `photo:${id}`;
 export class GameRoom extends DurableObject<Env> {
   private session = new Session();
   private storedHistoryIds: number[] = [];
+  /** 保存先にある画像の番号 */
+  private storedPhotoIds = new Set<string>();
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -70,6 +74,7 @@ export class GameRoom extends DurableObject<Env> {
       playerActedSinceAdmin: meta.playerActedSinceAdmin,
     });
     this.storedHistoryIds = history.map((h) => h.id);
+    this.storedPhotoIds = new Set(meta.photoIds ?? [...(await this.ctx.storage.list({ prefix: "photo:" })).keys()].map((k) => k.slice("photo:".length)));
   }
 
   private async save(): Promise<void> {
@@ -88,11 +93,17 @@ export class GameRoom extends DurableObject<Env> {
       nextHistoryId: d.nextHistoryId,
       historyIds: currentIds,
       playerActedSinceAdmin: d.playerActedSinceAdmin,
+      photoIds: [],
     };
+    // 取り消しの対象（履歴）から外れて、どこでも使われなくなった画像を消す
+    const unused = unusedPhotoIds(this.storedPhotoIds, [d.state, ...d.history.map((h) => h.state)]);
+    for (const id of unused) this.storedPhotoIds.delete(id);
+    meta.photoIds = [...this.storedPhotoIds];
     const entries: Record<string, unknown> = { state: d.state, logs: d.logs, meta };
     for (const h of toWrite) entries[histKey(h.id)] = h.state;
     await this.ctx.storage.put(entries);
     if (toDelete.length > 0) await this.ctx.storage.delete(toDelete.map(histKey));
+    if (unused.length > 0) await this.ctx.storage.delete(unused.map(photoKey));
     this.storedHistoryIds = currentIds;
   }
 
@@ -176,9 +187,11 @@ export class GameRoom extends DurableObject<Env> {
       // （行を消すだけではファイルの空き領域に消したデータの中身が残るため。
       //   SQLite の secure_delete や VACUUM は Durable Object では使えない）
       // 残っているユーザーのプロフィール画像は、削除の前に読み出して保存し直す
-      const keep = await this.ctx.storage.get<PhotoBlob>(this.usedPhotoIds().map(photoKey));
+      // （リセットでは取り消し用の履歴も消えるので、今の状態で使われている画像だけを残す）
+      const keep = await this.ctx.storage.get<PhotoBlob>([...photoIdsInUse([this.session.state])].map(photoKey));
       await this.ctx.storage.deleteAll();
       this.storedHistoryIds = [];
+      this.storedPhotoIds = new Set([...keep.keys()].map((k) => k.slice("photo:".length)));
       if (keep.size > 0) await this.ctx.storage.put(Object.fromEntries(keep));
       await this.save();
     } else if (actor.role === "admin") {
@@ -204,11 +217,6 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   // ---------- プロフィール画像 ----------
-
-  /** 今の状態で使われている画像の番号 */
-  private usedPhotoIds(state = this.session.state): string[] {
-    return Object.values(state.users).flatMap((u) => (u.avatar?.photo ? [u.avatar.photo] : []));
-  }
 
   /** 画像を返す。番号は推測できない文字列なので、番号を知っている人（画面に表示された人）だけが取得できる */
   private async getPhoto(id: string): Promise<Response> {
@@ -255,17 +263,14 @@ export class GameRoom extends DurableObject<Env> {
       await this.ctx.storage.put(photoKey(photo), { type, data } satisfies PhotoBlob);
     }
 
-    const before = user.avatar?.photo ?? null;
     try {
       this.session.dispatch({ role: "admin" }, { type: "user/setPhoto", userId, photo });
     } catch (e) {
       if (photo) await this.ctx.storage.delete(photoKey(photo));
       return json(400, { error: e instanceof GameError ? e.message : "画像を設定できませんでした" });
     }
-    // 古い画像は、取り消し用の履歴で使われていなければ消す（使われていれば、取り消したときのために残す）
-    if (before && !this.session.data.history.some((h) => this.usedPhotoIds(h.state).includes(before))) {
-      await this.ctx.storage.delete(photoKey(before));
-    }
+    if (photo) this.storedPhotoIds.add(photo);
+    // 置き換え・削除した古い画像は、取り消しで戻せる間は残し、戻せなくなったら save() で消す
     await this.save();
     this.scheduleBroadcast();
     return json(200, { photo });

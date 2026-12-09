@@ -390,7 +390,17 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
  * 勝者の発表（確定とは別の操作）。発表前は「確定済み・未発表」、発表後は「発表済み」を表示する
  * 発表は全員の画面に一斉に出る操作なので、押す前に確認する
  */
-function AnnouncePanel(props: { settled: boolean; announced: boolean; winners: string[]; onAnnounce: () => void; onCancel?: () => void; note: string }) {
+function AnnouncePanel(props: {
+  settled: boolean;
+  announced: boolean;
+  winners: string[];
+  onAnnounce: () => void;
+  onCancel: () => void;
+  cancelConfirm?: string;
+  /** 発表を取り消せない理由（取り消せるなら null） */
+  cancelBlockedReason?: string | null;
+  note: string;
+}) {
   const { settled, announced } = props;
   return (
     <div className={`announce ${announced ? "is-done" : settled ? "is-pending" : ""}`}>
@@ -406,9 +416,16 @@ function AnnouncePanel(props: { settled: boolean; announced: boolean; winners: s
           勝者を発表する
         </button>
       )}
-      {announced && props.onCancel && (
-        <button onClick={() => confirm("発表を取り消しますか？（参加者・投影用画面は「まもなく発表します」に戻ります）") && props.onCancel!()}>発表を取り消す</button>
+      {announced && (
+        <button
+          disabled={!!props.cancelBlockedReason}
+          title={props.cancelBlockedReason ?? ""}
+          onClick={() => confirm(props.cancelConfirm ?? "発表を取り消しますか？（参加者・投影用画面は「まもなく発表します」に戻ります）") && props.onCancel()}
+        >
+          発表を取り消す
+        </button>
       )}
+      {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
       <span className="announce-note">{props.note}</span>
     </div>
   );
@@ -998,9 +1015,17 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         announced={g.announced}
         winners={g.winners.map(nameOf)}
         onAnnounce={() => send({ type: "game1/announce" })}
+        onCancel={() => send({ type: "game1/cancelAnnounce" })}
+        cancelConfirm={
+          "英雄ゲームの勝者の発表を取り消しますか？\n" +
+          "・参加者・投影用画面は「まもなく発表します」に戻ります\n" +
+          "・この発表で敗退になった人を有効に戻します（メダルも有効に戻ります）。他のゲームなどで敗退していた人はそのままです\n" +
+          "・勝者は「確定済み・未発表」に戻り、確定し直してから発表できます"
+        }
+        cancelBlockedReason={g.cancelBlockedReason}
         note={
           g.announced
-            ? "参加者・投影用画面に勝者を表示しています。部屋にいたそれ以外の人は敗退になりました。"
+            ? "参加者・投影用画面に勝者を表示しています。部屋にいたそれ以外の人は敗退になりました。勝者を変更するときは「発表を取り消す」を押してください（次のゲームへ進んだ後は取り消せません）。"
             : "勝者を確定しても、発表するまでは参加者・投影用画面に勝者を送りません（「まもなく発表します」と表示）。発表すると全員の画面に一斉に表示され、部屋にいるそれ以外の人が敗退になります。"
         }
       />
@@ -1018,7 +1043,10 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         phases={["setup", "voting", "result", "finished"] as const}
         current={g.phase}
         onChange={(p) => send({ type: "game1/setPhase", phase: p })}
-        note="ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。"
+        note={
+          "ターン番号・投票内容・得票は変わりません（「投票中」に戻すと、同じターンの投票をやり直せます）。" +
+          (g.announced ? "勝者の発表中は戻せません。先に「発表を取り消す」を行ってください。" : "")
+        }
       />
     </Section>
   );

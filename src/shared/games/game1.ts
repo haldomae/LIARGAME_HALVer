@@ -48,7 +48,12 @@ export type Game1Command =
    */
   | { type: "game1/settle"; winners: UserId[] }
   /** 確定した勝者を発表する。部屋にいるそれ以外のユーザーをこのとき敗退にする */
-  | { type: "game1/announce" };
+  | { type: "game1/announce" }
+  /**
+   * 発表を取り消し、「確定済み・未発表」に戻す。発表で敗退にした人を有効に戻す（メダルも有効に戻る）。
+   * 次のゲームへ進んだ後（密輸ゲーム・少数決・最終結果の画面や操作）は取り消せない
+   */
+  | { type: "game1/cancelAnnounce" };
 
 /** 締め切ったターンまでの得票（全員に見せてよい情報） */
 export interface Game1RankEntry {
@@ -162,6 +167,8 @@ export interface Game1AdminView {
   winners: UserId[];
   /** 勝者を発表したか */
   announced: boolean;
+  /** 発表を取り消せない理由（取り消せるとき・発表前は null） */
+  cancelBlockedReason: string | null;
   winnersPerRoom: number;
   /** 投票権をすべて使うことが必須か */
   requireAllBallots: boolean;

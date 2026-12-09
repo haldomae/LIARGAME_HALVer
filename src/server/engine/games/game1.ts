@@ -40,10 +40,21 @@ export interface Game1State {
   winners: UserId[];
   /** 勝者を発表したか。発表するまで、勝者は参加者・投影用画面に送らず、敗退の処理もしない */
   announced: boolean;
+  /**
+   * 発表の取り消し用の記録（発表前・記録のない古いデータでは null）
+   * - eliminated：発表で「有効 → 敗退」にした人（発表前から敗退していた人は入れない）
+   * - locked：次のゲームへ進んだので、取り消せない
+   */
+  announcement: Game1Announcement | null;
   /** 各部屋の勝者の人数（0 は未設定）。勝者の確定は、全部屋でちょうどこの人数のときだけできる */
   winnersPerRoom: number;
   /** 投票権をすべて使うことが必須か（false = 使い残しを許可する） */
   requireAllBallots: boolean;
+}
+
+export interface Game1Announcement {
+  eliminated: UserId[];
+  locked: boolean;
 }
 
 export function createGame1State(): Game1State {
@@ -57,6 +68,7 @@ export function createGame1State(): Game1State {
     adjustments: {},
     winners: [],
     announced: false,
+    announcement: null,
     winnersPerRoom: 0,
     requireAllBallots: false,
   };
@@ -164,6 +176,20 @@ function suggestWinners(ranked: Game1RankEntry[], count: number): Pick<Game1Admi
     tiedAtBoundary: ranked.filter((r) => r.total === boundary).map((r) => r.id),
     tiedSeats: count - above.length,
   };
+}
+
+/** 発表を取り消せない理由（取り消せるなら null） */
+function cancelBlockedReason(state: RootState): string | null {
+  const g = state.game1;
+  if (!g.announced) return "勝者はまだ発表していません";
+  if (!g.announcement) return "発表したときの記録がないため取り消せません（この機能より前に発表したデータです）";
+  if (g.announcement.locked) return "次のゲームへ進んだため、英雄ゲームの発表は取り消せません";
+  return null;
+}
+
+/** 次のゲームへ進んだら、英雄ゲームの発表を取り消せなくする */
+export function lockGame1Announcement(draft: RootState): void {
+  if (draft.game1.announcement) draft.game1.announcement.locked = true;
 }
 
 /** 投票中だけ、部屋の投票済み人数を返す。誰が投票したかは含めない */
@@ -300,15 +326,19 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         return `${userName(draft, cmd.userId)} の累計得票を ${cmd.total} に設定`;
       }
       case "game1/setPhase":
+        // 発表済みのままフェーズを戻すと、勝者の記録がないのに敗退だけが残ってしまうので、先に発表を取り消してもらう
+        if (g.announced && cmd.phase !== "finished") {
+          throw new GameError("勝者を発表済みです。フェーズを戻す場合は、先に「発表を取り消す」を行ってください");
+        }
         g.phase = cmd.phase;
         if (cmd.phase !== "finished") {
-          // 確定・発表を取り消す（発表で敗退にした人は戻さない。必要ならユーザーの画面で復活させる）
+          // 確定（未発表）を取り消す
           g.winners = [];
-          g.announced = false;
+          g.announcement = null;
         }
         return `英雄ゲームのフェーズを ${cmd.phase} に変更`;
       case "game1/settle": {
-        if (g.announced) throw new GameError("勝者はすでに発表済みです。変更する場合は、フェーズを戻してから確定し直してください");
+        if (g.announced) throw new GameError("勝者はすでに発表済みです。変更する場合は、先に「発表を取り消す」を行ってください");
         if (g.winnersPerRoom <= 0) throw new GameError("先に勝者の人数（各部屋）を設定してください");
         for (const id of cmd.winners) {
           assertUser(draft, id);
@@ -335,15 +365,37 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         if (g.announced) throw new GameError("勝者はすでに発表済みです");
         const winners = new Set(g.winners);
         const losers = draft.userOrder.filter((id) => g.rooms[id] !== undefined && !winners.has(id));
+        // 取り消しのために、この発表で敗退にした人だけを記録する（他のゲームなどで既に敗退していた人は含めない）
+        const eliminated: UserId[] = [];
         for (const id of losers) {
           const user = draft.users[id]!;
           if (user.status === "active") {
             user.status = "eliminated";
             user.eliminatedIn = "game1";
+            eliminated.push(id);
           }
         }
         g.announced = true;
+        g.announcement = { eliminated, locked: false };
         return `英雄ゲームの勝者を発表（勝者 ${winners.size} 人 / ${losers.length} 人が敗退）`;
+      }
+      case "game1/cancelAnnounce": {
+        const blocked = cancelBlockedReason(draft);
+        if (blocked) throw new GameError(blocked);
+        // 発表で敗退にした人のうち、今も「英雄ゲームで敗退」のままの人だけを有効に戻す
+        // （その後に管理者が手で状態を変えた人は、その操作を優先してそのままにする）
+        let restored = 0;
+        for (const id of g.announcement!.eliminated) {
+          const user = draft.users[id];
+          if (user?.status === "eliminated" && user.eliminatedIn === "game1") {
+            user.status = "active";
+            user.eliminatedIn = null;
+            restored++;
+          }
+        }
+        g.announced = false;
+        g.announcement = null;
+        return `英雄ゲームの勝者の発表を取り消し（${restored} 人の敗退を取り消し。勝者は確定済み・未発表に戻る）`;
       }
     }
   },
@@ -394,6 +446,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       turn: g.turn,
       winners: g.winners,
       announced: g.announced,
+      cancelBlockedReason: g.announced ? cancelBlockedReason(state) : null,
       winnersPerRoom: g.winnersPerRoom,
       requireAllBallots: g.requireAllBallots,
       rooms: ROOM_NOS.map((no): Game1AdminRoom => {

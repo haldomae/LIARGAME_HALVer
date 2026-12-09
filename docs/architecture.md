@@ -70,7 +70,8 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
   - 状態は操作ごとに複製し、取り消し用の履歴にも残るため。状態にはユーザーごとの番号（`avatar.photo`）だけを持つ
   - 設定・削除は HTTP（`POST` / `DELETE /api/avatar?userId=…`、ヘッダー `X-Admin-Key`）。受け取った Durable Object が保存してから、内部で `user/setPhoto` を実行する（WebSocket からは送れない）
   - 取得は `GET /avatar/<番号>`。番号は推測できない32桁の16進数で、画面に表示された人だけが知っている。`nosniff`・`CSP: sandbox` を付けて返す
-  - 置き換え・削除した古い画像は、取り消し用の履歴で使われていなければ消す。リセット時は残るユーザーの画像だけを保存し直す
+  - 保存のたびに、今の状態と取り消し用の履歴のどれでも使われていない画像を消す（`unusedPhotoIds`、`src/server/photo.ts`）。
+    保存している画像の番号は `meta.photoIds` に持つ。リセット時は残るユーザーの画像だけを保存し直す
 - 保存のタイミング
   - 管理者の操作：すぐ保存
   - プレイヤーの操作：2秒ごとにまとめて保存（書き込み回数を抑える）

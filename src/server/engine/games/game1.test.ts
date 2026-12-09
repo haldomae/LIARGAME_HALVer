@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Command } from "../../../shared/commands";
 import type { Game1PlayerView, Game1ScreenView } from "../../../shared/games/game1";
 import { player, run, sessionWithUsers } from "../testing";
 import { normalizeState } from "../state";
@@ -319,9 +320,108 @@ describe("ゲーム1：英雄ゲーム", () => {
       run(s, { type: "game1/settle", winners: ["a", "d"] }, { type: "game1/announce" });
       expect(() => run(s, { type: "game1/announce" })).toThrow("発表済み");
       expect(() => run(s, { type: "game1/settle", winners: ["b", "e"] })).toThrow("発表済み");
-      // フェーズを戻すと、確定・発表が取り消される
-      run(s, { type: "game1/setPhase", phase: "result" });
-      expect(s.state.game1).toMatchObject({ winners: [], announced: false });
+    });
+
+    it("発表済みのままフェーズを戻すことはできない（敗退だけが残る不整合を防ぐ）。未発表なら戻せる", () => {
+      const s = settled();
+      run(s, { type: "game1/announce" });
+      for (const phase of ["setup", "voting", "result"] as const) {
+        expect(() => run(s, { type: "game1/setPhase", phase })).toThrow("先に「発表を取り消す」");
+      }
+      expect(s.state.game1).toMatchObject({ phase: "finished", announced: true, winners: ["a", "d"] });
+      run(s, { type: "game1/cancelAnnounce" }, { type: "game1/setPhase", phase: "result" });
+      expect(s.state.game1).toMatchObject({ phase: "result", winners: [], announced: false, announcement: null });
+      for (const id of ["a", "b", "c", "d", "e"]) expect(s.state.users[id]?.status).toBe("active");
+    });
+
+    describe("発表の取り消し", () => {
+      it("発表直前の敗退状態・メダルの状態に戻り、確定済み・未発表になる", () => {
+        const s = settled();
+        const before = structuredClone(s.state);
+        const medalsBefore = buildPlayerView(s.state, "b")!.medals;
+        run(s, { type: "game1/announce" });
+        expect(buildPlayerView(s.state, "a")!.medals.find((m) => m.ownerId === "b")?.valid ?? false).toBe(false);
+        run(s, { type: "game1/cancelAnnounce" });
+        expect(s.state.users).toEqual(before.users);
+        expect(s.state.medals).toEqual(before.medals);
+        expect(buildPlayerView(s.state, "b")!.medals).toEqual(medalsBefore);
+        expect(s.state.game1).toMatchObject({ phase: "finished", winners: ["a", "d"], announced: false, announcement: null });
+        expect(playerGame(s, "b")).toMatchObject({ announced: false, myResult: null });
+        expect(screenGame(s).rooms.flatMap((r) => r.ranking).every((r) => !r.winner)).toBe(true);
+        // 確定し直して、もう一度発表できる
+        run(s, { type: "game1/settle", winners: ["b", "e"] }, { type: "game1/announce" });
+        expect(s.state.users.a?.status).toBe("eliminated");
+        expect(s.state.users.b?.status).toBe("active");
+      });
+
+      it("他のゲームや手動で既に敗退していた人は、取り消しても敗退のまま", () => {
+        const s = settled();
+        s.state.users.c!.status = "eliminated";
+        s.state.users.c!.eliminatedIn = "game3";
+        run(s, { type: "user/setStatus", userId: "e", status: "eliminated" });
+        run(s, { type: "game1/announce" });
+        expect(s.state.game1.announcement?.eliminated).toEqual(["b"]);
+        run(s, { type: "game1/cancelAnnounce" });
+        expect(s.state.users.b).toMatchObject({ status: "active", eliminatedIn: null });
+        expect(s.state.users.c).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
+        expect(s.state.users.e).toMatchObject({ status: "eliminated", eliminatedIn: "manual" });
+      });
+
+      it("発表の後に管理者が手で状態を変えた人は、その状態を優先する", () => {
+        const s = settled();
+        run(s, { type: "game1/announce" }, { type: "user/setStatus", userId: "b", status: "active" }, { type: "user/setStatus", userId: "c", status: "eliminated" });
+        run(s, { type: "game1/cancelAnnounce" });
+        expect(s.state.users.b?.status).toBe("active");
+        expect(s.state.users.c).toMatchObject({ status: "eliminated", eliminatedIn: "manual" });
+        expect(s.state.users.e?.status).toBe("active");
+      });
+
+      it("次のゲームへ進んだ後は取り消せない", () => {
+        for (const next of [
+          { type: "flow/setScreen", screen: "game2" },
+          { type: "flow/setScreen", screen: "game3" },
+          { type: "flow/setScreen", screen: "final" },
+          { type: "game2/autoAssign" },
+          { type: "game3/setTotalTurns", count: 3 },
+          { type: "final/setWinners", userIds: ["a"] },
+        ] satisfies Command[]) {
+          const s = settled();
+          run(s, { type: "game1/announce" }, next);
+          expect(() => run(s, { type: "game1/cancelAnnounce" }), next.type).toThrow("次のゲームへ進んだため");
+          expect(buildAdminView(s, new Set()).game1.cancelBlockedReason).toContain("次のゲーム");
+          expect(s.state.users.b?.status).toBe("eliminated");
+        }
+      });
+
+      it("待機画面への切り替え・メダルの操作では取り消せなくならない", () => {
+        const s = settled();
+        run(s, { type: "game1/announce" }, { type: "flow/setScreen", screen: "waiting" }, { type: "medal/transfer", from: "a", to: "d", owner: "a", count: 1 });
+        expect(buildAdminView(s, new Set()).game1.cancelBlockedReason).toBeNull();
+        run(s, { type: "game1/cancelAnnounce" });
+        expect(s.state.users.b?.status).toBe("active");
+        // メダルの移動は取り消さない（発表とは別の操作のため）
+        expect(s.state.medals.holdings.d?.a).toBe(1);
+      });
+
+      it("発表前・記録のない古いデータ・プレイヤーからは取り消せない", () => {
+        const s = settled();
+        expect(() => run(s, { type: "game1/cancelAnnounce" })).toThrow("まだ発表していません");
+        run(s, { type: "game1/announce" });
+        expect(() => s.dispatch(player("a"), { type: "game1/cancelAnnounce" })).toThrow("管理者のみ");
+        const saved = structuredClone(s.state) as unknown as { game1: Record<string, unknown> };
+        delete saved.game1.announcement;
+        const old = normalizeState(saved);
+        expect(old.game1.announcement).toBeNull();
+        s.data.state = old;
+        expect(() => run(s, { type: "game1/cancelAnnounce" })).toThrow("記録がない");
+      });
+
+      it("取り消しの記録は保存データから読み込み直しても残る", () => {
+        const s = settled();
+        run(s, { type: "game1/announce" });
+        const loaded = normalizeState(structuredClone(s.state));
+        expect(loaded.game1.announcement).toEqual({ eliminated: ["b", "c", "e"], locked: false });
+      });
     });
 
     it("発表の状態は保存データから読み込み直しても変わらない", () => {
