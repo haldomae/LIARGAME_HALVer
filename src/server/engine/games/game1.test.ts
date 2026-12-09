@@ -451,3 +451,18 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect(() => s.dispatch(player("a"), { type: "game1/setWinnersPerRoom", count: 1 })).toThrow("管理者のみ");
   });
 });
+
+describe("英雄ゲーム：ターン数", () => {
+  it("開始前に決めたターン数を超えて投票を始められない", () => {
+    const s = sessionWithUsers(["a", "b", "c"]);
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/setTotalTurns", count: 2 });
+    run(s, { type: "game1/startTurn" }, { type: "game1/close" }, { type: "game1/startTurn" }, { type: "game1/close" });
+    expect(() => run(s, { type: "game1/startTurn" })).toThrow("ターン数（2）に達しています");
+    run(s, { type: "game1/setTotalTurns", count: 3 }, { type: "game1/startTurn" });
+    expect(s.state.game1.turn).toBe(3);
+    expect(() => run(s, { type: "game1/setTotalTurns", count: 2 })).toThrow("3 以上");
+    const screen = buildScreenView(s.state).game;
+    if (screen.screen !== "game1") throw new Error("game1 のはず");
+    expect(screen).toMatchObject({ turn: 3, totalTurns: 3 });
+  });
+});

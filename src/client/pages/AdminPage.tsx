@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
-import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
-import { voidReason } from "../../shared/games/game3";
+import type { Game2AmountKind, Game2BattleResult, Game2GroupNo } from "../../shared/games/game2";
+import { formatYen, parseYen } from "../../shared/money";
+import { GAME3_END_THRESHOLD, voidReason } from "../../shared/games/game3";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
@@ -822,9 +823,34 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
 
 function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game2;
-  const [amount, setAmount] = useState({ group: "0", kind: "cash", value: "0" });
-  const [smuggle, setSmuggle] = useState({ group: "0", amount: "100" });
+  const b = g.battles;
+  const [amount, setAmount] = useState({ group: "0", kind: "cash", value: "" });
+  const [smuggle, setSmuggle] = useState({ group: "0", amount: "" });
+  const [rules, setRules] = useState({ initialCash: formatYen(g.initialCash), maxSmuggle: formatYen(b.maxSmuggle), regularBattles: String(b.regularBattles) });
+  // 次に密輸する側の目安：回数の少ない側（同じなら A から交互）
+  const nextAttacker: Game2GroupNo = b.counts[0] <= b.counts[1] ? 0 : 1;
+  const [battle, setBattle] = useState<{ attacker: string; amount: string }>({ attacker: "", amount: "" });
+  const attacker = (battle.attacker === "" ? nextAttacker : Number(battle.attacker)) as Game2GroupNo;
   const assigned = new Set(g.groups.flatMap((gr) => gr.members.map((m) => m.id)));
+  const yen = (text: string, label: string): number | null => {
+    const n = parseYen(text);
+    if (n === null) alert(`${label}を読み取れませんでした。「8億5000万」や「100億」のように入力してください`);
+    return n;
+  };
+  const record = (result: Game2BattleResult) => {
+    const n = result === "smuggled" ? yen(battle.amount, "密輸額") : 0;
+    if (n === null) return;
+    const name = g.groups[attacker]?.name;
+    const other = g.groups[1 - attacker]?.name;
+    const text =
+      result === "smuggled"
+        ? `第${b.total + 1}戦：${name}の密輸成功（${formatYen(n)}）を記録します。${other}の所持金から ${formatYen(n)} が移ります。`
+        : `第${b.total + 1}戦：${other}の検査成功（${name}の密輸を阻止）を記録します。お金は動きません。`;
+    if (!confirm(`${text}\n\n記録しますか？`)) return;
+    send({ type: "game2/recordBattle", attacker, result, amount: n });
+    setBattle({ attacker: "", amount: "" });
+  };
+  const even = b.counts[0] === b.counts[1];
   return (
     <Section title={`密輸ゲーム（${phaseLabel(g.phase)}）`}>
       <div>
@@ -835,11 +861,34 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
         進行：
         <PhaseSwitch phases={["setup", "playing", "finished"] as const} current={g.phase} onChange={(p) => send({ type: "game2/setPhase", phase: p })} />
       </div>
+      <details>
+        <summary>
+          ルール（初期資金 {formatYen(g.initialCash)}・密輸の上限 {formatYen(b.maxSmuggle)}・通常戦 {b.regularBattles} 戦）
+        </summary>
+        <div>
+          初期資金 <input value={rules.initialCash} onChange={(e) => setRules({ ...rules, initialCash: e.target.value })} style={{ width: 120 }} />
+          ｜1回の上限 <input value={rules.maxSmuggle} onChange={(e) => setRules({ ...rules, maxSmuggle: e.target.value })} style={{ width: 120 }} />
+          ｜通常戦 <input type="number" value={rules.regularBattles} onChange={(e) => setRules({ ...rules, regularBattles: e.target.value })} style={{ width: 60 }} />戦（両チーム合計・偶数）
+          <button
+            onClick={() => {
+              const initialCash = yen(rules.initialCash, "初期資金");
+              const maxSmuggle = initialCash === null ? null : yen(rules.maxSmuggle, "密輸の上限");
+              if (initialCash !== null && maxSmuggle !== null) send({ type: "game2/setRules", initialCash, maxSmuggle, regularBattles: Number(rules.regularBattles) });
+            }}
+          >
+            設定
+          </button>
+        </div>
+        <button onClick={() => confirm(`両グループの所持金を ${formatYen(g.initialCash)} にし、密輸額と対戦の記録を消します。よろしいですか？`) && send({ type: "game2/resetCash" })}>
+          所持金を初期資金にする（対戦の記録も消去）
+        </button>
+      </details>
       <div className="grid2">
         {g.groups.map((gr) => (
           <div key={gr.no} className="subcard">
             <b>{gr.name}</b>
-            {g.winner === gr.no && " 🏆"} 所持金 {gr.cash} / 密輸額 {gr.smuggled}
+            {g.winner === gr.no && " 🏆"} 所持金 {formatYen(gr.cash)} / 密輸額 {formatYen(gr.smuggled)}（合計 {formatYen(gr.cash + gr.smuggled)}）
+            <div className="muted">密輸した回数：{b.counts[gr.no]} 回</div>
             <div>
               {gr.members.map((m) => (
                 <button key={m.id} className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
@@ -847,42 +896,98 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
                 </button>
               ))}
             </div>
-            <button onClick={() => confirm(`${gr.name}の勝利を確定しますか？（相手グループは敗退）`) && send({ type: "game2/settle", winner: gr.no })}>
+            <button
+              disabled={!even}
+              title={even ? "" : "両チームの対戦回数がそろっていません"}
+              onClick={() => confirm(`${gr.name}の勝利を確定しますか？（相手グループは敗退）`) && send({ type: "game2/settle", winner: gr.no })}
+            >
               このグループの勝利を確定
             </button>
           </div>
         ))}
       </div>
-      <div>
-        金額：
-        <select value={amount.group} onChange={(e) => setAmount({ ...amount, group: e.target.value })}>
-          <option value="0">Aグループ</option>
-          <option value="1">Bグループ</option>
-        </select>
-        <select value={amount.kind} onChange={(e) => setAmount({ ...amount, kind: e.target.value })}>
-          <option value="cash">所持金</option>
-          <option value="smuggled">密輸額</option>
-        </select>
-        <input type="number" value={amount.value} onChange={(e) => setAmount({ ...amount, value: e.target.value })} style={{ width: 100 }} />
-        <button onClick={() => send({ type: "game2/setAmount", group: Number(amount.group) as Game2GroupNo, kind: amount.kind as Game2AmountKind, amount: Number(amount.value) })}>
-          この値にする
-        </button>
-        <button onClick={() => send({ type: "game2/addAmount", group: Number(amount.group) as Game2GroupNo, kind: amount.kind as Game2AmountKind, delta: Number(amount.value) })}>
-          この値を足す
-        </button>
+      <div className="subcard">
+        <b>
+          対戦の記録：第{b.total + 1}戦{b.total + 1 > b.regularBattles && "（延長戦）"}
+        </b>
+        <span className={even ? "muted" : "invalid-text"}>
+          {" "}
+          A {b.counts[0]} 回・B {b.counts[1]} 回{even ? "（そろっています）" : "（回数がそろっていません）"}
+        </span>
+        <div>
+          密輸する側：
+          <select value={String(attacker)} onChange={(e) => setBattle({ ...battle, attacker: e.target.value })}>
+            <option value="0">{g.groups[0]?.name}</option>
+            <option value="1">{g.groups[1]?.name}</option>
+          </select>
+          ｜密輸額 <input value={battle.amount} placeholder="例：8億5000万" onChange={(e) => setBattle({ ...battle, amount: e.target.value })} style={{ width: 130 }} />
+          <button className="primary" onClick={() => record("smuggled")}>
+            密輸成功
+          </button>
+          <button onClick={() => record("caught")}>検査成功（お金は動かない）</button>
+        </div>
+        {b.recent.length > 0 && (
+          <details>
+            <summary>これまでの対戦（{b.total} 戦）</summary>
+            <ol reversed>
+              {b.recent.map((r) => (
+                <li key={r.no}>
+                  {r.extra && "［延長戦］"}第{r.no}戦：{g.groups[r.attacker]?.name}の
+                  {r.result === "smuggled" ? `密輸成功（${formatYen(r.amount)}）` : "密輸を検査で阻止"}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
       </div>
-      <div>
-        密輸成功：
-        <select value={smuggle.group} onChange={(e) => setSmuggle({ ...smuggle, group: e.target.value })}>
-          <option value="0">Aグループ</option>
-          <option value="1">Bグループ</option>
-        </select>
-        が
-        <input type="number" value={smuggle.amount} onChange={(e) => setSmuggle({ ...smuggle, amount: e.target.value })} style={{ width: 100 }} />
-        <button onClick={() => send({ type: "game2/smuggle", group: Number(smuggle.group) as Game2GroupNo, amount: Number(smuggle.amount) })}>
-          密輸成功（相手の所持金 → 自分の密輸額）
-        </button>
-      </div>
+      <details>
+        <summary>金額の直接操作（間違いの修正用）</summary>
+        <div>
+          金額：
+          <select value={amount.group} onChange={(e) => setAmount({ ...amount, group: e.target.value })}>
+            <option value="0">Aグループ</option>
+            <option value="1">Bグループ</option>
+          </select>
+          <select value={amount.kind} onChange={(e) => setAmount({ ...amount, kind: e.target.value })}>
+            <option value="cash">所持金</option>
+            <option value="smuggled">密輸額</option>
+          </select>
+          <input value={amount.value} placeholder="例：100億" onChange={(e) => setAmount({ ...amount, value: e.target.value })} style={{ width: 120 }} />
+          <button
+            onClick={() => {
+              const n = yen(amount.value, "金額");
+              if (n !== null) send({ type: "game2/setAmount", group: Number(amount.group) as Game2GroupNo, kind: amount.kind as Game2AmountKind, amount: n });
+            }}
+          >
+            この値にする
+          </button>
+          <button
+            onClick={() => {
+              const n = yen(amount.value, "金額");
+              if (n !== null) send({ type: "game2/addAmount", group: Number(amount.group) as Game2GroupNo, kind: amount.kind as Game2AmountKind, delta: n });
+            }}
+          >
+            この値を足す
+          </button>
+        </div>
+        <div>
+          密輸成功（対戦の記録に残らない）：
+          <select value={smuggle.group} onChange={(e) => setSmuggle({ ...smuggle, group: e.target.value })}>
+            <option value="0">Aグループ</option>
+            <option value="1">Bグループ</option>
+          </select>
+          が
+          <input value={smuggle.amount} placeholder="例：5億" onChange={(e) => setSmuggle({ ...smuggle, amount: e.target.value })} style={{ width: 120 }} />
+          <button
+            onClick={() => {
+              const n = yen(smuggle.amount, "金額");
+              if (n !== null) send({ type: "game2/smuggle", group: Number(smuggle.group) as Game2GroupNo, amount: n });
+            }}
+          >
+            密輸成功（相手の所持金 → 自分の密輸額）
+          </button>
+        </div>
+      </details>
       <p className="muted">
         未所属：
         {view.users
@@ -910,7 +1015,8 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const selected = manual ?? autoSelected;
   const setSelected = setManual;
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
-  const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 2));
+  const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 15));
+  const [g1Turns, setG1Turns] = useState(String(g.totalTurns || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
   // 勝者の確定ボタンは、人のいる全部屋で選択人数が設定どおりのときだけ押せる（最終判定はサーバー）
   const pickedPerRoom = g.rooms.map((r) => r.members.filter((m) => selected.has(m.id)).length);
@@ -964,6 +1070,11 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         勝者の人数：各部屋 <input type="number" value={winnersPerRoom} onChange={(e) => setWinnersPerRoom(e.target.value)} style={{ width: 60 }} />人
         <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
         <span className={g.winnersPerRoom > 0 ? "" : "muted"}>（現在：{g.winnersPerRoom > 0 ? `各部屋 ${g.winnersPerRoom} 人` : "未設定"}）</span>
+      </div>
+      <div>
+        ターン数（開始前に決める）：<input type="number" value={g1Turns} onChange={(e) => setG1Turns(e.target.value)} style={{ width: 60 }} />
+        <button onClick={() => send({ type: "game1/setTotalTurns", count: Number(g1Turns) })}>設定</button>
+        <span className={g.totalTurns > 0 ? "" : "muted"}>（現在：{g.totalTurns > 0 ? `${g.totalTurns} ターン` : "未設定"}）</span>
       </div>
       <div className="grid3">
         {g.rooms.map((room) => (
@@ -1128,7 +1239,7 @@ function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
   return (
     <details open={g.phase === "result" || g.phase === "finished"}>
       <summary>
-        勝ち残りの確定{g.survivors.length > 0 && `（確定済み：${g.survivors.length}人）`}
+        勝ち残りの確定{g.phase === "finished" && `（確定済み：${g.survivors.length}人）`}
       </summary>
       <p className="muted">選んだ人は有効（敗退していれば復活）、それ以外の有効な人は敗退になります。確定後、プレイヤーと投影用画面に勝ち残りを表示します。</p>
       <div>
@@ -1145,10 +1256,12 @@ function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
       <button onClick={() => setSelected(new Set())}>選択を解除</button>
       <button
         className="primary"
-        disabled={selected.size === 0}
         onClick={() =>
-          confirm(`次の ${selected.size} 人を勝ち残りに確定しますか？（それ以外の有効な人は敗退）
-${names.join("、")}`) &&
+          confirm(
+            selected.size === 0
+              ? "勝ち残りなし（0人）で少数決を終了しますか？（今有効な人は全員敗退）"
+              : `次の ${selected.size} 人を勝ち残りに確定しますか？（それ以外の有効な人は敗退）\n${names.join("、")}`,
+          ) &&
           send({ type: "game3/settle", survivors: [...selected] })
         }
       >
@@ -1176,7 +1289,16 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game3/openVoting" })}>投票を開始</button>
         <button onClick={() => send({ type: "game3/close" })}>締め切る（投票完了）</button>
         <button onClick={() => confirm("結果を発表しますか？（多数派の有効なユーザーは敗退）") && send({ type: "game3/reveal" })}>結果を発表</button>
+        <button disabled={!g.canRevote} title="無効になったターンで、同じ質問のまま1回だけ投票をやり直します（ターン数には数えません）" onClick={() => send({ type: "game3/revote" })}>
+          再投票を開始
+        </button>
+        {g.revote && <span className="tag">再投票中</span>}
       </div>
+      <p className={g.activeCount <= GAME3_END_THRESHOLD ? "invalid-text" : "muted"}>
+        勝ち残り：<b>{g.activeCount}</b> 人
+        {g.activeCount <= GAME3_END_THRESHOLD &&
+          `　— ${GAME3_END_THRESHOLD}人以下になりました。少数決を終了してください（下の「勝ち残りの確定」）${g.activeCount === 0 ? "。勝ち残りは0人です" : ""}`}
+      </p>
       <div>
         質問：<b>{g.question || <span className="muted">（未入力）</span>}</b>
         <br />
@@ -1204,9 +1326,9 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
       <details>
         <summary>これまでの結果</summary>
         <ol>
-          {g.history.map((r) => (
-            <li key={r.turn}>
-              「{r.question}」Yes {r.yes} / No {r.no} →{" "}
+          {g.history.map((r, i) => (
+            <li key={i}>
+              {r.revote && "［再投票］"}「{r.question}」Yes {r.yes} / No {r.no} →{" "}
               {r.majority === null ? `${voidReason(r)}のため無効` : `多数派 ${label(r.majority)}。敗退：${r.eliminatedNames.join("、") || "なし"}`}
             </li>
           ))}

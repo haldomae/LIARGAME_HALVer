@@ -132,7 +132,6 @@ describe("ゲーム3：少数決", () => {
     expect(playerGame(s, "a").survivorNames).toBeNull();
     expect(() => run(s, { type: "game3/settle", survivors: ["a"] })).toThrow("投票中のターンがあります");
     run(s, { type: "game3/close" }, { type: "game3/reveal" });
-    expect(() => run(s, { type: "game3/settle", survivors: [] })).toThrow("1人以上");
     expect(() => run(s, { type: "game3/settle", survivors: ["zzz"] })).toThrow("存在しません");
     expect(() => s.dispatch(player("a"), { type: "game3/settle", survivors: ["a"] })).toThrow("管理者のみ");
   });
@@ -190,5 +189,56 @@ describe("ゲーム3：少数決", () => {
     expect(() => s.dispatch(player("a"), { type: "game3/close" })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game3/reveal" })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game3/setOwner", userId: "a" })).toThrow("管理者のみ");
+  });
+});
+
+describe("少数決：再投票と終了", () => {
+  const voidTurn = () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    return s;
+  };
+  it("無効のターンは、同じ質問で1回だけ再投票できる。ターン数には数えない", () => {
+    const s = voidTurn();
+    run(s, { type: "game3/revote" });
+    expect(s.state.game3).toMatchObject({ turn: 1, phase: "voting", revote: true, answers: {}, question: "朝はパン派？" });
+    expect(screenGame(s)).toMatchObject({ revote: true, turn: 1 });
+    // 再投票も無効なら、敗退者なしでターンが終わり、もう再投票できない
+    answer(s, "a", "yes");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(s.state.game3.results.at(-1)).toMatchObject({ turn: 1, revote: true, majority: null, eliminated: [] });
+    expect(() => run(s, { type: "game3/revote" })).toThrow("1回まで");
+    run(s, { type: "game3/startTurn" });
+    expect(s.state.game3).toMatchObject({ turn: 2, revote: false });
+  });
+  it("有効なターンや、発表前は再投票できない", () => {
+    const s = votingSession();
+    expect(() => run(s, { type: "game3/revote" })).toThrow("結果の発表後");
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    answer(s, "c", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(() => run(s, { type: "game3/revote" })).toThrow("有効なので");
+  });
+  it("再投票の結果は前のターンの結果と並べて見られる", () => {
+    const s = voidTurn();
+    run(s, { type: "game3/revote" });
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    answer(s, "c", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(screenGame(s).history.map((r) => [r.turn, r.revote])).toEqual([
+      [1, false],
+      [1, true],
+    ]);
+  });
+  it("勝ち残りの人数を見せる。0人でも確定できる", () => {
+    const s = votingSession();
+    expect(screenGame(s).activeCount).toBe(5);
+    run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/settle", survivors: [] });
+    expect(screenGame(s).survivorNames).toEqual([]);
+    expect(s.state.userOrder.every((id) => s.state.users[id]?.status === "eliminated")).toBe(true);
   });
 });

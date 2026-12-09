@@ -2,6 +2,7 @@
 // 表示するデータはサーバーから届いたものだけ。ここでは見せ方だけを決める
 import { useEffect, useRef, useState } from "react";
 import type { Game2GroupNo, Game2GroupView, Game2SmuggleEvent } from "../../shared/games/game2";
+import { formatYen } from "../../shared/money";
 
 /** 値が変わったら、前の値から新しい値まで数字を動かす */
 export function useCountUp(value: number, ms = 900): number {
@@ -42,19 +43,20 @@ function Amount({ label, value }: { label: string; value: number }) {
     <div className="g2-amount">
       <div className="g2-label">{label}</div>
       <div className={`g2-value ${delta ? (delta.n > 0 ? "up" : "down") : ""}`} key={delta?.key}>
-        {shown.toLocaleString()}
+        {/* 数字が動いている間は100万円単位に丸めて、表示がちらつかないようにする */}
+        {formatYen(shown === value ? value : Math.round(shown / 1_000_000) * 1_000_000)}
       </div>
       {delta && (
         <div className={`g2-delta ${delta.n > 0 ? "up" : "down"}`} key={`d${delta.key}`}>
           {delta.n > 0 ? "+" : ""}
-          {delta.n.toLocaleString()}
+          {formatYen(delta.n)}
         </div>
       )}
     </div>
   );
 }
 
-/** 密輸成功の大きな告知。画面を開いた後に起きた成功だけを数秒間出す */
+/** 密輸成功・検査成功の大きな告知。画面を開いた後に記録されたものだけを数秒間出す */
 function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
   const firstNo = useRef(event?.no ?? 0);
   const [visible, setVisible] = useState<Game2SmuggleEvent | null>(null);
@@ -65,11 +67,21 @@ function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
     return () => clearTimeout(t);
   }, [event?.no]);
   if (!visible) return null;
+  if (visible.kind === "caught") {
+    // 検査成功：検査したのは密輸した側の相手グループ。お金は動かない
+    const inspector = visible.group === 0 ? "Bグループ" : "Aグループ";
+    return (
+      <div className="g2-banner is-caught" key={visible.no}>
+        <span className="g2-banner-label">検査成功</span>
+        <span className="g2-banner-group">{inspector}が密輸を阻止</span>
+      </div>
+    );
+  }
   return (
     <div className="g2-banner" key={visible.no}>
       <span className="g2-banner-label">密輸成功</span>
       <span className="g2-banner-group">{visible.groupName}</span>
-      <span className="g2-banner-amount">{visible.amount.toLocaleString()}</span>
+      <span className="g2-banner-amount">{formatYen(visible.amount)}</span>
     </div>
   );
 }
@@ -107,7 +119,7 @@ export function Game2Board(props: {
       <div className="g2-bar" title="所持金＋密輸額の合計の比較">
         {groups.map((g, i) => (
           <div key={g.no} className={`g2-bar-${g.no}`} style={{ flexGrow: sum > 0 ? totals[i]! : 1 }}>
-            {g.name} {totals[i]!.toLocaleString()}
+            {g.name} {formatYen(totals[i]!)}
           </div>
         ))}
       </div>

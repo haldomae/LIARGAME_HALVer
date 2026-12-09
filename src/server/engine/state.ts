@@ -89,8 +89,13 @@ export function normalizeState(saved: unknown): RootState {
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない
       announcement: s.game1?.announcement ?? null,
     },
-    game2: { ...init.game2, ...s.game2 },
-    game3: { ...init.game3, ...s.game3 },
+    game2: { ...init.game2, ...s.game2, settings: { ...init.game2.settings, ...s.game2?.settings } },
+    game3: {
+      ...init.game3,
+      ...s.game3,
+      // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
+      settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
+    },
     final: {
       ...init.final,
       ...s.final,

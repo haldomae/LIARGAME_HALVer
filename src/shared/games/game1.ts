@@ -30,6 +30,8 @@ export type Game1Command =
   | { type: "game1/setRequireAllBallots"; required: boolean }
   /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
   | { type: "game1/setWinnersPerRoom"; count: number }
+  /** ターン数を設定する（開始前に決める。0 は未設定＝上限なし）。設定したターン数を超えて投票を始められない */
+  | { type: "game1/setTotalTurns"; count: number }
   /** 次のターンの投票を始める */
   | { type: "game1/startTurn" }
   /** 投票を締め切り、このターンの得票を確定して結果発表にする */
@@ -84,6 +86,8 @@ export interface Game1PlayerView {
   screen: "game1";
   phase: Game1Phase;
   turn: number;
+  /** ターン数（0 は未設定） */
+  totalTurns: number;
   myRoom: Game1RoomNo | null;
   myRoomName: string | null;
   /** 自分に配られた票数 */
@@ -120,6 +124,8 @@ export interface Game1ScreenView {
   screen: "game1";
   phase: Game1Phase;
   turn: number;
+  /** ターン数（0 は未設定） */
+  totalTurns: number;
   /** 各部屋の勝者の人数（0 は未設定）。プレイヤーにも見せている情報 */
   winnersPerRoom: number;
   /** 勝者を発表したか（確定していても、発表前は false） */
@@ -160,6 +166,8 @@ export interface Game1AdminRoom {
 export interface Game1AdminView {
   phase: Game1Phase;
   turn: number;
+  /** ターン数（0 は未設定） */
+  totalTurns: number;
   rooms: Game1AdminRoom[];
   /** 確定した勝者（発表前を含む） */
   winners: UserId[];
