@@ -6,7 +6,7 @@ import { actorLabel, requireAdmin, type Actor } from "./actor";
 import { applyCommand } from "./apply";
 import { applyStateReset } from "./core/reset";
 import { GameError } from "./errors";
-import { createInitialState, type RootState } from "./state";
+import { createInitialState, normalizeState, type RootState } from "./state";
 
 const MAX_HISTORY = 30;
 const MAX_LOGS = 200;
@@ -43,11 +43,27 @@ export class Session {
   }
 
   /**
+   * 「取り消す」で戻る操作（の操作ログ）。取り消せないとき、または分からないときは null
+   * 操作ログを新しい順に見て、取り消し済みの操作（「取り消し」1件につき1件）を飛ばした最初の操作が対象
+   */
+  get undoTarget(): LogEntry | null {
+    if (!this.canUndo) return null;
+    let skip = 0;
+    for (let i = this.data.logs.length - 1; i >= 0; i--) {
+      const l = this.data.logs[i]!;
+      if (l.commandType === "admin/undo") skip += 1;
+      else if (skip > 0) skip -= 1;
+      else return l;
+    }
+    return null;
+  }
+
+  /**
    * コマンドを実行する。失敗したら GameError を投げ、状態は変わらない
    * 管理者の操作は取り消せるように直前の状態を履歴に残す
    */
   dispatch(actor: Actor, cmd: Command, now = Date.now()): string {
-    if (cmd.type === "admin/undo") return this.undo(actor, now);
+    if (cmd.type === "admin/undo") return this.undo(actor, now, cmd.expectSeq);
     if (cmd.type.startsWith("reset/")) return this.reset(actor, cmd as ResetCommand, now);
 
     const before = this.data.state;
@@ -66,16 +82,21 @@ export class Session {
     return summary;
   }
 
-  private undo(actor: Actor, now: number): string {
+  private undo(actor: Actor, now: number, expectSeq?: number): string {
     requireAdmin(actor);
     if (this.data.history.length === 0) throw new GameError("取り消せる操作がありません");
     if (this.data.playerActedSinceAdmin) {
       // 状態を丸ごと戻すと、その間のプレイヤーの投票なども消えてしまうため
       throw new GameError("直前の操作の後にプレイヤーの操作があったため取り消せません。個別の操作で修正してください");
     }
+    const target = this.undoTarget;
+    // 確認してから押すまでの間に、別の管理者が操作していたら取り消さない（別の人の操作を消してしまうため）
+    if (expectSeq !== undefined && target?.seq !== expectSeq) {
+      throw new GameError("ほかの管理者が操作したため、取り消す対象が変わりました。内容を確認してから、もう一度「取り消す」を押してください");
+    }
     this.data.state = this.data.history.pop()!.state;
-    const last = [...this.data.logs].reverse().find((l) => l.commandType !== "admin/undo");
-    const summary = `取り消し：${last?.summary ?? "直前の操作"}`;
+    const who = target?.operator ? `（${target.operator} の操作）` : "";
+    const summary = `取り消し：${target?.summary ?? "直前の操作"}${who}`;
     this.log(actor, "admin/undo", summary, now);
     return summary;
   }
@@ -112,9 +133,29 @@ export class Session {
     return summary;
   }
 
+  /**
+   * バックアップから状態を戻す（管理者のみ）。取り消し用の履歴に今の状態を残すので、「取り消す」で戻せる
+   * 操作ログは今のものを残し、復元したことを記録する
+   */
+  restore(actor: Actor, saved: unknown, label: string, now = Date.now()): string {
+    requireAdmin(actor);
+    if (typeof saved !== "object" || saved === null || !Array.isArray((saved as { userOrder?: unknown }).userOrder)) {
+      throw new GameError("バックアップの形式が正しくありません");
+    }
+    const restored = normalizeState(structuredClone(saved));
+    this.data.history.push({ id: this.data.nextHistoryId++, state: this.data.state });
+    if (this.data.history.length > MAX_HISTORY) this.data.history.shift();
+    this.data.state = restored;
+    this.data.playerActedSinceAdmin = false;
+    const summary = `バックアップから復元（${label}・ユーザー ${restored.userOrder.length} 人）`;
+    this.log(actor, "admin/restore", summary, now);
+    return summary;
+  }
+
   private log(actor: Actor, commandType: string, summary: string, now: number): void {
     this.data.seq += 1;
-    this.data.logs.push({ seq: this.data.seq, at: now, actor: actorLabel(actor), commandType, summary });
+    const operator = actor.role === "admin" ? actor.operator : undefined;
+    this.data.logs.push({ seq: this.data.seq, at: now, actor: actorLabel(actor), commandType, summary, ...(operator ? { operator } : {}) });
     if (this.data.logs.length > MAX_LOGS) this.data.logs.shift();
   }
 }

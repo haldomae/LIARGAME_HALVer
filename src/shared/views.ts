@@ -73,6 +73,10 @@ export interface AdminView {
   rules: Record<ScreenId, RuleText & { edited: boolean }>;
   logs: LogEntry[];
   canUndo: boolean;
+  /** 「取り消す」で戻る操作（確認ダイアログに出す）。取り消せないときは null */
+  undoTarget: LogEntry | null;
+  /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */
+  operators: string[];
 }
 
 export type View = PlayerView | ScreenView | AdminView;

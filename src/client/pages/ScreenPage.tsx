@@ -16,7 +16,8 @@ import { Corners, HgtEmblem, HgtLogo, Lotus } from "../player/Ornament";
 import "../player/noir.css";
 import "../screen/broadcast.css";
 
-const KEY_KEY = "liargame.adminKey";
+/** 中継画面のキー（会場モニター用。管理キーとは別に保存する） */
+const KEY_KEY = "liargame.screenKey";
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const ROMAN = ["I", "II", "III"] as const;
 
@@ -24,11 +25,11 @@ export function ScreenPage() {
   const [key, setKey] = useState<string | null>(() => load(KEY_KEY));
   const conn = useGameConnection<ScreenView>(key ? { role: "screen", key } : null);
   if (!key || conn.rejected) {
-    // 会場に映る画面なので、管理キーは伏せ字で入力する
+    // 会場に映る画面なので、キーは伏せ字で入力する。会場モニターには管理キーではなく中継画面専用のキー（SCREEN_KEY）を使う
     return (
       <LoginScreen
-        field={{ label: "管理キー（投影用画面）", placeholder: "管理キーを入力", submit: "表示する", secret: true }}
-        error={conn.rejected ? "管理キーが違います" : null}
+        field={{ label: "中継画面キー", placeholder: "中継画面キーを入力", submit: "表示する", secret: true }}
+        error={conn.rejected ? "中継画面キーが違います" : null}
         onSubmit={(k) => (save(KEY_KEY, k), setKey(k))}
       />
     );

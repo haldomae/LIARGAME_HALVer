@@ -2,10 +2,11 @@
 // - 状態は Session（engine/session.ts）が持ち、ここは通信と保存だけを担当する
 // - WebSocket Hibernation API を使う（接続中でも処理がなければ休止でき、無料枠を節約できる）
 import { DurableObject } from "cloudflare:workers";
+import { DUPLICATE_WINDOW, REPEATABLE_COMMANDS } from "../shared/commands";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Role, UserId } from "../shared/types";
 import type { View } from "../shared/views";
-import type { Actor } from "./engine/actor";
+import { normalizeOperator, type Actor } from "./engine/actor";
 import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
@@ -15,7 +16,14 @@ import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views
 interface Attachment {
   role: Role;
   userId?: UserId;
+  /** 管理画面で入力した操作者の名前（操作ログに残す） */
+  operator?: string;
 }
+
+/** バックアップのファイル形式 */
+const BACKUP_FORMAT = "hgt-backup";
+/** 復元で受け付けるバックアップの大きさの上限（通常は 100KB 程度） */
+const BACKUP_MAX_BYTES = 5 * 1024 * 1024;
 
 interface Meta {
   seq: number;
@@ -26,16 +34,17 @@ interface Meta {
 
 /** 画面への一斉送信をまとめる間隔（ms）。投票が集中しても送信回数を抑える */
 const BROADCAST_DELAY = 50;
-/** プレイヤー操作の保存をまとめる間隔（ms）。書き込み回数（無料枠）を抑える */
-const PLAYER_SAVE_DELAY = 2000;
 
 const histKey = (id: number) => `hist:${id}`;
 
 export class GameRoom extends DurableObject<Env> {
   private session = new Session();
   private storedHistoryIds: number[] = [];
+  /** 最後に保存した操作ログの番号（変わっていなければ、操作ログは書き直さない） */
+  private savedLogSeq = -1;
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 直前に処理した管理者の操作（別の管理者が同じ操作をほぼ同時に送ったときの二重処理を防ぐ） */
+  private lastAdminCommand: { key: string; at: number; operator?: string } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -66,13 +75,15 @@ export class GameRoom extends DurableObject<Env> {
       playerActedSinceAdmin: meta.playerActedSinceAdmin,
     });
     this.storedHistoryIds = history.map((h) => h.id);
+    this.savedLogSeq = meta.seq;
   }
 
+  /**
+   * 今の状態を保存する。管理者の操作も参加者の操作（投票など）も、毎回すぐに保存する。
+   * 保存が終わってから画面に反映するので、「投票済み」と表示された投票は、直後にサーバーが再起動しても消えない
+   * （書き込み量を抑えるため、操作ログは変わったときだけ書き直す）
+   */
   private async save(): Promise<void> {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
     const d = this.session.data;
     const currentIds = d.history.map((h) => h.id);
     const stored = new Set(this.storedHistoryIds);
@@ -85,28 +96,23 @@ export class GameRoom extends DurableObject<Env> {
       historyIds: currentIds,
       playerActedSinceAdmin: d.playerActedSinceAdmin,
     };
-    const entries: Record<string, unknown> = { state: d.state, logs: d.logs, meta };
+    const entries: Record<string, unknown> = { state: d.state, meta };
+    if (d.seq !== this.savedLogSeq) entries.logs = d.logs;
     for (const h of toWrite) entries[histKey(h.id)] = h.state;
     await this.ctx.storage.put(entries);
     if (toDelete.length > 0) await this.ctx.storage.delete(toDelete.map(histKey));
     this.storedHistoryIds = currentIds;
-  }
-
-  private scheduleSave(): void {
-    if (this.saveTimer) return;
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      void this.save();
-    }, PLAYER_SAVE_DELAY);
+    this.savedLogSeq = d.seq;
   }
 
   // ---------- 接続 ----------
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/backup") return this.handleBackup(request);
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("WebSocket で接続してください", { status: 426 });
     }
-    const url = new URL(request.url);
     const role = url.searchParams.get("role");
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -123,9 +129,14 @@ export class GameRoom extends DurableObject<Env> {
       const userId = url.searchParams.get("id") ?? "";
       if (!this.session.state.users[userId]) return reject("unknown_user");
       attachment = { role: "player", userId };
-    } else if (role === "admin" || role === "screen") {
+    } else if (role === "admin") {
       // ADMIN_KEY が未設定なら管理画面には入れない
-      if (!this.env.ADMIN_KEY || url.searchParams.get("key") !== this.env.ADMIN_KEY) return reject("bad_key");
+      if (!this.isAdminKey(url.searchParams.get("key"))) return reject("bad_key");
+      attachment = { role, operator: normalizeOperator(url.searchParams.get("operator")) };
+    } else if (role === "screen") {
+      // 会場モニターには中継画面専用のキー（SCREEN_KEY）を使う。管理キーでも見られる（管理者の確認用）
+      const key = url.searchParams.get("key");
+      if (!this.isScreenKey(key) && !this.isAdminKey(key)) return reject("bad_key");
       attachment = { role };
     } else {
       return reject("bad_role");
@@ -135,7 +146,8 @@ export class GameRoom extends DurableObject<Env> {
     server.serializeAttachment(attachment);
     // 接続直後に現在の状態を丸ごと送る（再接続時の復元もこれで行う）
     this.sendView(server, attachment);
-    if (attachment.role === "player") this.scheduleBroadcast(); // 管理画面のオンライン表示を更新
+    // 管理画面のオンライン表示（参加者・操作者）を更新
+    if (attachment.role === "player" || attachment.role === "admin") this.scheduleBroadcast();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -151,7 +163,24 @@ export class GameRoom extends DurableObject<Env> {
 
     const att = ws.deserializeAttachment() as Attachment;
     const actor: Actor =
-      att.role === "player" ? { role: "player", userId: att.userId! } : att.role === "admin" ? { role: "admin" } : { role: "screen" };
+      att.role === "player"
+        ? { role: "player", userId: att.userId! }
+        : att.role === "admin"
+          ? { role: "admin", ...(att.operator ? { operator: att.operator } : {}) }
+          : { role: "screen" };
+
+    // 管理者の同じ操作が短い間に2回届いたら、2回目は実行しない（連打・2人の同時操作による二重処理の防止）
+    if (actor.role === "admin" && !REPEATABLE_COMMANDS.has(msg.command.type)) {
+      const last = this.lastAdminCommand;
+      if (last && last.key === JSON.stringify(msg.command) && Date.now() - last.at < DUPLICATE_WINDOW) {
+        const who = last.operator && last.operator !== actor.operator ? `${last.operator} さんが` : "";
+        return this.send(ws, {
+          type: "error",
+          message: `${who}直前に同じ操作を行ったため、二重に処理しないよう止めました。もう一度必要な場合は、画面を確認してから操作してください`,
+          requestId: msg.requestId,
+        });
+      }
+    }
 
     try {
       this.session.dispatch(actor, msg.command);
@@ -160,6 +189,8 @@ export class GameRoom extends DurableObject<Env> {
       if (!(e instanceof GameError)) console.error(e);
       return this.send(ws, { type: "error", message, requestId: msg.requestId });
     }
+    // 成功した操作だけを覚える（失敗した操作は、直してすぐ送り直せるように）
+    if (actor.role === "admin") this.lastAdminCommand = { key: JSON.stringify(msg.command), at: Date.now(), operator: actor.operator };
 
     if (msg.command.type.startsWith("reset/")) {
       // リセット：保存先のデータベースを丸ごと削除してから、残すデータだけを保存し直す
@@ -167,11 +198,12 @@ export class GameRoom extends DurableObject<Env> {
       //   SQLite の secure_delete や VACUUM は Durable Object では使えない）
       await this.ctx.storage.deleteAll();
       this.storedHistoryIds = [];
+      this.savedLogSeq = -1;
       await this.save();
     } else if (actor.role === "admin") {
       await this.save();
     } else {
-      this.scheduleSave();
+      await this.save();
     }
     this.closeDeletedUsers();
     this.scheduleBroadcast();
@@ -188,6 +220,57 @@ export class GameRoom extends DurableObject<Env> {
 
   async webSocketError(): Promise<void> {
     this.scheduleBroadcast();
+  }
+
+  // ---------- 鍵とバックアップ ----------
+
+  private isAdminKey(key: string | null): boolean {
+    return !!this.env.ADMIN_KEY && key === this.env.ADMIN_KEY;
+  }
+
+  /** 中継画面専用のキー（未設定なら、中継画面も管理キーでだけ見られる） */
+  private isScreenKey(key: string | null): boolean {
+    return !!this.env.SCREEN_KEY && key === this.env.SCREEN_KEY;
+  }
+
+  /**
+   * バックアップ（管理キーが必要。ヘッダー X-Admin-Key で渡す）
+   * - GET  /api/backup … 今の状態と操作ログを JSON で返す（管理画面からファイルに保存する）
+   * - POST /api/backup … 保存した JSON から状態を戻す。今の状態は取り消し用の履歴に残るので「取り消す」で戻せる
+   */
+  private async handleBackup(request: Request): Promise<Response> {
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    if (!this.isAdminKey(request.headers.get("X-Admin-Key"))) return json(403, { error: "管理キーが違います" });
+    const operator = normalizeOperator(decodeURIComponent(request.headers.get("X-Operator") ?? ""));
+
+    if (request.method === "GET") {
+      const d = this.session.data;
+      return json(200, { format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), state: d.state, logs: d.logs });
+    }
+    if (request.method !== "POST") return json(405, { error: "この操作には対応していません" });
+
+    const declared = Number(request.headers.get("Content-Length") ?? "0");
+    if (declared > BACKUP_MAX_BYTES) return json(413, { error: "ファイルが大きすぎます" });
+    let body: { format?: unknown; exportedAt?: unknown; state?: unknown };
+    try {
+      const text = await request.text();
+      if (text.length > BACKUP_MAX_BYTES) return json(413, { error: "ファイルが大きすぎます" });
+      body = JSON.parse(text);
+    } catch {
+      return json(400, { error: "バックアップのファイルを読み取れませんでした" });
+    }
+    if (body?.format !== BACKUP_FORMAT) return json(400, { error: "このシステムのバックアップファイルではありません" });
+    const label = typeof body.exportedAt === "string" ? new Date(body.exportedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) + " 保存" : "日時不明";
+    try {
+      this.session.restore({ role: "admin", ...(operator ? { operator } : {}) }, body.state, label);
+    } catch (e) {
+      return json(400, { error: e instanceof GameError ? e.message : "復元できませんでした" });
+    }
+    await this.save();
+    this.closeDeletedUsers();
+    this.scheduleBroadcast();
+    return json(200, { ok: true });
   }
 
   // ---------- 送信 ----------
@@ -209,13 +292,23 @@ export class GameRoom extends DurableObject<Env> {
     return ids;
   }
 
+  /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる） */
+  private onlineOperators(): string[] {
+    const names = new Set<string>();
+    for (const ws of this.ctx.getWebSockets("admin")) {
+      const att = ws.deserializeAttachment() as Attachment | null;
+      if (att && ws.readyState === WebSocket.OPEN) names.add(att.operator ?? "名前なし");
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, "ja"));
+  }
+
   private buildView(att: Attachment, cache: Map<string, View | null>): View | null {
     const key = att.role === "player" ? `player:${att.userId}` : att.role;
     if (cache.has(key)) return cache.get(key)!;
     let view: View | null;
     if (att.role === "player") view = buildPlayerView(this.session.state, att.userId!);
     else if (att.role === "screen") view = buildScreenView(this.session.state);
-    else view = buildAdminView(this.session, this.onlineUserIds());
+    else view = buildAdminView(this.session, this.onlineUserIds(), this.onlineOperators());
     cache.set(key, view);
     return view;
   }

@@ -28,4 +28,6 @@ export interface LogEntry {
   actor: string;
   commandType: string;
   summary: string;
+  /** 操作した管理者の名前（管理画面で入力したもの。古いログにはない） */
+  operator?: string;
 }
