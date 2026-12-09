@@ -1,10 +1,11 @@
 // メダル：保有枚数の操作と、有効・無効の判定
 import type { MedalCommand } from "../../../shared/commands";
 import type { UserId } from "../../../shared/types";
-import type { MedalEntry, MedalRankingEntry } from "../../../shared/views";
+import type { MedalEntry } from "../../../shared/views";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
 import { userName, type RootState } from "../state";
+import { rankUsers } from "./scoring";
 
 export function getCount(state: RootState, holder: UserId, owner: UserId): number {
   return state.medals.holdings[holder]?.[owner] ?? 0;
@@ -42,12 +43,6 @@ export function validMedalCount(state: RootState, holder: UserId): number {
     .reduce((sum, m) => sum + m.count, 0);
 }
 
-export function medalRanking(state: RootState, limit = 10): MedalRankingEntry[] {
-  return state.userOrder
-    .map((id) => ({ userId: id, name: state.users[id]?.name ?? id, validCount: validMedalCount(state, id) }))
-    .sort((a, b) => b.validCount - a.validCount)
-    .slice(0, limit);
-}
 
 function assertUser(state: RootState, userId: UserId): void {
   if (!state.users[userId]) throw new GameError(`ユーザー「${userId}」は存在しません`);
@@ -92,6 +87,19 @@ export function handleMedalCommand(draft: RootState, actor: Actor, cmd: MedalCom
       const n = (id: UserId) => userName(draft, id);
       return `交換 ${n(cmd.a)}（${n(cmd.aGives.owner)}×${cmd.aGives.count}）⇔ ${n(cmd.b)}（${n(cmd.bGives.owner)}×${cmd.bGives.count}）`;
     }
+    case "medal/publishRanking": {
+      // 公開した時点の順位を保存する。その後のメダルの移動（秘密取引など）は、次に公開するまで中継画面に出ない
+      const rows = rankUsers(draft, { includeEliminated: draft.final.includeEliminated, minScore: 1 });
+      draft.medals.published = {
+        at: Date.now(),
+        entries: rows.map((r) => ({ userId: r.id, name: r.name, rank: r.rank, validCount: r.validCount, score: r.score })),
+      };
+      return `メダルランキングを公開（${rows.length} 人）`;
+    }
+    case "medal/unpublishRanking":
+      if (!draft.medals.published) throw new GameError("ランキングは公開していません");
+      draft.medals.published = null;
+      return "メダルランキングを非公開に戻した";
     case "medal/set":
       assertUser(draft, cmd.holder);
       assertUser(draft, cmd.owner);

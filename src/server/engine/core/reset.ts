@@ -38,6 +38,8 @@ export function applyStateReset(draft: RootState, cmd: Extract<ResetCommand, { t
       draft.users = {};
       draft.userOrder = [];
       draft.medals.holdings = {};
+      // 公開したランキングにも名前が入っているので消す
+      draft.medals.published = null;
       // 消えた人がゲームに残らないように、ゲームと最終結果のデータも消す（ルール・初期枚数・今の画面は残す）
       for (const game of Object.keys(GAME_NAMES) as GameId[]) resetGame(draft, game);
       draft.final = createFinalState();

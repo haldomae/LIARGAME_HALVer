@@ -520,3 +520,10 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 @keyframes nr-g2-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes nr-g2-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 @keyframes nr-g2-float { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+
+/* 最終結果（TOP5）：最後に発表した順位と、1位を目立たせる */
+.noir .nr-winner-list li.is-latest { animation: nr-reveal .8s ease-out; }
+.noir .nr-winner-list li.is-champion .nr-winner-name { color: var(--gold-bright); }
+.noir .nr-winner-list li.is-champion .nr-rank-no { color: var(--gold-bright); text-shadow: 0 0 12px rgba(216, 192, 138, .5); }
+@keyframes nr-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .noir .nr-winner-list li.is-latest { animation: none; } }

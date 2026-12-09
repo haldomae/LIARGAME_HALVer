@@ -195,7 +195,7 @@ function tabHint(view: AdminView, id: TabId): string {
     case "game3":
       return PHASE_LABELS[view.game3.phase] ?? view.game3.phase;
     case "final":
-      return view.final.winners.length ? `${view.final.winners.length}人・${view.final.announced ? "発表済み" : "未発表"}` : "";
+      return view.final.frozen ? `発表 ${view.final.revealedSteps}/${view.final.totalSteps}` : "";
     case "logs":
       return String(view.logs.length);
     default:
@@ -340,118 +340,124 @@ function AdminBody(props: { view: AdminView; send: Send; status: ReactNode; admi
 /** 最終結果：今のメダルの状況から勝者の候補を出し、勝者を確定・追加・変更する */
 function FinalSection({ view, send }: { view: AdminView; send: Send }) {
   const f = view.final;
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(f.winners.map((w) => w.id)));
-  const [topN, setTopN] = useState("3");
-  const [addId, setAddId] = useState("");
-  const winnerIds = f.winners.map((w) => w.id);
-  const toggle = (id: string) => {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelected(next);
-  };
-  const setWinners = (ids: string[]) => send({ type: "final/setWinners", userIds: ids });
-  const locked = f.announced;
+  const unit = f.scoring === "points" ? "点" : "枚";
+  const [tiePick, setTiePick] = useState<Set<string>>(new Set());
+  const rows = f.frozen ?? f.preview;
+  const awardIds = new Set(f.awardees.map((r) => r.id));
   return (
     <>
-      <Section title="確定した勝者">
-        <AnnouncePanel
-          settled={f.winners.length > 0}
-          announced={f.announced}
-          winners={f.winners.map((w) => w.name)}
-          onAnnounce={() => send({ type: "final/announce" })}
-          onCancel={() => send({ type: "final/cancelAnnounce" })}
-          note={
-            (f.announced
-              ? "参加者・投影用画面に勝者を表示しています。勝者を変更するときは、先に「発表を取り消す」を押してください。"
-              : "勝者を確定しても、発表するまでは参加者・投影用画面に勝者を送りません（「まもなく発表します」と表示）。") +
-            (view.screen === "final" ? "" : "　※ 勝者が表示されるのは、プレイヤーの画面が［最終結果］のときです。")
-          }
-        />
-        {f.winners.length === 0 ? (
-          <p className="muted">まだ確定していません</p>
-        ) : (
-          <table>
-            <tbody>
-              {f.winners.map((w) => (
-                <tr key={w.id} className={elimClass(view, w.id)}>
-                  <td>🏆 {w.name}</td>
-                  <td>有効なメダル {w.validCount} 枚</td>
-                  <td>
-                    <button disabled={locked} onClick={() => setWinners(winnerIds.filter((id) => id !== w.id))}>
-                      勝者から外す
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div>
-          勝者に追加：
-          <UserSelect users={view.users.filter((u) => !winnerIds.includes(u.id))} value={addId} onChange={setAddId} />
-          <button disabled={!addId || locked} onClick={() => (setWinners([...winnerIds, addId]), setAddId(""))}>
-            追加
-          </button>
-          <button disabled={f.winners.length === 0 || locked} onClick={() => confirm("確定した勝者をすべて取り消しますか？") && setWinners([])}>
-            すべて取り消す
-          </button>
-        </div>
+      <Section title="最終結果（TOP5）">
         <p className="muted">
-          プレイヤーと投影用画面に勝者を見せるには、「勝者を発表する」を押し、右上の「プレイヤーの画面」で［最終結果］に切り替えてください（両方がそろうまでは送りません）。
-        </p>
-      </Section>
-
-      <Section title="勝者の候補（今のメダルの状況から）">
-        <p>
-          有効なメダル：<b>{f.validMedalTypes.length}</b> 種類
-          {f.validMedalTypes.length > 0 && `（${f.validMedalTypes.map((t) => `${t.ownerName}のメダル ${t.total}枚`).join("、")}）`}
-          {f.validMedalTypes.length > 1 && <span className="muted">　※ ルールでは、有効なメダルが1種類になったときに勝者を決めます</span>}
+          ゲーム終了時に持っている有効なメダルの{f.scoring === "points" ? "得点" : "枚数"}で順位を決めます（勝ち残ったゲームによる優先はなし）。0{unit}の人は表彰の対象外です。
+          「最終集計」でその時点の順位を固定し、5位から1位に向けて1つずつ発表します。発表前の順位は参加者・中継画面に送りません。
         </p>
         <div>
-          上位 <input type="number" value={topN} onChange={(e) => setTopN(e.target.value)} style={{ width: 60 }} /> 位までを
-          <button onClick={() => setSelected(new Set(f.candidates.filter((c) => c.rank <= Number(topN)).map((c) => c.id)))}>選択</button>
-          <button onClick={() => setSelected(new Set())}>選択を解除</button>
-          <button
-            className="primary"
-            disabled={selected.size === 0 || locked}
-            title={locked ? "発表済みです。変更する場合は、先に発表を取り消してください" : ""}
-            onClick={() => {
-              const names = view.users.filter((u) => selected.has(u.id)).map((u) => u.name);
-              if (confirm(`次の ${selected.size} 人を最終的な勝者に確定しますか？（今の勝者は置き換わります。発表するまでは参加者に表示されません）\n${names.join("、")}`)) setWinners([...selected]);
-            }}
-          >
-            選んだ {selected.size} 人を勝者に確定
-          </button>
+          表彰の対象：
+          <label>
+            <input type="radio" name="final-include" checked={f.includeEliminated} disabled={!!f.frozen} onChange={() => send({ type: "final/setIncludeEliminated", include: true })} />
+            敗退者を含める
+          </label>
+          <label>
+            <input type="radio" name="final-include" checked={!f.includeEliminated} disabled={!!f.frozen} onChange={() => send({ type: "final/setIncludeEliminated", include: false })} />
+            勝ち残りのみ
+          </label>
         </div>
+        <div className={`announce ${f.frozen ? (f.revealedSteps >= f.totalSteps && f.totalSteps > 0 ? "is-done" : "is-pending") : ""}`}>
+          <span className="announce-state">
+            {!f.frozen
+              ? "未集計（下は今の順位の目安。メダルの移動で変わります）"
+              : `集計済み（${new Date(f.frozenAt ?? 0).toLocaleTimeString()}）・発表 ${f.revealedSteps} / ${f.totalSteps}`}
+          </span>
+          {!f.frozen ? (
+            <button
+              className="primary announce-btn"
+              onClick={() => confirm(`今の${f.scoring === "points" ? "得点" : "メダルの枚数"}で最終順位を固定しますか？\n固定した後のメダルの移動は、順位に反映されません。`) && send({ type: "final/freeze" })}
+            >
+              最終集計（順位を固定）
+            </button>
+          ) : (
+            <>
+              <button
+                className="primary announce-btn"
+                disabled={f.nextRank === null}
+                onClick={() => confirm(`${f.nextRank}位を発表しますか？\n全員の画面に一斉に表示されます。`) && send({ type: "final/revealNext" })}
+              >
+                {f.nextRank !== null ? `${f.nextRank}位を発表` : f.tie && !f.tie.resolved ? "先に抽選の結果を入力" : "すべて発表済み"}
+              </button>
+              <button disabled={f.revealedSteps === 0} onClick={() => confirm("発表を最初からやり直しますか？（参加者・中継画面の発表がすべて消えます）") && send({ type: "final/revealReset" })}>
+                発表をやり直す
+              </button>
+              <button onClick={() => confirm("最終集計を取り消しますか？（発表もすべて取り消し、順位の固定を解除します）") && send({ type: "final/unfreeze" })}>集計を取り消す</button>
+            </>
+          )}
+        </div>
+        {f.tie && (
+          <div className="subcard">
+            <b className="invalid-text">
+              {f.tie.candidates[0]?.rank}位に {f.tie.candidates.length} 人の同点があり、表彰枠が残り {f.tie.seats} 人です。運営立ち会いの抽選で決めて入力してください。
+            </b>
+            <div>
+              {f.tie.candidates.map((c) => (
+                <label key={c.id} style={{ marginRight: 12, whiteSpace: "nowrap" }}>
+                  <input
+                    type="checkbox"
+                    checked={f.tie!.resolved ? f.tie!.resolved.includes(c.id) : tiePick.has(c.id)}
+                    disabled={!!f.tie!.resolved && f.revealedSteps > 0}
+                    onChange={() => {
+                      const next = new Set(f.tie!.resolved ?? tiePick);
+                      if (next.has(c.id)) next.delete(c.id);
+                      else next.add(c.id);
+                      setTiePick(next);
+                    }}
+                  />
+                  {c.name}（{c.score}
+                  {unit}）
+                </label>
+              ))}
+            </div>
+            <button
+              disabled={tiePick.size !== f.tie.seats || f.revealedSteps > 0}
+              onClick={() =>
+                confirm(`抽選の結果、次の人を表彰しますか？\n${f.tie!.candidates.filter((c) => tiePick.has(c.id)).map((c) => c.name).join("、")}`) &&
+                send({ type: "final/setTieBreak", userIds: [...tiePick] })
+              }
+            >
+              抽選の結果を入力（{tiePick.size} / {f.tie.seats} 人）
+            </button>
+            {f.tie.resolved && <span className="muted">　入力済み：{f.tie.candidates.filter((c) => f.tie!.resolved!.includes(c.id)).map((c) => c.name).join("、")}</span>}
+          </div>
+        )}
         <table>
           <thead>
             <tr>
-              <th></th>
               <th>順位</th>
               <th>名前</th>
+              <th>{f.scoring === "points" ? "得点" : "有効メダル"}</th>
+              {f.scoring === "points" && <th>有効メダル</th>}
               <th>状態</th>
-              <th>有効なメダル</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            {f.candidates.map((c) => (
-              <tr key={c.id} className={c.active ? "" : "eliminated"}>
+            {rows.slice(0, 30).map((r) => (
+              <tr key={r.id} className={r.active ? "" : "eliminated"}>
+                <td>{r.rank}位</td>
                 <td>
-                  <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
+                  <b>{r.name}</b>
                 </td>
-                <td>{c.rank}</td>
                 <td>
-                  {c.name}
-                  {winnerIds.includes(c.id) && " 🏆"}
+                  {r.score}
+                  {unit}
                 </td>
-                <td>{c.active ? <span className="tag">有効</span> : <span className="tag eliminated">敗退</span>}</td>
-                <td>{c.validCount} 枚</td>
+                {f.scoring === "points" && <td>{r.validCount}枚</td>}
+                <td>{r.active ? "勝ち残り" : "敗退"}</td>
+                <td>{f.frozen && awardIds.has(r.id) ? "🏆 表彰" : ""}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {f.candidates.length === 0 && <p className="muted">有効なメダルを持っている人がいません</p>}
+        {rows.length === 0 && <p className="muted">1{unit}以上の人がいません</p>}
+        {rows.length > 30 && <p className="muted">ほか {rows.length - 30} 人</p>}
       </Section>
     </>
   );
@@ -725,6 +731,21 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
   const [x, setX] = useState({ a: "", b: "", aOwner: "", aCount: "1", bOwner: "", bCount: "1" });
   return (
     <Section title="メダル">
+      <div className={`announce ${view.medals.published ? "is-done" : ""}`}>
+        <span className="announce-state">
+          ランキング：{view.medals.published ? `公開中（${new Date(view.medals.published.at).toLocaleTimeString()} 時点・${view.medals.published.entries.length} 人）` : "非公開"}
+        </span>
+        <button
+          className="primary announce-btn"
+          onClick={() => confirm("今のメダルランキングを、中継画面と観戦モードに公開しますか？\n（公開した時点の順位を出します。その後の移動は、次に公開するまで出ません）") && send({ type: "medal/publishRanking" })}
+        >
+          {view.medals.published ? "最新の順位で公開し直す" : "ランキングを公開"}
+        </button>
+        <button disabled={!view.medals.published} onClick={() => confirm("公開中のランキングを非公開にしますか？") && send({ type: "medal/unpublishRanking" })}>
+          非公開にする
+        </button>
+        <span className="announce-note">本人の保有メダルは、参加者の画面に常に最新の状態で表示されます。他の人の順位は、公開したときだけ中継画面に出ます。</span>
+      </div>
       <div>
         初期枚数 <input type="number" value={initial} onChange={(e) => setInitial(e.target.value)} style={{ width: 80 }} />
         <button onClick={() => send({ type: "medal/setInitialCount", count: Number(initial) })}>設定</button>

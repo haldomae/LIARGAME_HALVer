@@ -1,6 +1,7 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
+import type { PublishedRanking } from "../../shared/views";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -11,6 +12,8 @@ export interface MedalState {
   initialCount: number;
   /** holder → owner → 枚数（0枚のものは持たない） */
   holdings: Record<UserId, Record<UserId, number>>;
+  /** 管理者が公開した時点のメダルランキング（中継画面・観戦モードにはこれだけを出す）。未公開なら null */
+  published: PublishedRanking | null;
 }
 
 export interface RootState {
@@ -34,7 +37,7 @@ export function createInitialState(): RootState {
     schemaVersion: 1,
     users: {},
     userOrder: [],
-    medals: { initialCount: 10, holdings: {} },
+    medals: { initialCount: 10, holdings: {}, published: null },
     screen: "waiting",
     rules: structuredClone(DEFAULT_RULES),
     game1: createGame1State(),
@@ -96,11 +99,7 @@ export function normalizeState(saved: unknown): RootState {
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
-    final: {
-      ...init.final,
-      ...s.final,
-      // 同じく、確定済みの最終的な勝者は発表済みとして扱う
-      announced: s.final?.announced ?? (s.final?.winners?.length ?? 0) > 0,
-    },
+    // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
+    final: { ...init.final, ...s.final },
   };
 }

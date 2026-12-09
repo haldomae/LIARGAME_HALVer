@@ -58,11 +58,21 @@ describe("メダル", () => {
     expect(buildPlayerView(s.state, "b")!.medals.every((m) => m.valid)).toBe(true);
   });
 
-  it("投影用のランキングは有効なメダルだけを数える", () => {
+  it("投影用のランキングは、公開した時点の有効なメダルの枚数だけを出す（その後の移動は次の公開まで出ない）", () => {
     const s = sessionWithUsers(["a", "b", "c"]);
+    expect(buildScreenView(s.state).medalRanking).toBeNull();
     run(s, { type: "medal/transfer", from: "a", to: "c", owner: "a", count: 10 }, { type: "user/setStatus", userId: "a", status: "eliminated" });
-    const ranking = buildScreenView(s.state).medalRanking;
-    expect(ranking.find((r) => r.userId === "c")?.validCount).toBe(10);
+    run(s, { type: "medal/publishRanking" });
+    const ranking = buildScreenView(s.state).medalRanking!;
+    // a のメダルは無効なので、c は自分のメダル10枚だけ。a は0点なので載らない
+    expect(ranking.entries.map((r) => [r.userId, r.rank, r.validCount])).toEqual([
+      ["b", 1, 10],
+      ["c", 1, 10],
+    ]);
+    run(s, { type: "medal/transfer", from: "b", to: "c", owner: "b", count: 5 });
+    expect(buildScreenView(s.state).medalRanking!.entries.find((r) => r.userId === "c")?.validCount).toBe(10);
+    run(s, { type: "medal/unpublishRanking" });
+    expect(buildScreenView(s.state).medalRanking).toBeNull();
   });
 });
 

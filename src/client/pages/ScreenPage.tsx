@@ -77,7 +77,7 @@ function Broadcast({ view, status }: { view: ScreenView; status: ConnectionStatu
         />
       );
     case "final":
-      return <BcFrame title="最終結果" status={status} badge={game.winners.length > 0 ? "発表" : "まもなく発表"} live={game.winners.length > 0} body={<BcFinal game={game} />} />;
+      return <BcFrame title="最終結果" status={status} badge={game.revealed.length > 0 ? "発表" : "まもなく発表"} live={game.revealed.length > 0} body={<BcFinal game={game} />} />;
   }
 }
 
@@ -162,7 +162,7 @@ function useRevealNumber(value: number, ms = 1400): number {
 // ---------- 待機 ----------
 
 function BcWaiting({ view }: { view: ScreenView }) {
-  const top = view.medalRanking.slice(0, 10);
+  const top = view.medalRanking?.entries.slice(0, 10) ?? [];
   return (
     <div className="bc-waiting">
       <div className="bc-waiting-emblem">
@@ -177,7 +177,7 @@ function BcWaiting({ view }: { view: ScreenView }) {
           <ol className="bc-rank-list">
             {top.map((r, i) => (
               <li key={r.userId} className="bc-rank-row" style={{ "--i": i } as CSSProperties}>
-                <span className="bc-rank-no">{pad2(i + 1)}</span>
+                <span className="bc-rank-no">{pad2(r.rank)}</span>
                 <span className="bc-rank-name">{r.name}</span>
                 <span className="bc-leader" />
                 <span className="bc-rank-val">
@@ -517,17 +517,20 @@ function BcGame3Result({ result }: { result: NonNullable<Game3ScreenView["result
 // ---------- 最終結果 ----------
 
 function BcFinal({ game }: { game: FinalScreenView }) {
-  if (game.winners.length === 0) return <BcCenterNotice title="まもなく発表します" />;
+  if (game.revealed.length === 0) return <BcCenterNotice title={game.nextRank ? `まもなく ${game.nextRank}位を発表` : "まもなく発表します"} />;
+  const list = [...game.revealed].sort((a, b) => a.rank - b.rank);
   return (
-    <div className="bc-final" key={game.winners.map((w) => w.id).join(",")}>
+    <div className="bc-final" key={game.revealed.map((w) => w.id).join(",")}>
       <Lotus className="bc-final-lotus" />
-      <p className="bc-final-title">勝者</p>
-      <ol className={`bc-final-list ${game.winners.length > 3 ? "is-many" : ""}`}>
-        {game.winners.map((w, i) => (
+      <p className="bc-final-title">TOP 5</p>
+      <ol className={`bc-final-list ${list.length > 3 ? "is-many" : ""}`}>
+        {list.map((w, i) => (
           <li key={w.id} style={{ "--i": i } as CSSProperties}>
-            <span className="bc-final-name">{w.name}</span>
+            <span className="bc-final-name">
+              {w.rank}位　{w.name}
+            </span>
             <span className="bc-final-medal">
-              有効なメダル <b>{w.validCount}</b> 枚
+              {game.scoring === "points" ? "得点" : "有効なメダル"} <b>{w.score}</b> {game.scoring === "points" ? "点" : "枚"}
             </span>
           </li>
         ))}

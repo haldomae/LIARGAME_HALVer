@@ -3,7 +3,7 @@ import { DEFAULT_RULES } from "../../shared/rules";
 import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
-import { medalEntries, medalRanking, validMedalCount } from "./core/medals";
+import { medalEntries, validMedalCount } from "./core/medals";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
 import { game3 } from "./games/game3";
@@ -55,7 +55,7 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: medalRanking(state) };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.medals.published };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {

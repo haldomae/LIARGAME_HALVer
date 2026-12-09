@@ -17,7 +17,7 @@ function playedSession() {
     { type: "game3/setOwner", userId: "a" },
     { type: "game3/setTotalTurns", count: 3 },
     { type: "user/setStatus", userId: "b", status: "eliminated" },
-    { type: "final/setWinners", userIds: ["a"] },
+    { type: "final/freeze" },
     { type: "flow/setScreen", screen: "game3" },
   );
   return s;
@@ -41,7 +41,7 @@ describe("リセット", () => {
     const init = createInitialState();
     expect(s.state.users).toEqual({});
     expect(s.state.userOrder).toEqual([]);
-    expect(s.state.medals).toEqual({ initialCount: 10, holdings: {} });
+    expect(s.state.medals).toEqual({ initialCount: 10, holdings: {}, published: null });
     expect([s.state.game1, s.state.game2, s.state.game3, s.state.final]).toEqual([init.game1, init.game2, init.game3, init.final]);
     expect(s.state.rules.game1.title).toBe("変えた");
     expect(s.state.screen).toBe("game3");

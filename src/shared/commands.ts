@@ -29,7 +29,11 @@ export type MedalCommand =
       bGives: { owner: UserId; count: number };
     }
   /** 保有枚数を直接書き換える */
-  | { type: "medal/set"; holder: UserId; owner: UserId; count: number };
+  | { type: "medal/set"; holder: UserId; owner: UserId; count: number }
+  /** 今のメダルランキングを公開する（中継画面・観戦モードには、公開した時点の順位だけを出す） */
+  | { type: "medal/publishRanking" }
+  /** 公開したランキングを非公開に戻す */
+  | { type: "medal/unpublishRanking" };
 
 export type FlowCommand =
   /** 全員の画面を切り替える */

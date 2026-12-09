@@ -34,11 +34,22 @@ export interface PlayerView {
   game: PlayerGameView;
 }
 
-/** 有効なメダルの保有枚数ランキング */
+/** メダルランキング（管理者が公開した時点のもの） */
 export interface MedalRankingEntry {
   userId: UserId;
   name: string;
+  /** 順位（同点は同順位） */
+  rank: number;
+  /** 持っている有効なメダルの枚数 */
   validCount: number;
+  /** 得点（有効メダル枚数制では validCount と同じ） */
+  score: number;
+}
+
+/** 公開したメダルランキング（未公開なら null） */
+export interface PublishedRanking {
+  at: number;
+  entries: MedalRankingEntry[];
 }
 
 export interface ScreenView {
@@ -46,7 +57,8 @@ export interface ScreenView {
   screen: ScreenId;
   game: ScreenGameView;
   rule: RuleText;
-  medalRanking: MedalRankingEntry[];
+  /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開なら null */
+  medalRanking: PublishedRanking | null;
 }
 
 export interface AdminUserRow extends User {
@@ -63,6 +75,8 @@ export interface AdminView {
     initialCount: number;
     /** holder → owner → 枚数 */
     holdings: Record<UserId, Record<UserId, number>>;
+    /** 公開中のメダルランキング（非公開なら null） */
+    published: PublishedRanking | null;
   };
   game1: Game1AdminView;
   game2: Game2AdminView;

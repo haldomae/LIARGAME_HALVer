@@ -383,7 +383,7 @@ describe("ゲーム1：英雄ゲーム", () => {
           { type: "flow/setScreen", screen: "final" },
           { type: "game2/autoAssign" },
           { type: "game3/setTotalTurns", count: 3 },
-          { type: "final/setWinners", userIds: ["a"] },
+          { type: "final/freeze" },
         ] satisfies Command[]) {
           const s = settled();
           run(s, { type: "game1/announce" }, next);
