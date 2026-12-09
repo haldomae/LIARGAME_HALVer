@@ -1,82 +1,102 @@
-// 自動生成アバターの組み合わせ（動物 × アクセサリー × 背景色）
-// サーバーがユーザーごとに重複しない番号（seed）を付けるので、ここでは番号から組み合わせを決めるだけ。
-// 8 × 8 × 8 = 512 通り。番号 0〜511 には必ず別々の組み合わせが割り当たる（それ以上は繰り返す）
+// 自動生成アバター（ミニマルな人物）の組み合わせ
+// サーバーがユーザーごとに重複しない番号（seed）を付けるので、ここでは番号から見た目を決めるだけ。
+//
+// 各要素の種類の数を、互いに素（8・7・5・9・11・13）にしている。
+// 番号をそれぞれの数で割った余りで要素を選ぶと（中国剰余定理により）、
+// 番号 0 〜 積−1（360,360通り）の中では組み合わせが重複せず、隣り合う番号どうしでもすべての要素が変わる。
+// 眼鏡を除いた5要素だけでも 27,720 通りが重複しない。
 
-export const ANIMALS = ["fox", "cat", "rabbit", "owl", "wolf", "bear", "raccoon", "mouse"] as const;
-export const ACCESSORIES = ["tophat", "fedora", "mask", "shades", "glasses", "bowtie", "monocle", "visor"] as const;
+export const HAIR_STYLES = ["short", "sidepart", "bob", "long", "bun", "curly", "spiky", "ponytail"] as const;
+export type HairStyle = (typeof HAIR_STYLES)[number];
 
-export type Animal = (typeof ANIMALS)[number];
-export type Accessory = (typeof ACCESSORIES)[number];
-
-export const ANIMAL_LABELS: Record<Animal, string> = {
-  fox: "キツネ",
-  cat: "ネコ",
-  rabbit: "ウサギ",
-  owl: "フクロウ",
-  wolf: "オオカミ",
-  bear: "クマ",
-  raccoon: "アライグマ",
-  mouse: "ネズミ",
+export const HAIR_STYLE_LABELS: Record<HairStyle, string> = {
+  short: "ショート",
+  sidepart: "七三分け",
+  bob: "ボブ",
+  long: "ロング",
+  bun: "おだんご",
+  curly: "カーリー",
+  spiky: "ツンツン",
+  ponytail: "ポニーテール",
 };
 
-export const ACCESSORY_LABELS: Record<Accessory, string> = {
-  tophat: "シルクハット",
-  fedora: "中折れ帽",
-  mask: "仮面",
-  shades: "サングラス",
-  glasses: "丸眼鏡",
-  bowtie: "蝶ネクタイ",
-  monocle: "片眼鏡",
-  visor: "ディーラーのバイザー",
-};
-
-/** 背景色（彩度を抑えた単色）。紫・赤・青・ターコイズを中心に8色 */
-export const BACKGROUNDS = [
-  { name: "紫", color: "#5d4a7c" },
-  { name: "赤", color: "#8f3b43" },
-  { name: "青", color: "#3a5a8e" },
-  { name: "ターコイズ", color: "#2a7874" },
-  { name: "プラム", color: "#7b3d69" },
-  { name: "緑", color: "#46694a" },
-  { name: "からし", color: "#8f7434" },
-  { name: "スレート", color: "#4c5566" },
+/** 髪の色（7色） */
+export const HAIR_COLORS = [
+  { name: "黒", color: "#2b2530" },
+  { name: "こげ茶", color: "#4d3427" },
+  { name: "茶", color: "#82573a" },
+  { name: "赤茶", color: "#a24d31" },
+  { name: "金", color: "#dcb76c" },
+  { name: "グレー", color: "#aaa6a2" },
+  { name: "紫", color: "#6e4470" },
 ] as const;
 
-/** 共通の色：墨（目・アクセサリー）とクリーム（口元・ハイライト） */
-export const INK = "#1d1921";
-export const LIGHT = "#f5eadb";
-/** ウサギの耳と鼻だけに使う色（ウサギは毛の色がクリームなので、1アイコン4色に収まる） */
-export const PINK = "#e3a39c";
+/** 肌の色（5色） */
+export const SKIN_COLORS = [
+  { name: "1", color: "#f4d8c3" },
+  { name: "2", color: "#e9be9b" },
+  { name: "3", color: "#cc926b" },
+  { name: "4", color: "#9c6648" },
+  { name: "5", color: "#6d4631" },
+] as const;
 
-export const FUR: Record<Animal, string> = {
-  fox: "#e2843d",
-  cat: "#a3a7b4",
-  rabbit: LIGHT,
-  owl: "#c19563",
-  wolf: "#7f8b9b",
-  bear: "#9a6440",
-  raccoon: "#aaa096",
-  mouse: "#cfc6bd",
-};
+/** 背景（彩度を抑えたカラフルな単色。9色） */
+export const BACKGROUNDS = [
+  { name: "紫", color: "#6c5c8e" },
+  { name: "赤", color: "#a2545c" },
+  { name: "青", color: "#4e6ea0" },
+  { name: "ターコイズ", color: "#3f8b87" },
+  { name: "からし", color: "#b09347" },
+  { name: "緑", color: "#5e8360" },
+  { name: "プラム", color: "#8b5583" },
+  { name: "スレート", color: "#5e697a" },
+  { name: "コーラル", color: "#bb755c" },
+] as const;
 
-export const COMBINATIONS = ANIMALS.length * ACCESSORIES.length * BACKGROUNDS.length;
+/** 服の色（11色） */
+export const CLOTHES_COLORS = [
+  { name: "ネイビー", color: "#2e3a58" },
+  { name: "れんが", color: "#8e3c3a" },
+  { name: "ティール", color: "#2c6a5d" },
+  { name: "山吹", color: "#d6a843" },
+  { name: "生成り", color: "#ebe4d6" },
+  { name: "チャコール", color: "#3c3c44" },
+  { name: "すみれ", color: "#6e508f" },
+  { name: "オリーブ", color: "#55783a" },
+  { name: "テラコッタ", color: "#cb6c4b" },
+  { name: "ブルー", color: "#3c6da3" },
+  { name: "ローズ", color: "#a85b7d" },
+] as const;
+
+/** 眼鏡（13通りのうち、9通りは眼鏡なし。控えめなバリエーション） */
+export const GLASSES_SLOTS = 13;
+export type Glasses = "none" | "round" | "square";
+const glassesOf = (n: number): Glasses => (n < 9 ? "none" : n < 11 ? "round" : "square");
+
+export const GLASSES_LABELS: Record<Glasses, string> = { none: "なし", round: "丸眼鏡", square: "角眼鏡" };
+
+/** 目・口・眼鏡の色 */
+export const INK = "#2b2530";
+
+export const COMBINATIONS = HAIR_STYLES.length * HAIR_COLORS.length * SKIN_COLORS.length * BACKGROUNDS.length * CLOTHES_COLORS.length * GLASSES_SLOTS;
 
 export interface AvatarTraits {
-  animal: Animal;
-  accessory: Accessory;
+  hairStyle: HairStyle;
+  hairColor: string;
+  skin: string;
   background: string;
+  clothes: string;
+  glasses: Glasses;
 }
 
-/**
- * 番号から組み合わせを決める。番号をそのまま並べると「隣の番号が同じ動物」になるため、
- * 512 と互いに素な数を掛けて並びを散らす（0〜511 の中では重複しない）
- */
 export function traitsOf(seed: number): AvatarTraits {
-  const n = ((Math.floor(seed) % COMBINATIONS) + COMBINATIONS) % COMBINATIONS;
-  const i = (n * 373 + 101) % COMBINATIONS;
+  const n = Math.max(0, Math.floor(seed));
   return {
-    animal: ANIMALS[i % ANIMALS.length]!,
-    accessory: ACCESSORIES[Math.floor(i / ANIMALS.length) % ACCESSORIES.length]!,
-    background: BACKGROUNDS[Math.floor(i / (ANIMALS.length * ACCESSORIES.length))]!.color,
+    hairStyle: HAIR_STYLES[n % HAIR_STYLES.length]!,
+    hairColor: HAIR_COLORS[n % HAIR_COLORS.length]!.color,
+    skin: SKIN_COLORS[n % SKIN_COLORS.length]!.color,
+    background: BACKGROUNDS[n % BACKGROUNDS.length]!.color,
+    clothes: CLOTHES_COLORS[n % CLOTHES_COLORS.length]!.color,
+    glasses: glassesOf(n % GLASSES_SLOTS),
   };
 }

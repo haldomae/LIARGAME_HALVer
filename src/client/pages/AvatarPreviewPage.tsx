@@ -1,10 +1,53 @@
-// 自動生成アバターのデザイン確認用（/avatars）。ゲームの進行とは関係なく、サーバーにも接続しない
+// 自動生成アバターのデザイン確認用（/avatars・開発環境のみ）。ゲームの進行とは関係なく、サーバーにも接続しない
 import { useState } from "react";
 import { Avatar, AvatarSvg } from "../avatar/Avatar";
-import { ACCESSORIES, ACCESSORY_LABELS, ANIMALS, ANIMAL_LABELS, BACKGROUNDS, COMBINATIONS, traitsOf } from "../avatar/traits";
+import {
+  BACKGROUNDS,
+  CLOTHES_COLORS,
+  COMBINATIONS,
+  GLASSES_LABELS,
+  HAIR_COLORS,
+  HAIR_STYLES,
+  HAIR_STYLE_LABELS,
+  SKIN_COLORS,
+  traitsOf,
+  type AvatarTraits,
+  type Glasses,
+} from "../avatar/traits";
 import "../avatar/preview.css";
 
 const SIZES = [24, 32, 48, 72, 120] as const;
+/** 一覧の見本で、変えない要素の値 */
+const BASE: AvatarTraits = {
+  hairStyle: "short",
+  hairColor: HAIR_COLORS[1].color,
+  skin: SKIN_COLORS[1].color,
+  background: BACKGROUNDS[2].color,
+  clothes: CLOTHES_COLORS[4].color,
+  glasses: "none",
+};
+
+function Sample(props: Partial<AvatarTraits> & { caption?: string; sub?: string }) {
+  const { caption, sub, ...t } = props;
+  return (
+    <figure>
+      <span className="hgt-av avp-cell">
+        <AvatarSvg {...BASE} {...t} />
+      </span>
+      {caption && (
+        <figcaption>
+          {caption}
+          {sub && (
+            <>
+              <br />
+              <code>{sub}</code>
+            </>
+          )}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
 
 export function AvatarPreviewPage() {
   const [count, setCount] = useState(120);
@@ -15,31 +58,38 @@ export function AvatarPreviewPage() {
       <header className="avp-head">
         <h1>自動生成アバター</h1>
         <p>
-          動物 {ANIMALS.length} 種 × アクセサリー {ACCESSORIES.length} 種 × 背景 {BACKGROUNDS.length} 色 = {COMBINATIONS} 通り。
-          ユーザーには作成順に重複しない番号が付き、番号から組み合わせが決まります。
+          髪型 {HAIR_STYLES.length} × 髪の色 {HAIR_COLORS.length} × 肌の色 {SKIN_COLORS.length} × 背景 {BACKGROUNDS.length} × 服の色 {CLOTHES_COLORS.length} × 眼鏡の枠 13 ={" "}
+          {COMBINATIONS.toLocaleString()} 通り。ユーザーには作成順に重複しない番号が付き、番号から見た目が決まります（隣り合う番号ではすべての要素が変わります）。
         </p>
       </header>
 
       <section>
-        <h2>動物 × アクセサリー</h2>
+        <h2>髪型 × 髪の色</h2>
         <div className="avp-matrix-wrap">
           <table className="avp-matrix">
             <thead>
               <tr>
                 <th></th>
-                {ACCESSORIES.map((a) => (
-                  <th key={a}>{ACCESSORY_LABELS[a]}</th>
+                {HAIR_COLORS.map((c) => (
+                  <th key={c.name}>{c.name}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {ANIMALS.map((animal, ai) => (
-                <tr key={animal}>
-                  <th>{ANIMAL_LABELS[animal]}</th>
-                  {ACCESSORIES.map((acc, ci) => (
-                    <td key={acc}>
+              {HAIR_STYLES.map((style, si) => (
+                <tr key={style}>
+                  <th>{HAIR_STYLE_LABELS[style]}</th>
+                  {HAIR_COLORS.map((c, ci) => (
+                    <td key={c.name}>
                       <span className="hgt-av avp-cell">
-                        <AvatarSvg animal={animal} accessory={acc} background={BACKGROUNDS[(ai + ci) % BACKGROUNDS.length]!.color} />
+                        <AvatarSvg
+                          {...BASE}
+                          hairStyle={style}
+                          hairColor={c.color}
+                          skin={SKIN_COLORS[(si + ci) % SKIN_COLORS.length]!.color}
+                          background={BACKGROUNDS[(si * 2 + ci) % BACKGROUNDS.length]!.color}
+                          clothes={CLOTHES_COLORS[(si + ci * 3) % CLOTHES_COLORS.length]!.color}
+                        />
                       </span>
                     </td>
                   ))}
@@ -51,19 +101,37 @@ export function AvatarPreviewPage() {
       </section>
 
       <section>
+        <h2>肌の色</h2>
+        <div className="avp-row">
+          {SKIN_COLORS.map((c, i) => (
+            <Sample key={c.name} skin={c.color} hairStyle={HAIR_STYLES[i]!} caption={`肌 ${c.name}`} sub={c.color} />
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>服の色</h2>
+        <div className="avp-row">
+          {CLOTHES_COLORS.map((c) => (
+            <Sample key={c.name} clothes={c.color} caption={c.name} sub={c.color} />
+          ))}
+        </div>
+      </section>
+
+      <section>
         <h2>背景色</h2>
         <div className="avp-row">
-          {BACKGROUNDS.map((b, i) => (
-            <figure key={b.name}>
-              <span className="hgt-av avp-cell">
-                <AvatarSvg animal={ANIMALS[i]!} accessory={ACCESSORIES[(i + 3) % ACCESSORIES.length]!} background={b.color} />
-              </span>
-              <figcaption>
-                {b.name}
-                <br />
-                <code>{b.color}</code>
-              </figcaption>
-            </figure>
+          {BACKGROUNDS.map((b) => (
+            <Sample key={b.name} background={b.color} caption={b.name} sub={b.color} />
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>眼鏡</h2>
+        <div className="avp-row">
+          {(["none", "round", "square"] as Glasses[]).map((g) => (
+            <Sample key={g} glasses={g} hairStyle="bob" caption={GLASSES_LABELS[g]} />
           ))}
         </div>
       </section>
@@ -88,7 +156,7 @@ export function AvatarPreviewPage() {
         <label className="avp-count">
           人数
           <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
-            {[60, 120, 240, 512].map((n) => (
+            {[60, 120, 240, 512, 1000].map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
