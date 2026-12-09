@@ -6,7 +6,7 @@ import { DUPLICATE_WINDOW, REPEATABLE_COMMANDS } from "../shared/commands";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Role, UserId } from "../shared/types";
 import type { View } from "../shared/views";
-import { normalizeOperator, type Actor } from "./engine/actor";
+import { keyMatches, normalizeOperator, type Actor } from "./engine/actor";
 import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
@@ -182,6 +182,7 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
+    const snap = this.session.snapshot();
     try {
       this.session.dispatch(actor, msg.command);
     } catch (e) {
@@ -189,22 +190,15 @@ export class GameRoom extends DurableObject<Env> {
       if (!(e instanceof GameError)) console.error(e);
       return this.send(ws, { type: "error", message, requestId: msg.requestId });
     }
+
+    // 保存してから画面に反映する。保存に失敗したら操作の前に戻し、誰の画面にも反映しない
+    // （「投票済み」と表示されたのに保存されていない、という状態を作らない）
+    const reset = msg.command.type.startsWith("reset/");
+    if (!(await this.persist(snap, reset))) {
+      return this.send(ws, { type: "error", message: "サーバーへの保存に失敗したため、この操作は受け付けられませんでした。もう一度操作してください", requestId: msg.requestId });
+    }
     // 成功した操作だけを覚える（失敗した操作は、直してすぐ送り直せるように）
     if (actor.role === "admin") this.lastAdminCommand = { key: JSON.stringify(msg.command), at: Date.now(), operator: actor.operator };
-
-    if (msg.command.type.startsWith("reset/")) {
-      // リセット：保存先のデータベースを丸ごと削除してから、残すデータだけを保存し直す
-      // （行を消すだけではファイルの空き領域に消したデータの中身が残るため。
-      //   SQLite の secure_delete や VACUUM は Durable Object では使えない）
-      await this.ctx.storage.deleteAll();
-      this.storedHistoryIds = [];
-      this.savedLogSeq = -1;
-      await this.save();
-    } else if (actor.role === "admin") {
-      await this.save();
-    } else {
-      await this.save();
-    }
     this.closeDeletedUsers();
     this.scheduleBroadcast();
   }
@@ -222,15 +216,39 @@ export class GameRoom extends DurableObject<Env> {
     this.scheduleBroadcast();
   }
 
+  /**
+   * 操作の結果を保存する。失敗したら snap（操作の前）に戻して false を返す
+   * reset のときは、保存先のデータベースを丸ごと削除してから、残すデータだけを保存し直す
+   * （行を消すだけではファイルの空き領域に消したデータの中身が残るため。SQLite の secure_delete や VACUUM は Durable Object では使えない）
+   */
+  private async persist(snap: SessionData, reset: boolean): Promise<boolean> {
+    try {
+      if (reset) {
+        await this.ctx.storage.deleteAll();
+        this.storedHistoryIds = [];
+        this.savedLogSeq = -1;
+      }
+      await this.save();
+      return true;
+    } catch (e) {
+      console.error("保存に失敗しました", e);
+      this.session.rollback(snap);
+      // 途中まで書けている可能性があるので、次の保存では履歴と操作ログをすべて書き直す
+      this.storedHistoryIds = [];
+      this.savedLogSeq = -1;
+      return false;
+    }
+  }
+
   // ---------- 鍵とバックアップ ----------
 
   private isAdminKey(key: string | null): boolean {
-    return !!this.env.ADMIN_KEY && key === this.env.ADMIN_KEY;
+    return keyMatches(this.env.ADMIN_KEY, key);
   }
 
   /** 中継画面専用のキー（未設定なら、中継画面も管理キーでだけ見られる） */
   private isScreenKey(key: string | null): boolean {
-    return !!this.env.SCREEN_KEY && key === this.env.SCREEN_KEY;
+    return keyMatches(this.env.SCREEN_KEY, key);
   }
 
   /**
@@ -262,12 +280,13 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (body?.format !== BACKUP_FORMAT) return json(400, { error: "このシステムのバックアップファイルではありません" });
     const label = typeof body.exportedAt === "string" ? new Date(body.exportedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) + " 保存" : "日時不明";
+    const snap = this.session.snapshot();
     try {
       this.session.restore({ role: "admin", ...(operator ? { operator } : {}) }, body.state, label);
     } catch (e) {
       return json(400, { error: e instanceof GameError ? e.message : "復元できませんでした" });
     }
-    await this.save();
+    if (!(await this.persist(snap, false))) return json(500, { error: "保存に失敗したため、復元しませんでした。もう一度お試しください" });
     this.closeDeletedUsers();
     this.scheduleBroadcast();
     return json(200, { ok: true });

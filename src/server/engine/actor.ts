@@ -29,3 +29,11 @@ export function requirePlayer(actor: Actor): UserId {
 export function actorLabel(actor: Actor): string {
   return actor.role === "player" ? actor.userId : actor.role;
 }
+
+/**
+ * 接続のキーが合っているか。キーが設定されていない（空）ときは、どんなキーでも通さない
+ * 中継画面キー（SCREEN_KEY）が未設定なら、中継画面には管理キーでだけ入れる（これまでと同じ）
+ */
+export function keyMatches(expected: string | undefined, given: string | null): boolean {
+  return !!expected && given === expected;
+}

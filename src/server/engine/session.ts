@@ -43,6 +43,19 @@ export class Session {
   }
 
   /**
+   * 今のデータの控え（保存に失敗したときに、操作の前に戻すため）
+   * 状態は操作ごとに丸ごと作り直すので、配列だけを複製すれば十分
+   */
+  snapshot(): SessionData {
+    return { ...this.data, history: [...this.data.history], logs: [...this.data.logs] };
+  }
+
+  /** snapshot() の時点に戻す */
+  rollback(snap: SessionData): void {
+    this.data = { ...snap, history: [...snap.history], logs: [...snap.logs] };
+  }
+
+  /**
    * 「取り消す」で戻る操作（の操作ログ）。取り消せないとき、または分からないときは null
    * 操作ログを新しい順に見て、取り消し済みの操作（「取り消し」1件につき1件）を飛ばした最初の操作が対象
    */
@@ -143,6 +156,7 @@ export class Session {
       throw new GameError("バックアップの形式が正しくありません");
     }
     const restored = normalizeState(structuredClone(saved));
+    assertConsistent(restored);
     this.data.history.push({ id: this.data.nextHistoryId++, state: this.data.state });
     if (this.data.history.length > MAX_HISTORY) this.data.history.shift();
     this.data.state = restored;
@@ -157,5 +171,22 @@ export class Session {
     const operator = actor.role === "admin" ? actor.operator : undefined;
     this.data.logs.push({ seq: this.data.seq, at: now, actor: actorLabel(actor), commandType, summary, ...(operator ? { operator } : {}) });
     if (this.data.logs.length > MAX_LOGS) this.data.logs.shift();
+  }
+}
+
+/**
+ * 復元する状態の整合性を確かめる（ユーザー一覧と表示順が一致し、メダルの持ち主・保有者が実在するか）
+ * 1つの時点の状態を丸ごと戻すので、投票・メダル・敗退の状態は互いに食い違わない。ここでは壊れたファイルを弾く
+ */
+function assertConsistent(state: RootState): void {
+  const ids = Object.keys(state.users);
+  const order = new Set(state.userOrder);
+  if (order.size !== state.userOrder.length || ids.length !== order.size || !ids.every((id) => order.has(id))) {
+    throw new GameError("バックアップのユーザー一覧が壊れているため、復元できません");
+  }
+  for (const [holder, owners] of Object.entries(state.medals.holdings)) {
+    if (!state.users[holder] || Object.keys(owners).some((owner) => !state.users[owner])) {
+      throw new GameError("バックアップのメダルの記録が壊れているため、復元できません");
+    }
   }
 }
