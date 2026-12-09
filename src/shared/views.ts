@@ -18,6 +18,18 @@ export interface MedalEntry {
 
 export interface WaitingView {
   screen: "waiting";
+  /** 直近のゲーム結果（中継画面の待機画面だけに入れる。発表済みの情報だけ） */
+  recap?: WaitingRecap;
+}
+
+/** 待機画面に出す、発表済みのゲーム結果 */
+export interface WaitingRecap {
+  /** 英雄ゲーム（勝者を発表した後だけ）：部屋ごとの勝ち残りの人数 */
+  game1: { rooms: { name: string; winners: number }[]; total: number } | null;
+  /** 密輸ゲーム（勝利チームを確定した後だけ） */
+  game2: { winnerName: string; groups: { name: string; total: number; members: number }[] } | null;
+  /** 少数決（勝ち残りを確定した後だけ） */
+  game3: { survivors: string[] } | null;
 }
 
 /**

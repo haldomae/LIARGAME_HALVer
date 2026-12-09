@@ -1,7 +1,7 @@
 // 役割ごとの画面データを作る。ここで「その人に見せてよい情報」だけを選ぶ
 import { DEFAULT_RULES } from "../../shared/rules";
 import type { ScreenId, UserId } from "../../shared/types";
-import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView } from "../../shared/views";
+import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
 import { medalEntries, validMedalCount } from "./core/medals";
 import { game1 } from "./games/game1";
@@ -25,10 +25,30 @@ function playerGameView(state: RootState, userId: UserId): PlayerGameView {
   }
 }
 
+/** 待機画面に出す、発表済みのゲーム結果（未発表の勝者は入れない） */
+function waitingRecap(state: RootState): WaitingRecap {
+  const g1 = state.game1;
+  const g1Screen = game1.screenView(state);
+  const game1Recap =
+    g1.phase === "finished" && g1.announced
+      ? {
+          rooms: g1Screen.rooms.filter((r) => r.ranking.length > 0).map((r) => ({ name: r.name, winners: r.ranking.filter((x) => x.winner).length })),
+          total: g1.winners.length,
+        }
+      : null;
+  const g2 = game2.screenView(state);
+  const game2Recap =
+    g2.winner !== null
+      ? { winnerName: g2.groups[g2.winner]!.name, groups: g2.groups.map((g) => ({ name: g.name, total: g.cash + g.smuggled, members: g.members.length })) }
+      : null;
+  const g3 = game3.screenView(state);
+  return { game1: game1Recap, game2: game2Recap, game3: g3.survivorNames ? { survivors: g3.survivorNames } : null };
+}
+
 function screenGameView(state: RootState): ScreenGameView {
   switch (state.screen) {
     case "waiting":
-      return { screen: "waiting" };
+      return { screen: "waiting", recap: waitingRecap(state) };
     case "game1":
       return game1.screenView(state);
     case "game2":
