@@ -543,3 +543,20 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-notice-body { margin-top: var(--space-2); font-size: 14px; color: var(--ivory); }
 .noir .nr-notice-next { margin-top: var(--space-3); font-size: 13px; color: var(--ivory-dim); }
 .noir .nr-notice-next b { color: var(--ivory); }
+
+/* 観戦モード */
+.noir .nr-live { display: flex; flex-direction: column; gap: var(--space-4); }
+.noir .nr-live-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-2); border-bottom: var(--rule-faint); }
+.noir .nr-live-title { margin: 0; font-family: var(--font-mincho); font-size: 24px; letter-spacing: .12em; }
+.noir .nr-live-turn { margin-left: auto; font-size: 13px; color: var(--ivory-dim); }
+.noir .nr-live-turn b { font-family: var(--font-display); font-size: 26px; color: var(--gold-bright); font-weight: 500; }
+.noir .nr-live-progress { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--ivory-dim); margin-bottom: var(--space-2); }
+.noir .nr-live-progress b { font-family: var(--font-display); font-size: 22px; color: var(--ivory); font-weight: 500; }
+.noir .nr-live-bar { flex-basis: 100%; height: 4px; background: var(--gold-faint); }
+.noir .nr-live-bar span { display: block; height: 100%; background: var(--gold); transition: width .6s; }
+.noir .nr-live-groups { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.noir .nr-live-group { padding: var(--space-3); border: var(--rule-faint); }
+.noir .nr-live-group.is-winner { border-color: var(--gold); }
+.noir .nr-live-money { font-family: var(--font-display); font-size: 24px; color: var(--gold-bright); }
+.noir .nr-live-banner { margin-bottom: var(--space-3); }
+.noir .nr-live-btn { display: block; width: 100%; margin-bottom: var(--space-4); padding: var(--space-3); border: var(--rule); font-size: 14px; letter-spacing: .12em; color: var(--gold-bright); background: rgba(185, 160, 106, .06); }

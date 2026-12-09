@@ -71,7 +71,10 @@ describe("メダル", () => {
     ]);
     run(s, { type: "medal/transfer", from: "b", to: "c", owner: "b", count: 5 });
     expect(buildScreenView(s.state).medalRanking!.entries.find((r) => r.userId === "c")?.validCount).toBe(10);
-    run(s, { type: "medal/unpublishRanking" });
+    // ゲーム中の画面では送らない（待機画面だけに出すので、通信量を減らす）
+    run(s, { type: "flow/setScreen", screen: "game1" });
+    expect(buildScreenView(s.state).medalRanking).toBeNull();
+    run(s, { type: "flow/setScreen", screen: "waiting" }, { type: "medal/unpublishRanking" });
     expect(buildScreenView(s.state).medalRanking).toBeNull();
   });
 });

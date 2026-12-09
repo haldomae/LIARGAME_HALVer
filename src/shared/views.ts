@@ -95,7 +95,7 @@ export interface ScreenView {
   screen: ScreenId;
   game: ScreenGameView;
   rule: RuleText;
-  /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開なら null */
+  /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開、または待機画面以外では null（通信量を減らすため） */
   medalRanking: PublishedRanking | null;
   timer: TimerView | null;
   notice: NoticeView | null;

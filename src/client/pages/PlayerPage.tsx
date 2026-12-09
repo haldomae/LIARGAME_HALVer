@@ -1,17 +1,18 @@
 // プレイヤー画面（デザイン：ANALOG NOIR / HAL GAMING TOMOE）
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
-import { TimerStrip } from "../player/TimerStrip";
 import { useCallback, useEffect, useState } from "react";
 import type { Command } from "../../shared/commands";
-import type { PlayerView } from "../../shared/views";
+import type { PlayerView, ScreenView } from "../../shared/views";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 import { FinalScreen } from "../player/FinalScreen";
-import { FooterNav, Notice, NoirModal, NoirShell, ParticipantStrip, TopBar } from "../player/components";
+import { Banner, FooterNav, Notice, NoirModal, NoirShell, ParticipantStrip, TopBar } from "../player/components";
 import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
 import { LoginScreen } from "../player/LoginScreen";
+import { SpectatorView } from "../player/SpectatorView";
+import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
 
 const ID_KEY = "liargame.playerId";
@@ -20,6 +21,9 @@ export function PlayerPage() {
   const [userId, setUserId] = useState<string | null>(() => load(ID_KEY));
   const conn = useGameConnection<PlayerView>(userId ? { role: "player", id: userId } : null);
   const [panel, setPanel] = useState<"medals" | "rules" | null>(null);
+  // 観戦モード：開いている間だけ、中継画面と同じ公開データを受け取る接続を作る
+  const [spectating, setSpectating] = useState(false);
+  const live = useGameConnection<ScreenView>(userId && spectating ? { role: "spectator", id: userId } : null);
   const closePanel = useCallback(() => setPanel(null), []);
   useSafeAreaViewport();
 
@@ -27,6 +31,7 @@ export function PlayerPage() {
     save(ID_KEY, null);
     setUserId(null);
     setPanel(null);
+    setSpectating(false);
   };
 
   if (!userId || conn.rejected) {
@@ -49,10 +54,29 @@ export function PlayerPage() {
       footer={<FooterNav onMedals={() => setPanel("medals")} onRules={view && hasRules(view) ? () => setPanel("rules") : undefined} onLogout={logout} />}
       toast={conn.error}
     >
-      {view ? (
+      {view && spectating ? (
+        <>
+          <button type="button" className="nr-live-btn" onClick={() => setSpectating(false)}>
+            ← 参加者画面に戻る
+          </button>
+          {/* 少数決の投票が始まったら、観戦中でも投票できることを知らせる */}
+          {view.game.screen === "game3" && view.game.phase === "voting" && view.game.myAnswer === null && (
+            <div className="nr-live-banner">
+              <Banner tone="win" title="少数決の投票が始まりました" sub={view.me.status === "eliminated" ? "敗退した人も投票できます" : "参加者画面に戻って投票してください"} />
+              <button type="button" className="nr-live-btn" onClick={() => setSpectating(false)}>
+                投票する
+              </button>
+            </div>
+          )}
+          <SpectatorView view={live.view} status={live.status} clockOffset={live.clockOffset} />
+        </>
+      ) : view ? (
         <>
           {view.timer && <TimerStrip timer={view.timer} clockOffset={conn.clockOffset} />}
           <GameArea view={view} send={conn.send} />
+          <button type="button" className="nr-live-btn" onClick={() => setSpectating(true)}>
+            {view.me.status === "eliminated" ? "中継（HGT LIVE）を見る" : "観戦モード（HGT LIVE）"}
+          </button>
         </>
       ) : (
         <div className="nr-loading">
