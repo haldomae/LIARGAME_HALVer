@@ -55,8 +55,12 @@ export type ResetCommand =
   | { type: "reset/all" };
 
 export type AdminCommand =
-  /** 直前の操作を取り消す */
-  { type: "admin/undo" };
+  /**
+   * 直前の操作を取り消す。
+   * expectSeq には、画面で確認した「取り消す対象」の操作ログの番号を入れる。
+   * その間に別の管理者が操作して対象が変わっていたら、取り消さずにエラーにする
+   */
+  { type: "admin/undo"; expectSeq?: number };
 
 export type Command =
   | UserCommand
@@ -71,3 +75,12 @@ export type Command =
   | Game3Command;
 
 export type CommandType = Command["type"];
+
+/**
+ * 同じ内容で続けて送ってよい管理者の操作（＋1 のように、意図して繰り返すもの）
+ * それ以外の操作は、同じ内容が2秒以内に続けて届いたら二重処理として止める
+ */
+export const REPEATABLE_COMMANDS: ReadonlySet<Command["type"]> = new Set<Command["type"]>(["game1/adjustVotes", "medal/set", "game1/setTotal"]);
+
+/** 同じ管理者操作の二重処理とみなす間隔（ms） */
+export const DUPLICATE_WINDOW = 2000;

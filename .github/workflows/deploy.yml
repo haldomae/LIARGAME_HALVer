@@ -4,6 +4,7 @@
 #   CLOUDFLARE_API_TOKEN  … Cloudflare の API トークン（テンプレート「Edit Cloudflare Workers」）
 #   CLOUDFLARE_ACCOUNT_ID … Cloudflare のアカウントID
 #   ADMIN_KEY             … 本番の管理画面に入るためのキー
+#   SCREEN_KEY            … 会場モニター（中継画面）専用のキー（任意。管理キーとは別の値にする）
 name: Deploy
 
 on:
@@ -23,6 +24,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+      SCREEN_KEY: ${{ secrets.SCREEN_KEY }}
       WRANGLER_SEND_METRICS: "false"
     steps:
       - name: 設定の確認
@@ -55,3 +57,6 @@ jobs:
       - name: 管理キーの登録
         if: steps.config.outputs.ready == 'true' && env.ADMIN_KEY != ''
         run: echo "$ADMIN_KEY" | npx wrangler secret put ADMIN_KEY
+      - name: 中継画面キーの登録
+        if: steps.config.outputs.ready == 'true' && env.SCREEN_KEY != ''
+        run: echo "$SCREEN_KEY" | npx wrangler secret put SCREEN_KEY

@@ -58,7 +58,7 @@ export function buildScreenView(state: RootState): ScreenView {
   return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: medalRanking(state) };
 }
 
-export function buildAdminView(session: Session, online: ReadonlySet<UserId>): AdminView {
+export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {
   const state = session.state;
   return {
     role: "admin",
@@ -82,5 +82,7 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>): A
     ) as AdminView["rules"],
     logs: session.data.logs.slice(-50).reverse(),
     canUndo: session.canUndo,
+    undoTarget: session.undoTarget,
+    operators: [...operators],
   };
 }

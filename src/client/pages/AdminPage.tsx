@@ -1,6 +1,6 @@
 // 管理画面。左のメニューで機能を切り替え、上のバーで全員の画面の切り替えと取り消しを行う
 // 見た目は admin.css（.admin の中だけに効く）
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
@@ -8,11 +8,15 @@ import { voidReason } from "../../shared/games/game3";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
+import { DuplicateGuard, confirmMessage } from "../lib/adminGuard";
+import { downloadBackup, restoreBackup } from "../lib/backup";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 import "../admin.css";
 
 const KEY_KEY = "liargame.adminKey";
+/** 操作者の名前（操作ログに残す。権限には使わない） */
+const OPERATOR_KEY = "liargame.adminOperator";
 const SCREENS: { id: ScreenId; label: string }[] = [
   { id: "waiting", label: "待機画面" },
   { id: "game1", label: "英雄ゲーム" },
@@ -23,7 +27,8 @@ const SCREENS: { id: ScreenId; label: string }[] = [
 
 export function AdminPage() {
   const [key, setKey] = useState<string | null>(() => load(KEY_KEY));
-  const conn = useGameConnection<AdminView>(key ? { role: "admin", key } : null);
+  const [operator, setOperator] = useState<string | null>(() => load(OPERATOR_KEY));
+  const conn = useGameConnection<AdminView>(key && operator ? { role: "admin", key, operator } : null);
 
   if (!key || conn.rejected) {
     return (
@@ -38,11 +43,34 @@ export function AdminPage() {
       />
     );
   }
+  // 誰が操作したかを操作ログに残すため、最初に名前を入れてもらう（全員同じ権限）
+  if (!operator) {
+    return (
+      <SingleInputLogin
+        title="操作者の名前"
+        label="名前（操作ログに残ります。例：佐藤）"
+        onSubmit={(name) => {
+          save(OPERATOR_KEY, name);
+          setOperator(name);
+        }}
+      />
+    );
+  }
   const view = conn.view;
   return (
     <div className="admin">
       {view ? (
-        <AdminBody view={view} send={conn.send} status={<StatusBadge status={conn.status} />} />
+        <AdminBody
+          view={view}
+          send={conn.send}
+          status={<StatusBadge status={conn.status} />}
+          adminKey={key}
+          operator={operator}
+          onChangeOperator={() => {
+            save(OPERATOR_KEY, null);
+            setOperator(null);
+          }}
+        />
       ) : (
         <div className="admin-loading">
           <StatusBadge status={conn.status} /> 読み込み中…
@@ -174,7 +202,31 @@ function tabHint(view: AdminView, id: TabId): string {
   }
 }
 
-function AdminBody({ view, send, status }: { view: AdminView; send: Send; status: ReactNode }) {
+function AdminBody(props: { view: AdminView; send: Send; status: ReactNode; adminKey: string; operator: string; onChangeOperator: () => void }) {
+  const { view, status } = props;
+  // 二重処理の防止と、影響の大きい操作の確認は、すべての操作に共通してここで行う
+  const guard = useRef(new DuplicateGuard());
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const send: Send = (c) => {
+    const message = confirmMessage(c, view);
+    if (message && !confirm(`${message}\n\n実行しますか？`)) return;
+    if (!guard.current.allow(c)) {
+      setNotice("同じ操作が続けて送られたため、2回目を止めました（二重処理の防止）");
+      return;
+    }
+    props.send(c);
+  };
+  const undo = () => {
+    const t = view.undoTarget;
+    const detail = t ? `${t.summary}\n（${t.operator ?? "名前なし"}・${new Date(t.at).toLocaleTimeString()}）` : "直前の操作";
+    if (!confirm(`次の操作を取り消して、その前の状態に戻します。\n\n${detail}\n\n取り消しますか？`)) return;
+    send(t ? { type: "admin/undo", expectSeq: t.seq } : { type: "admin/undo" });
+  };
   const [tab, setTab] = useState<TabId>(() => {
     const saved = load(TAB_KEY);
     return TABS.some((t) => t.id === saved) ? (saved as TabId) : "users";
@@ -190,6 +242,15 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
         <div className="admin-brand">
           <div className="admin-brand-title">HGT</div>
           <div className="admin-brand-sub">管理画面 {status}</div>
+          <div className="admin-operator">
+            操作者：<b>{props.operator}</b>
+            <button className="link" onClick={props.onChangeOperator}>
+              変更
+            </button>
+          </div>
+          <div className="admin-operators" title="管理画面を開いている人">
+            接続中：{view.operators.join("・") || "-"}
+          </div>
         </div>
         <nav className="admin-nav">
           {TAB_GROUPS.map((g) => (
@@ -225,9 +286,16 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
               ))}
             </div>
           </div>
-          <button className="admin-undo" disabled={!view.canUndo} onClick={() => send({ type: "admin/undo" })}>
-            ↶ 取り消す
-          </button>
+          <div className="admin-undo-wrap">
+            <button className="admin-undo" disabled={!view.canUndo} onClick={undo}>
+              ↶ 取り消す
+            </button>
+            {view.undoTarget && (
+              <span className="admin-undo-target" title={view.undoTarget.summary}>
+                直前：{view.undoTarget.summary}（{view.undoTarget.operator ?? "名前なし"}）
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="admin-content">
@@ -238,7 +306,12 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
       {tab === "game2" && <Game2Section view={view} send={send} />}
       {tab === "game3" && <Game3Section view={view} send={send} />}
       {tab === "final" && <FinalSection view={view} send={send} />}
-      {tab === "reset" && <ResetSection send={send} />}
+      {tab === "reset" && (
+        <>
+          <BackupSection adminKey={props.adminKey} operator={props.operator} />
+          <ResetSection send={send} />
+        </>
+      )}
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
@@ -247,6 +320,7 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
               {view.logs.map((l) => (
                 <tr key={l.seq}>
                   <td className="muted nowrap">{new Date(l.at).toLocaleTimeString()}</td>
+                  <td className="muted nowrap">{l.operator ?? (l.actor === "admin" ? "-" : l.actor)}</td>
                   <td>{l.summary}</td>
                 </tr>
               ))}
@@ -257,6 +331,7 @@ function AdminBody({ view, send, status }: { view: AdminView; send: Send; status
       )}
         </div>
       </div>
+      <ErrorToast message={notice} />
     </>
   );
 }
@@ -423,6 +498,49 @@ function AnnouncePanel(props: {
       {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
       <span className="announce-note">{props.note}</span>
     </div>
+  );
+}
+
+/** バックアップ：今の状態をファイルに保存する／保存したファイルから戻す */
+function BackupSection({ adminKey, operator }: { adminKey: string; operator: string }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const run = async (task: () => Promise<string>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setMessage(await task());
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "失敗しました");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="バックアップ">
+      <p className="muted">各ゲームの終了時など、区切りごとに保存してください。復元すると、今の状態は「取り消す」で戻せます（操作ログは残ります）。</p>
+      <button className="primary" disabled={busy} onClick={() => void run(() => downloadBackup(adminKey))}>
+        今の状態をファイルに保存
+      </button>
+      <input
+        ref={file}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          if (!confirm(`「${f.name}」の内容で、全員の状態（ユーザー・メダル・全ゲーム）を置き換えます。\n\n今の状態は「取り消す」で戻せます。復元しますか？`)) return;
+          void run(() => restoreBackup(adminKey, operator, f));
+        }}
+      />
+      <button disabled={busy} onClick={() => file.current?.click()}>
+        ファイルから復元
+      </button>
+      {message && <p className="muted">{message}</p>}
+    </Section>
   );
 }
 

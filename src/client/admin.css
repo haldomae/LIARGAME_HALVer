@@ -255,3 +255,12 @@
 .admin .announce-note { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
 .admin button.announce-btn { padding: 8px 18px; font-weight: 700; }
 .admin .announce-blocked { font-size: 12.5px; font-weight: normal; }
+
+/* 操作者（操作ログに残す名前）と、管理画面を開いている人 */
+.admin-operator { margin-top: 8px; font-size: 12px; color: var(--side-muted, #9aa3b2); }
+.admin-operator b { color: inherit; filter: brightness(1.4); }
+.admin-operator button.link { margin-left: 6px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.admin-operators { margin-top: 2px; font-size: 11.5px; color: var(--side-muted, #9aa3b2); overflow-wrap: anywhere; }
+/* 取り消す対象を、ボタンの横に小さく出す */
+.admin-undo-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.admin-undo-target { max-width: 280px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

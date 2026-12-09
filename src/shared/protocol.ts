@@ -1,8 +1,8 @@
 // WebSocket でやり取りするメッセージ
 //
 // 接続URL: /ws?role=player&id=<ユーザーID>
-//          /ws?role=admin&key=<ADMIN_KEY>
-//          /ws?role=screen&key=<ADMIN_KEY>
+//          /ws?role=admin&key=<ADMIN_KEY>&operator=<操作者の名前>
+//          /ws?role=screen&key=<SCREEN_KEY または ADMIN_KEY>
 import type { Command } from "./commands";
 import type { View } from "./views";
 
