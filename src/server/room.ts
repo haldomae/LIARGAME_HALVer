@@ -342,7 +342,7 @@ export class GameRoom extends DurableObject<Env> {
       this.send(ws, { type: "error", message: "サーバーで画面データを作れませんでした。開発者に連絡してください" });
       return;
     }
-    if (view) this.send(ws, { type: "view", view });
+    if (view) this.send(ws, { type: "view", view, at: Date.now() });
   }
 
   private scheduleBroadcast(): void {

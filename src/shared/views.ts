@@ -20,6 +20,30 @@ export interface WaitingView {
   screen: "waiting";
 }
 
+/**
+ * タイマー（全員に同じものを送る）。残り時間は各画面で計算する
+ * - 動いている：endsAt（サーバーの時刻）まで
+ * - 一時停止中：remainingMs のまま止まっている
+ */
+export interface TimerView {
+  label: string;
+  /** 設定した長さ（延長を含む） */
+  durationMs: number;
+  /** 動いているときの終了時刻（サーバーの時刻。一時停止中は null） */
+  endsAt: number | null;
+  /** 一時停止中の残り時間（動いているときは null） */
+  remainingMs: number | null;
+}
+
+/** 待機・休憩・移動の案内 */
+export interface NoticeView {
+  kind: "waiting" | "break" | "move";
+  title: string;
+  body: string;
+  next: string;
+  startAt: string;
+}
+
 export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView | FinalPlayerView;
 export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView | FinalScreenView;
 
@@ -32,6 +56,8 @@ export interface PlayerView {
   /** 右上ボタンで見る、今の画面のルール */
   rule: RuleText;
   game: PlayerGameView;
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
 /** メダルランキング（管理者が公開した時点のもの） */
@@ -59,6 +85,8 @@ export interface ScreenView {
   rule: RuleText;
   /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開なら null */
   medalRanking: PublishedRanking | null;
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
 export interface AdminUserRow extends User {
@@ -91,6 +119,8 @@ export interface AdminView {
   undoTarget: LogEntry | null;
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */
   operators: string[];
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
 export type View = PlayerView | ScreenView | AdminView;

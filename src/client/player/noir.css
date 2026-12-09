@@ -527,3 +527,19 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-winner-list li.is-champion .nr-rank-no { color: var(--gold-bright); text-shadow: 0 0 12px rgba(216, 192, 138, .5); }
 @keyframes nr-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .noir .nr-winner-list li.is-latest { animation: none; } }
+
+/* タイマーの帯 */
+.noir .nr-timer { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-3); border: var(--rule); background: rgba(185, 160, 106, .06); }
+.noir .nr-timer-label { font-size: 12.5px; letter-spacing: .12em; color: var(--ivory-dim); }
+.noir .nr-timer-value { font-family: var(--font-display); font-size: 28px; line-height: 1; color: var(--gold-bright); font-variant-numeric: tabular-nums lining-nums; }
+.noir .nr-timer-note { font-size: 11px; color: var(--ivory-faint); }
+.noir .nr-timer.is-low .nr-timer-value { color: #e8c27a; }
+.noir .nr-timer.is-over .nr-timer-value { color: var(--danger); }
+.noir .nr-timer.is-paused .nr-timer-value { color: var(--ivory-dim); }
+
+/* 待機画面の案内 */
+.noir .nr-notice-board { margin-top: var(--space-5); padding: var(--space-4); border: var(--rule); text-align: center; }
+.noir .nr-notice-title { margin-top: var(--space-2); font-family: var(--font-mincho); font-size: 22px; letter-spacing: .08em; color: var(--gold-bright); }
+.noir .nr-notice-body { margin-top: var(--space-2); font-size: 14px; color: var(--ivory); }
+.noir .nr-notice-next { margin-top: var(--space-3); font-size: 13px; color: var(--ivory-dim); }
+.noir .nr-notice-next b { color: var(--ivory); }

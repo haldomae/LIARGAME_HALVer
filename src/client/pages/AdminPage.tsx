@@ -12,6 +12,7 @@ import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../component
 import { DuplicateGuard, confirmMessage } from "../lib/adminGuard";
 import { downloadBackup, restoreBackup } from "../lib/backup";
 import { useGameConnection } from "../lib/connection";
+import { formatRemaining, useTimerRemaining } from "../lib/timer";
 import { load, save } from "../lib/storage";
 import "../admin.css";
 
@@ -67,6 +68,7 @@ export function AdminPage() {
           status={<StatusBadge status={conn.status} />}
           adminKey={key}
           operator={operator}
+          clockOffset={conn.clockOffset}
           onChangeOperator={() => {
             save(OPERATOR_KEY, null);
             setOperator(null);
@@ -99,6 +101,7 @@ const NEXT_STATUS_ORDER: Record<StatusOrder, StatusOrder> = { registered: "activ
 
 /** 管理画面のメニュー。選んだものはブラウザに保存し、リロードしても同じものを開く */
 const TABS = [
+  { id: "ops", label: "進行・タイマー", icon: "⏱️", group: "進行" },
   { id: "users", label: "ユーザー", icon: "👥", group: "参加者" },
   { id: "medals", label: "メダル", icon: "🪙", group: "参加者" },
   { id: "game1", label: "英雄ゲーム", icon: "🗳️", group: "ゲーム" },
@@ -109,7 +112,7 @@ const TABS = [
   { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
   { id: "reset", label: "リセット", icon: "⚠️", group: "設定" },
 ] as const;
-const TAB_GROUPS = ["参加者", "ゲーム", "設定"] as const;
+const TAB_GROUPS = ["進行", "参加者", "ゲーム", "設定"] as const;
 type TabId = (typeof TABS)[number]["id"];
 const TAB_KEY = "liargame.adminTab";
 
@@ -203,7 +206,15 @@ function tabHint(view: AdminView, id: TabId): string {
   }
 }
 
-function AdminBody(props: { view: AdminView; send: Send; status: ReactNode; adminKey: string; operator: string; onChangeOperator: () => void }) {
+function AdminBody(props: {
+  view: AdminView;
+  send: Send;
+  status: ReactNode;
+  adminKey: string;
+  operator: string;
+  onChangeOperator: () => void;
+  clockOffset: number;
+}) {
   const { view, status } = props;
   // 二重処理の防止と、影響の大きい操作の確認は、すべての操作に共通してここで行う
   const guard = useRef(new DuplicateGuard());
@@ -287,6 +298,7 @@ function AdminBody(props: { view: AdminView; send: Send; status: ReactNode; admi
               ))}
             </div>
           </div>
+          {view.timer && <AdminTimerBadge timer={view.timer} clockOffset={props.clockOffset} onClick={() => select("ops")} />}
           <div className="admin-undo-wrap">
             <button className="admin-undo" disabled={!view.canUndo} onClick={undo}>
               ↶ 取り消す
@@ -314,6 +326,7 @@ function AdminBody(props: { view: AdminView; send: Send; status: ReactNode; admi
         </>
       )}
       {tab === "rules" && <RulesSection view={view} send={send} />}
+      {tab === "ops" && <OpsSection view={view} send={send} clockOffset={props.clockOffset} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
           <table>
@@ -505,6 +518,102 @@ function AnnouncePanel(props: {
       {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
       <span className="announce-note">{props.note}</span>
     </div>
+  );
+}
+
+/** 上のバーに出す小さなタイマー（押すと「進行・タイマー」を開く） */
+function AdminTimerBadge({ timer, clockOffset, onClick }: { timer: NonNullable<AdminView["timer"]>; clockOffset: number; onClick: () => void }) {
+  const remaining = useTimerRemaining(timer, clockOffset) ?? 0;
+  return (
+    <button className={`admin-timer ${timer.endsAt === null ? "is-paused" : remaining === 0 ? "is-over" : ""}`} onClick={onClick} title="タイマーを操作する">
+      ⏱ {timer.label} {formatRemaining(remaining)}
+      {timer.endsAt === null && "（停止中）"}
+    </button>
+  );
+}
+
+const TIMER_PRESETS = [1, 3, 5, 10, 15, 20, 30] as const;
+
+/** 進行・タイマー・案内 */
+function OpsSection({ view, send, clockOffset }: { view: AdminView; send: Send; clockOffset: number }) {
+  const t = view.timer;
+  const remaining = useTimerRemaining(t, clockOffset);
+  const [label, setLabel] = useState("投票締切まで");
+  const [minutes, setMinutes] = useState("5");
+  const [notice, setNotice] = useState(() => view.notice ?? { kind: "waiting" as const, title: "", body: "", next: "", startAt: "" });
+  const start = (min: number) => send({ type: "flow/timerStart", seconds: Math.round(min * 60), label });
+  return (
+    <>
+      <Section title="タイマー">
+        <p className="muted">残り時間は参加者・中継画面に表示されます。0 になっても自動では締め切りません（締切は各ゲームの画面で操作してください）。</p>
+        <div className={`announce ${t ? (t.endsAt === null ? "is-pending" : "is-done") : ""}`}>
+          <span className="announce-state" style={{ fontSize: 22 }}>
+            {t ? `${t.label}　${formatRemaining(remaining ?? 0)}${t.endsAt === null ? "（一時停止中）" : remaining === 0 ? "（時間です）" : ""}` : "タイマーなし"}
+          </span>
+          {t && (
+            <>
+              {t.endsAt !== null ? <button onClick={() => send({ type: "flow/timerPause" })}>一時停止</button> : <button className="primary" onClick={() => send({ type: "flow/timerResume" })}>再開</button>}
+              <button onClick={() => send({ type: "flow/timerExtend", seconds: 60 })}>＋1分</button>
+              <button onClick={() => send({ type: "flow/timerExtend", seconds: 300 })}>＋5分</button>
+              <button onClick={() => send({ type: "flow/timerExtend", seconds: -60 })}>−1分</button>
+              <button onClick={() => confirm("タイマーを消しますか？") && send({ type: "flow/timerClear" })}>消す</button>
+            </>
+          )}
+        </div>
+        <div>
+          表示名 <input value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 160 }} />
+          ｜{" "}
+          {TIMER_PRESETS.map((m) => (
+            <button key={m} onClick={() => (!t || confirm("今のタイマーを置き換えて、新しく始めますか？")) && start(m)}>
+              {m}分
+            </button>
+          ))}
+          ｜ <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} style={{ width: 60 }} />分
+          <button onClick={() => (!t || confirm("今のタイマーを置き換えて、新しく始めますか？")) && start(Number(minutes))}>開始</button>
+        </div>
+      </Section>
+      <Section title="待機・休憩・移動の案内">
+        <p className="muted">中継画面（待機画面）と参加者の待機画面に表示します。重要な案内は、ほかの情報より優先して大きく出ます。</p>
+        <div>
+          種類：
+          {(["waiting", "break", "move"] as const).map((k) => (
+            <label key={k} style={{ marginRight: 12 }}>
+              <input type="radio" name="notice-kind" checked={notice.kind === k} onChange={() => setNotice({ ...notice, kind: k })} />
+              {{ waiting: "待機", break: "休憩", move: "移動" }[k]}
+            </label>
+          ))}
+        </div>
+        <div className="grid2">
+          <label>
+            見出し（必須）
+            <input value={notice.title} placeholder="例：昼食休憩" onChange={(e) => setNotice({ ...notice, title: e.target.value })} />
+          </label>
+          <label>
+            次のゲーム
+            <input value={notice.next} placeholder="例：密輸ゲーム" onChange={(e) => setNotice({ ...notice, next: e.target.value })} />
+          </label>
+          <label>
+            開始予定
+            <input value={notice.startAt} placeholder="例：13:30" onChange={(e) => setNotice({ ...notice, startAt: e.target.value })} />
+          </label>
+          <label>
+            補足
+            <input value={notice.body} placeholder="例：13:25までに大会議室へ移動してください" onChange={(e) => setNotice({ ...notice, body: e.target.value })} />
+          </label>
+        </div>
+        <button className="primary" onClick={() => send({ type: "flow/setNotice", notice })}>
+          この案内を表示
+        </button>
+        <button disabled={!view.notice} onClick={() => send({ type: "flow/clearNotice" })}>
+          案内を消す
+        </button>
+        {view.notice && (
+          <p>
+            表示中：<b>{view.notice.title}</b> {view.notice.next && `／次：${view.notice.next}`} {view.notice.startAt && `／${view.notice.startAt} 開始予定`}
+          </p>
+        )}
+      </Section>
+    </>
   );
 }
 

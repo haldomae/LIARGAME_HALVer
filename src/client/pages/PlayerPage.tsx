@@ -1,5 +1,6 @@
 // プレイヤー画面（デザイン：ANALOG NOIR / HAL GAMING TOMOE）
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
+import { TimerStrip } from "../player/TimerStrip";
 import { useCallback, useEffect, useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { PlayerView } from "../../shared/views";
@@ -49,7 +50,10 @@ export function PlayerPage() {
       toast={conn.error}
     >
       {view ? (
-        <GameArea view={view} send={conn.send} />
+        <>
+          {view.timer && <TimerStrip timer={view.timer} clockOffset={conn.clockOffset} />}
+          <GameArea view={view} send={conn.send} />
+        </>
       ) : (
         <div className="nr-loading">
           <Notice title="接続しています…" />
@@ -115,7 +119,7 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
       return (
         <>
           <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} />
-          <WaitingScreen />
+          <WaitingScreen notice={view.notice} />
         </>
       );
     case "game1":

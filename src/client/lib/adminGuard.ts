@@ -61,6 +61,10 @@ export function confirmMessage(cmd: Command, view: AdminView): string | null {
       return `少数決 ターン${view.game3.turn} の投票を開始します。`;
     case "game3/close":
       return `少数決 ターン${view.game3.turn} の投票を締め切ります。締め切った後は投票できません。`;
+    case "flow/setNotice":
+      return `案内「${cmd.notice.title}」を、中継画面と参加者の待機画面に表示します。`;
+    case "flow/clearNotice":
+      return "表示中の案内を消します。";
     default:
       return null;
   }

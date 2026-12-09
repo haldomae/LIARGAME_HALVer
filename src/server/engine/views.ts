@@ -51,11 +51,13 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     medals: medalEntries(state, userId),
     rule: state.rules[state.screen],
     game: playerGameView(state, userId),
+    timer: state.timer,
+    notice: state.notice,
   };
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.medals.published };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.medals.published, timer: state.timer, notice: state.notice };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {
@@ -83,6 +85,8 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
     logs: session.data.logs.slice(-50).reverse(),
     canUndo: session.canUndo,
     undoTarget: session.undoTarget,
+    timer: state.timer,
+    notice: state.notice,
     operators: [...operators],
   };
 }
