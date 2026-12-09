@@ -10,7 +10,7 @@ import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
 import { PHOTO_ID } from "./engine/core/users";
-import { PHOTO_MAX_BYTES, photoIdsInUse, sniffImageType, unusedPhotoIds, type PhotoBlob } from "./photo";
+import { PHOTO_MAX_BYTES, photoIdsInUse, readAtMost, sniffImageType, unusedPhotoIds, type PhotoBlob } from "./photo";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
 
 /** 各接続に付けておく情報（休止から復帰しても残る） */
@@ -238,7 +238,7 @@ export class GameRoom extends DurableObject<Env> {
 
   /**
    * 画像の設定（POST）・削除（DELETE）。管理キーが必要
-   * POST /api/avatar?userId=… 本文は画像そのもの（PNG / JPEG / WebP、PHOTO_MAX_BYTES まで）
+   * POST /api/avatar?userId=… 本文は画像そのもの（PNG / JPEG / WebP、PHOTO_MAX_BYTES＝30KB まで）
    */
   private async putPhoto(request: Request, url: URL): Promise<Response> {
     const json = (status: number, body: object) =>
@@ -251,11 +251,13 @@ export class GameRoom extends DurableObject<Env> {
 
     let photo: string | null = null;
     if (request.method === "POST") {
+      const tooLarge = () => json(413, { error: `画像が大きすぎます（${Math.round(PHOTO_MAX_BYTES / 1024)}KBまで）。管理画面から選び直すと、自動で縮小されます` });
       const declared = Number(request.headers.get("Content-Length") ?? "0");
-      if (declared > PHOTO_MAX_BYTES) return json(413, { error: `画像が大きすぎます（${Math.round(PHOTO_MAX_BYTES / 1024)}KBまで）` });
-      const data = await request.arrayBuffer();
+      if (declared > PHOTO_MAX_BYTES) return tooLarge();
+      // 大きさの申告（Content-Length）がない送り方でも、上限を超えた時点で読むのをやめる
+      const data = await readAtMost(request, PHOTO_MAX_BYTES);
+      if (data === null) return tooLarge();
       if (data.byteLength === 0) return json(400, { error: "画像が空です" });
-      if (data.byteLength > PHOTO_MAX_BYTES) return json(413, { error: `画像が大きすぎます（${Math.round(PHOTO_MAX_BYTES / 1024)}KBまで）` });
       // 申告された形式は信用せず、ファイルの先頭を見て判定する（SVG など、スクリプトを含められる形式は受け付けない）
       const type = sniffImageType(new Uint8Array(data));
       if (!type) return json(415, { error: "PNG・JPEG・WebP の画像を選んでください" });

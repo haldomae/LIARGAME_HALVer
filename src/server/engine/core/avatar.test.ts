@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sniffImageType, unusedPhotoIds } from "../../photo";
+import { PHOTO_MAX_BYTES, readAtMost, sniffImageType, unusedPhotoIds } from "../../photo";
 import type { Session } from "../session";
 import { normalizeState } from "../state";
 import { ADMIN, player, run, sessionWithUsers } from "../testing";
@@ -108,5 +108,37 @@ describe("画像の形式の判定", () => {
     expect(sniffImageType(text("<html><script></script></html>"))).toBeNull();
     expect(sniffImageType(bytes(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20))).toBeNull();
     expect(sniffImageType(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("画像の大きさの上限", () => {
+  it("上限は 1枚 30KB", () => {
+    expect(PHOTO_MAX_BYTES).toBe(30 * 1024);
+  });
+  // 少しずつ届く本文（Content-Length の申告がない送り方）
+  const chunked = (sizes: number[]) => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        const n = sizes[pulled++];
+        if (n === undefined) c.close();
+        else c.enqueue(new Uint8Array(n).fill(pulled));
+      },
+    });
+    return { request: new Request("http://x/api/avatar", { method: "POST", body, duplex: "half" } as RequestInit), pulled: () => pulled };
+  };
+  it("上限ちょうどまでは読み込む", async () => {
+    const { request } = chunked([10 * 1024, 10 * 1024, 10 * 1024]);
+    const data = await readAtMost(request, PHOTO_MAX_BYTES);
+    expect(data?.byteLength).toBe(PHOTO_MAX_BYTES);
+    expect(new Uint8Array(data!)[10 * 1024]).toBe(2); // 順番どおりにつながっている
+  });
+  it("上限を超えたら、残りを読まずに null を返す", async () => {
+    const { request, pulled } = chunked([20 * 1024, 20 * 1024, 20 * 1024, 20 * 1024]);
+    expect(await readAtMost(request, PHOTO_MAX_BYTES)).toBeNull();
+    expect(pulled()).toBeLessThan(4);
+  });
+  it("本文がなければ空", async () => {
+    expect((await readAtMost(new Request("http://x/", { method: "POST" }), PHOTO_MAX_BYTES))?.byteLength).toBe(0);
   });
 });

@@ -1,8 +1,12 @@
 // プロフィール画像の形式の判定と、使われている画像の判定（Cloudflare の API を使わないので、テストで直接動かせる）
+import { PHOTO_MAX_BYTES } from "../shared/photo";
 import type { RootState } from "./engine/state";
 
-/** 受け付ける画像の大きさの上限。管理画面で 256×256 に縮小してから送るので、通常は数十KB */
-export const PHOTO_MAX_BYTES = 300 * 1024;
+/**
+ * 受け付ける画像の大きさの上限（30KB）。管理画面で 128×128 の WebP に縮小・圧縮してから送る。
+ * 上限を下げる前に保存した画像（256×256・300KBまで）は、そのまま表示できる（取得時には大きさを確かめない）
+ */
+export { PHOTO_MAX_BYTES };
 
 export type PhotoType = "image/png" | "image/jpeg" | "image/webp";
 
@@ -39,4 +43,32 @@ export function sniffImageType(b: Uint8Array): PhotoType | null {
   // RIFF....WEBP
   if (startsWith(b, [0x52, 0x49, 0x46, 0x46]) && startsWith(b, [0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
   return null;
+}
+
+/**
+ * 本文を最大 max バイトまで読む。超えたら読むのをやめて null を返す
+ * （Content-Length の申告がない・偽っている送り方でも、大きなデータをメモリに読み込まない）
+ */
+export async function readAtMost(request: Request, max: number): Promise<ArrayBuffer | null> {
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out.buffer;
 }

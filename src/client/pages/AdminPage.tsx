@@ -593,7 +593,7 @@ function UsersSection({ view, send, adminKey }: { view: AdminView; send: Send; a
 }
 
 /**
- * プロフィール画像の設定・変更・削除。画像はブラウザで 256×256 に縮小してから送る。
+ * プロフィール画像の設定・変更・削除。画像はブラウザで 128×128 の WebP（30KB以下）に縮小・圧縮してから送る。
  * 保存できると、全員の画面に自動で反映される
  */
 function PhotoCell({ user, adminKey }: { user: AdminUserRow; adminKey: string }) {

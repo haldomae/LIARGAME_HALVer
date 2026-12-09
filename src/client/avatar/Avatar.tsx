@@ -1,6 +1,7 @@
 // プロフィール画像。管理者が設定した画像があればそれを、なければ番号から自動生成したアバター（SVG）を表示する
 // 円形に切り抜いて表示する。外部の画像生成サービスは使わない
 import { memo, useState, type CSSProperties } from "react";
+import { PHOTO_SIZE } from "../../shared/photo";
 import type { AvatarRef } from "../../shared/types";
 import { INK, traitsOf, type AvatarTraits, type HairStyle } from "./traits";
 import "./avatar.css";
@@ -32,6 +33,9 @@ export const Avatar = memo(function Avatar(props: {
         <img
           src={photoUrl(photo)}
           alt=""
+          width={PHOTO_SIZE}
+          height={PHOTO_SIZE}
+          // 画面外（スクロールしないと見えない一覧の下のほう）の画像は、見える位置に来るまで読み込まない
           loading="lazy"
           decoding="async"
           draggable={false}

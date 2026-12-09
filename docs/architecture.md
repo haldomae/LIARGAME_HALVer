@@ -70,6 +70,10 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
   - 状態は操作ごとに複製し、取り消し用の履歴にも残るため。状態にはユーザーごとの番号（`avatar.photo`）だけを持つ
   - 設定・削除は HTTP（`POST` / `DELETE /api/avatar?userId=…`、ヘッダー `X-Admin-Key`）。受け取った Durable Object が保存してから、内部で `user/setPhoto` を実行する（WebSocket からは送れない）
   - 取得は `GET /avatar/<番号>`。番号は推測できない32桁の16進数で、画面に表示された人だけが知っている。`nosniff`・`CSP: sandbox` を付けて返す
+  - 画像の本体は WebSocket では送らない。画面データには番号（`avatar.photo`）だけを入れ、画像は `<img>`（`loading="lazy"`）で別に取得する
+  - 番号は画像を設定し直すたびに変わるので、`Cache-Control: immutable`（1年）でブラウザに保存させる。
+    変更・削除すると画面データの番号が変わり、新しい画像（または自動生成のアバター）が表示される（キャッシュを消す操作は要らない）
+  - アップロードは 30KB まで（`PHOTO_MAX_BYTES`、`src/shared/photo.ts`）。本文は上限を超えた時点で読むのをやめる（`readAtMost`）
   - 保存のたびに、今の状態と取り消し用の履歴のどれでも使われていない画像を消す（`unusedPhotoIds`、`src/server/photo.ts`）。
     保存している画像の番号は `meta.photoIds` に持つ。リセット時は残るユーザーの画像だけを保存し直す
 - 保存のタイミング

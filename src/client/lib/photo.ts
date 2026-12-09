@@ -1,17 +1,19 @@
 // プロフィール画像のアップロード（管理画面）
-// 選んだ画像はブラウザの中で正方形に切り抜いて 256×256 に縮小し、描き直してから送る。
-// 描き直すことで、撮影場所などのメタデータ（EXIF）や、画像に紛れ込ませた余計なデータは送られない
+// 選んだ画像はブラウザの中で正方形に切り抜いて 128×128 に縮小し、WebP で描き直してから送る。
+// 描き直すことで、撮影場所などのメタデータ（EXIF）や、画像に紛れ込ませた余計なデータは送られない。
+// 1枚 30KB（PHOTO_MAX_BYTES）に収まるまで画質を段階的に下げる。サーバーも 30KB を超える画像は受け付けない
+import { PHOTO_MAX_BYTES, PHOTO_SIZE } from "../../shared/photo";
 
-/** 画面での表示は最大 150px 程度なので、256px あれば高解像度の画面でも十分 */
-const SIZE = 256;
 /** 縮小する前の画像の上限（大きすぎる画像はブラウザの処理が重くなるため） */
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 const ACCEPT = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif", "image/avif"];
 export const PHOTO_ACCEPT = ACCEPT.join(",");
+/** 試す画質（高い順）。128×128 なら通常は最初の 0.8 で 10KB 前後に収まる */
+const QUALITIES = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 
 export class PhotoError extends Error {}
 
-/** 正方形（中央）に切り抜いて縮小し、WebP（使えなければ JPEG）にする */
+/** 正方形（中央）に切り抜いて 128×128 に縮小し、30KB 以下の WebP（WebP で書き出せないブラウザでは JPEG）にする */
 export async function preparePhoto(file: File): Promise<Blob> {
   if (file.type === "image/svg+xml") throw new PhotoError("SVG 画像は使えません。PNG・JPEG などの写真やイラストを選んでください");
   if (file.type && !file.type.startsWith("image/")) throw new PhotoError("画像ファイルを選んでください");
@@ -24,19 +26,23 @@ export async function preparePhoto(file: File): Promise<Blob> {
   }
   const side = Math.min(bitmap.width, bitmap.height);
   const canvas = document.createElement("canvas");
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = PHOTO_SIZE;
+  canvas.height = PHOTO_SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new PhotoError("画像を処理できませんでした");
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
+  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
   bitmap.close();
   const toBlob = (type: string, quality: number) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   // WebP で書き出せないブラウザでは PNG になるので、そのときは JPEG にする
-  const webp = await toBlob("image/webp", 0.86);
-  const blob = webp?.type === "image/webp" ? webp : await toBlob("image/jpeg", 0.88);
-  if (!blob) throw new PhotoError("画像を処理できませんでした");
-  return blob;
+  const first = await toBlob("image/webp", QUALITIES[0]!);
+  const type = first?.type === "image/webp" ? "image/webp" : "image/jpeg";
+  for (const quality of QUALITIES) {
+    const blob = quality === QUALITIES[0] && type === "image/webp" ? first : await toBlob(type, quality);
+    if (!blob) break;
+    if (blob.size <= PHOTO_MAX_BYTES) return blob;
+  }
+  throw new PhotoError(`画像を ${PHOTO_MAX_BYTES / 1024}KB 以下に圧縮できませんでした。別の画像を選んでください`);
 }
 
 async function request(method: "POST" | "DELETE", adminKey: string, userId: string, body?: Blob): Promise<void> {
