@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
+import { voidReason } from "../../shared/games/game3";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
@@ -1088,7 +1089,7 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
           {g.history.map((r) => (
             <li key={r.turn}>
               「{r.question}」Yes {r.yes} / No {r.no} →{" "}
-              {r.majority === null ? "同数のため無効" : `多数派 ${label(r.majority)}。敗退：${r.eliminatedNames.join("、") || "なし"}`}
+              {r.majority === null ? `${voidReason(r)}のため無効` : `多数派 ${label(r.majority)}。敗退：${r.eliminatedNames.join("、") || "なし"}`}
             </li>
           ))}
         </ol>

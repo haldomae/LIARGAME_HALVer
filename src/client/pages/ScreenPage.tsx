@@ -5,7 +5,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { FinalScreenView } from "../../shared/final";
 import type { Game1Phase, Game1RankEntry, Game1ScreenRoom, Game1ScreenView } from "../../shared/games/game1";
 import type { Game2Phase, Game2ScreenView } from "../../shared/games/game2";
-import type { Game3Phase, Game3ScreenView } from "../../shared/games/game3";
+import { voidReason, type Game3Phase, type Game3ScreenView } from "../../shared/games/game3";
 import type { ScreenView } from "../../shared/views";
 import { Game2Board } from "../components/Game2Board";
 import { useGameConnection, type ConnectionStatus } from "../lib/connection";
@@ -502,7 +502,7 @@ function BcGame3Result({ result }: { result: NonNullable<Game3ScreenView["result
           </div>
         ))}
       </div>
-      <p className="bc-verdict">{minority ? `少数派は「${minority === "yes" ? "YES" : "NO"}」` : "同数のため、このターンは無効"}</p>
+      <p className="bc-verdict">{minority ? `少数派は「${minority === "yes" ? "YES" : "NO"}」` : `${voidReason(result)}のため、このターンは無効`}</p>
       {result.eliminatedNames.length > 0 && (
         <p className="bc-eliminated">
           <span>このターンの敗退</span>
