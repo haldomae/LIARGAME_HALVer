@@ -3,7 +3,7 @@
 // 敗退した人も投票に参加できる（敗退した人の票も判定に数える。結果は変わらない）
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
-import { voidReason, type Game3Answer, type Game3Phase, type Game3PlayerView } from "../../shared/games/game3";
+import { GAME3_END_THRESHOLD, voidReason, type Game3Answer, type Game3Phase, type Game3PlayerView } from "../../shared/games/game3";
 import type { User } from "../../shared/types";
 import { Banner, ChoiceButton, EliminatedTag, FramedCard, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
 
@@ -34,7 +34,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
     <div className="nr-game">
       <ScreenTitle title="少数決" turn={game.turn} totalTurns={game.totalTurns} aside={eliminated ? <EliminatedTag /> : undefined} />
       <StatusRow
-        label={PHASE_LABEL[game.phase]}
+        label={game.revote && (game.phase === "voting" || game.phase === "closed") ? `再投票・${PHASE_LABEL[game.phase]}` : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}
         right={game.progress ? `${game.progress.answered} / ${game.progress.total} 名 投票済み` : undefined}
       />
@@ -43,7 +43,12 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
         {game.ownerName ?? "未定"}
         {game.isOwner && <span className="nr-meta-note">あなたがオーナーです</span>}
       </p>
-      {eliminated && game.phase !== "finished" && <p className="nr-elim-note">敗退後も投票に参加できます。あなたの票も多数派・少数派の判定に数えられます。</p>}
+      {/* 敗退した人にも、投票できることをはっきり伝える */}
+      {eliminated && game.phase === "voting" && <Banner tone="neutral" title="あなたも投票できます" sub="敗退後も、あなたの票は多数派・少数派の判定に数えられます" />}
+      {eliminated && game.phase !== "finished" && game.phase !== "voting" && (
+        <p className="nr-elim-note">敗退後も投票に参加できます。あなたの票も多数派・少数派の判定に数えられます。</p>
+      )}
+      {game.revote && game.phase === "voting" && <p className="nr-hint">前回が無効だったため、同じ質問で再投票します（ターン数には数えません）</p>}
 
       {game.phase === "setup" && <Notice title="まもなく始まります" />}
 
@@ -60,7 +65,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
         ))}
 
       {game.question && game.phase !== "question" && (
-        <FramedCard label={`質問 ${pad2(game.turn)}`}>
+        <FramedCard label={`質問 ${pad2(game.turn)}${game.revote ? "・再投票" : ""}`}>
           <p className="nr-question">{game.question}</p>
         </FramedCard>
       )}
@@ -138,6 +143,9 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
               {r.eliminatedNames.join("、")}
             </p>
           )}
+          {game.phase === "result" && game.activeCount <= GAME3_END_THRESHOLD && (
+            <Notice title={`勝ち残りが ${game.activeCount} 人になりました`} sub="少数決はまもなく終了します。運営の案内をお待ちください" />
+          )}
         </div>
       )}
 
@@ -146,7 +154,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
           {game.mySurvival === "survivor" ? <Banner tone="win" title="あなたは勝ち残りました" /> : <Banner tone="neutral" title="少数決は終了しました" />}
           <p className="nr-names">
             <span className="nr-label">勝ち残った人</span>
-            {game.survivorNames.join("、")}
+            {game.survivorNames.length > 0 ? game.survivorNames.join("、") : "なし（0人）"}
           </p>
         </div>
       )}

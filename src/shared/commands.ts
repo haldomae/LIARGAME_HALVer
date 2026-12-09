@@ -1,5 +1,7 @@
 // サーバーへ送る操作（コマンド）の一覧
 // type は「分類/操作名」。分類ごとにサーバー側の担当モジュールへ振り分けられる
+import type { MissionCommand } from "./missions";
+import type { ScoringSettings } from "./scoring";
 import type { FinalCommand } from "./final";
 import type { GameId, ScreenId, UserId, UserStatus } from "./types";
 import type { Game1Command } from "./games/game1";
@@ -29,11 +31,52 @@ export type MedalCommand =
       bGives: { owner: UserId; count: number };
     }
   /** 保有枚数を直接書き換える */
-  | { type: "medal/set"; holder: UserId; owner: UserId; count: number };
+  | { type: "medal/set"; holder: UserId; owner: UserId; count: number }
+  /** 今のメダルランキングを公開する（中継画面・観戦モードには、公開した時点の順位だけを出す） */
+  | { type: "medal/publishRanking" }
+  /** 公開したランキングを非公開に戻す */
+  | { type: "medal/unpublishRanking" };
+
+export type ScoringCommand =
+  /** 得点のルールを変える（固定中は変更できない） */
+  | { type: "scoring/set"; settings: Omit<ScoringSettings, "locked"> }
+  /** 得点のルールを本番用に固定する／固定を解除する */
+  | { type: "scoring/lock"; locked: boolean };
 
 export type FlowCommand =
   /** 全員の画面を切り替える */
-  { type: "flow/setScreen"; screen: ScreenId };
+  | { type: "flow/setScreen"; screen: ScreenId }
+  /**
+   * タイマーを始める（seconds 秒。label は「投票締切まで」などの表示名）。
+   * 残り時間の表示は各画面で計算する。0 になっても自動では締め切らない（締切は運営が操作する）
+   */
+  | { type: "flow/timerStart"; seconds: number; label: string }
+  /** タイマーを一時停止する */
+  | { type: "flow/timerPause" }
+  /** 一時停止したタイマーを再開する */
+  | { type: "flow/timerResume" }
+  /** タイマーを延長する（動いていても止まっていてもよい。負の値で短縮） */
+  | { type: "flow/timerExtend"; seconds: number }
+  /** タイマーを消す */
+  | { type: "flow/timerClear" }
+  /** 待機・休憩・移動の案内を出す（中継画面・参加者の待機画面に表示する） */
+  | { type: "flow/setNotice"; notice: NoticeInput }
+  /** 案内を消す */
+  | { type: "flow/clearNotice" };
+
+/** 待機・休憩・移動の案内（管理者が入力する） */
+export interface NoticeInput {
+  /** waiting = 待機 / break = 休憩 / move = 移動 */
+  kind: "waiting" | "break" | "move";
+  /** 大きく出す見出し（例：昼食休憩） */
+  title: string;
+  /** 補足（例：13:30 までに会議室Bへ移動してください） */
+  body: string;
+  /** 次のゲーム（例：密輸ゲーム）。空なら出さない */
+  next: string;
+  /** 次の開始予定（例：13:30）。空なら出さない */
+  startAt: string;
+}
 
 export type RuleCommand =
   /** ルールの文章を書き換える */
@@ -67,6 +110,8 @@ export type Command =
   | MedalCommand
   | FlowCommand
   | RuleCommand
+  | ScoringCommand
+  | MissionCommand
   | FinalCommand
   | ResetCommand
   | AdminCommand
@@ -80,7 +125,7 @@ export type CommandType = Command["type"];
  * 同じ内容で続けて送ってよい管理者の操作（＋1 のように、意図して繰り返すもの）
  * それ以外の操作は、同じ内容が2秒以内に続けて届いたら二重処理として止める
  */
-export const REPEATABLE_COMMANDS: ReadonlySet<Command["type"]> = new Set<Command["type"]>(["game1/adjustVotes", "medal/set", "game1/setTotal"]);
+export const REPEATABLE_COMMANDS: ReadonlySet<Command["type"]> = new Set<Command["type"]>(["game1/adjustVotes", "medal/set", "game1/setTotal", "flow/timerExtend"]);
 
 /** 同じ管理者操作の二重処理とみなす間隔（ms） */
 export const DUPLICATE_WINDOW = 2000;

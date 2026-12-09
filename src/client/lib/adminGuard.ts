@@ -2,6 +2,8 @@
 // - 影響の大きい操作は、内容を文章にして確認ダイアログを出す（confirmMessage）
 // - 同じ操作が短い間に2回送られたら、2回目を止める（DuplicateGuard）。ボタンの連打や、2人の管理者の同時操作を防ぐ
 import { DUPLICATE_WINDOW, REPEATABLE_COMMANDS, type Command } from "../../shared/commands";
+import { GAME3_END_THRESHOLD } from "../../shared/games/game3";
+import { formatYen } from "../../shared/money";
 import type { ScreenId } from "../../shared/types";
 import type { AdminView } from "../../shared/views";
 
@@ -43,17 +45,26 @@ export function confirmMessage(cmd: Command, view: AdminView): string | null {
       if (!cmd.from || !cmd.to) return null;
       return `${name(cmd.from)} の票 ${cmd.count} 票を ${name(cmd.to)} に移します。`;
     case "game2/smuggle":
-      return `${group(cmd.group)}の密輸成功として、相手グループの所持金から ${cmd.amount.toLocaleString()} を移します。`;
+      return `${group(cmd.group)}の密輸成功として、相手グループの所持金から ${formatYen(cmd.amount)} を移します。`;
     case "game2/setAmount":
-      return `${group(cmd.group)}の${cmd.kind === "cash" ? "所持金" : "密輸額"}を ${cmd.amount.toLocaleString()} にします。`;
+      return `${group(cmd.group)}の${cmd.kind === "cash" ? "所持金" : "密輸額"}を ${formatYen(cmd.amount)} にします。`;
     case "game2/addAmount":
-      return `${group(cmd.group)}の${cmd.kind === "cash" ? "所持金" : "密輸額"}を ${cmd.delta >= 0 ? "+" : ""}${cmd.delta.toLocaleString()} します。`;
+      return `${group(cmd.group)}の${cmd.kind === "cash" ? "所持金" : "密輸額"}を ${cmd.delta >= 0 ? "+" : ""}${formatYen(cmd.delta)} します。`;
     case "game3/startTurn":
-      return `少数決 ターン${view.game3.turn + 1} を開始します（質問の入力待ちになります）。`;
+      return (
+        `少数決 ターン${view.game3.turn + 1} を開始します（質問の入力待ちになります）。` +
+        (view.game3.activeCount <= GAME3_END_THRESHOLD ? `\n\n※ 勝ち残りは ${view.game3.activeCount} 人です。${GAME3_END_THRESHOLD}人以下なので、本来は少数決を終了します。` : "")
+      );
+    case "game3/revote":
+      return `少数決 ターン${view.game3.turn} の再投票を、同じ質問で始めます（ターン数には数えません。1回まで）。`;
     case "game3/openVoting":
       return `少数決 ターン${view.game3.turn} の投票を開始します。`;
     case "game3/close":
       return `少数決 ターン${view.game3.turn} の投票を締め切ります。締め切った後は投票できません。`;
+    case "flow/setNotice":
+      return `案内「${cmd.notice.title}」を、中継画面と参加者の待機画面に表示します。`;
+    case "flow/clearNotice":
+      return "表示中の案内を消します。";
     default:
       return null;
   }

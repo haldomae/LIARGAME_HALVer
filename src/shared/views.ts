@@ -2,6 +2,8 @@
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
 import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
+import type { MissionAdminView, MyMissionView, PublishedMission } from "./missions";
+import type { MedalGrade, ScoreBreakdown, ScoringSettings } from "./scoring";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
 import type { Game2AdminView, Game2PlayerView, Game2ScreenView } from "./games/game2";
@@ -14,10 +16,50 @@ export interface MedalEntry {
   count: number;
   /** 持ち主が敗退していれば false（グレーアウト表示） */
   valid: boolean;
+  /** グレード（ポイント制のときだけ。発行者の発表済みの勝ち残り状況で決まる） */
+  grade?: MedalGrade;
+  /** 1枚の価値（ポイント制のときだけ） */
+  value?: number;
 }
 
 export interface WaitingView {
   screen: "waiting";
+  /** 直近のゲーム結果（中継画面の待機画面だけに入れる。発表済みの情報だけ） */
+  recap?: WaitingRecap;
+}
+
+/** 待機画面に出す、発表済みのゲーム結果 */
+export interface WaitingRecap {
+  /** 英雄ゲーム（勝者を発表した後だけ）：部屋ごとの勝ち残りの人数 */
+  game1: { rooms: { name: string; winners: number }[]; total: number } | null;
+  /** 密輸ゲーム（勝利チームを確定した後だけ） */
+  game2: { winnerName: string; groups: { name: string; total: number; members: number }[] } | null;
+  /** 少数決（勝ち残りを確定した後だけ） */
+  game3: { survivors: string[] } | null;
+}
+
+/**
+ * タイマー（全員に同じものを送る）。残り時間は各画面で計算する
+ * - 動いている：endsAt（サーバーの時刻）まで
+ * - 一時停止中：remainingMs のまま止まっている
+ */
+export interface TimerView {
+  label: string;
+  /** 設定した長さ（延長を含む） */
+  durationMs: number;
+  /** 動いているときの終了時刻（サーバーの時刻。一時停止中は null） */
+  endsAt: number | null;
+  /** 一時停止中の残り時間（動いているときは null） */
+  remainingMs: number | null;
+}
+
+/** 待機・休憩・移動の案内 */
+export interface NoticeView {
+  kind: "waiting" | "break" | "move";
+  title: string;
+  body: string;
+  next: string;
+  startAt: string;
 }
 
 export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView | FinalPlayerView;
@@ -29,16 +71,33 @@ export interface PlayerView {
   screen: ScreenId;
   /** 右上ボタンで見るメダル一覧（0枚の種類は含めない） */
   medals: MedalEntry[];
+  /** 自分の得点の内訳（ポイント制のときだけ。枚数制では null） */
+  score: ScoreBreakdown | null;
+  /** 自分のシークレットミッション（機能が OFF・未割り当てなら null。他人のミッションは送らない） */
+  mission: MyMissionView | null;
   /** 右上ボタンで見る、今の画面のルール */
   rule: RuleText;
   game: PlayerGameView;
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
-/** 有効なメダルの保有枚数ランキング */
+/** メダルランキング（管理者が公開した時点のもの） */
 export interface MedalRankingEntry {
   userId: UserId;
   name: string;
+  /** 順位（同点は同順位） */
+  rank: number;
+  /** 持っている有効なメダルの枚数 */
   validCount: number;
+  /** 得点（有効メダル枚数制では validCount と同じ） */
+  score: number;
+}
+
+/** 公開したメダルランキング（未公開なら null） */
+export interface PublishedRanking {
+  at: number;
+  entries: MedalRankingEntry[];
 }
 
 export interface ScreenView {
@@ -46,7 +105,12 @@ export interface ScreenView {
   screen: ScreenId;
   game: ScreenGameView;
   rule: RuleText;
-  medalRanking: MedalRankingEntry[];
+  /** 公開したシークレットミッションの達成（機能が OFF なら空。未公開の達成・割り当ては送らない） */
+  missions: PublishedMission[];
+  /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開、または待機画面以外では null（通信量を減らすため） */
+  medalRanking: PublishedRanking | null;
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
 export interface AdminUserRow extends User {
@@ -63,6 +127,8 @@ export interface AdminView {
     initialCount: number;
     /** holder → owner → 枚数 */
     holdings: Record<UserId, Record<UserId, number>>;
+    /** 公開中のメダルランキング（非公開なら null） */
+    published: PublishedRanking | null;
   };
   game1: Game1AdminView;
   game2: Game2AdminView;
@@ -73,10 +139,15 @@ export interface AdminView {
   rules: Record<ScreenId, RuleText & { edited: boolean }>;
   logs: LogEntry[];
   canUndo: boolean;
+  /** 得点のルール */
+  scoring: ScoringSettings;
+  missions: MissionAdminView;
   /** 「取り消す」で戻る操作（確認ダイアログに出す）。取り消せないときは null */
   undoTarget: LogEntry | null;
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */
   operators: string[];
+  timer: TimerView | null;
+  notice: NoticeView | null;
 }
 
 export type View = PlayerView | ScreenView | AdminView;

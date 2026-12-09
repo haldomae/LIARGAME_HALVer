@@ -50,6 +50,8 @@ export interface Game1State {
   winnersPerRoom: number;
   /** 投票権をすべて使うことが必須か（false = 使い残しを許可する） */
   requireAllBallots: boolean;
+  /** ターン数（開始前に決める。0 は未設定＝上限なし） */
+  totalTurns: number;
 }
 
 export interface Game1Announcement {
@@ -71,6 +73,7 @@ export function createGame1State(): Game1State {
     announcement: null,
     winnersPerRoom: 0,
     requireAllBallots: false,
+    totalTurns: 0,
   };
 }
 
@@ -290,8 +293,16 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         assertCount(cmd.count, "勝者の人数");
         g.winnersPerRoom = cmd.count;
         return `英雄ゲームの勝者の人数を、各部屋 ${cmd.count} 人に設定`;
+      case "game1/setTotalTurns":
+        assertCount(cmd.count, "ターン数");
+        if (cmd.count > 0 && cmd.count < g.turn) throw new GameError(`すでにターン${g.turn}まで進んでいます。${g.turn} 以上を指定してください`);
+        g.totalTurns = cmd.count;
+        return cmd.count > 0 ? `英雄ゲームのターン数を ${cmd.count} に設定` : "英雄ゲームのターン数の設定を解除";
       case "game1/startTurn": {
         if (g.phase === "voting") throw new GameError("すでに投票中です");
+        if (g.totalTurns > 0 && g.turn >= g.totalTurns) {
+          throw new GameError(`設定したターン数（${g.totalTurns}）に達しています。続ける場合はターン数を増やしてください`);
+        }
         if (g.phase === "finished") throw new GameError("勝者が確定しています。続ける場合はフェーズを戻してください");
         if (Object.keys(g.rooms).length === 0) throw new GameError("先に部屋を割り当ててください");
         g.turn += 1;
@@ -407,6 +418,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       screen: "game1",
       phase: g.phase,
       turn: g.turn,
+      totalTurns: g.totalTurns,
       myRoom: room,
       myRoomName: room === null ? null : ROOM_NAMES[room],
       ballots: ballotsOf(state, userId),
@@ -431,6 +443,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       screen: "game1",
       phase: g.phase,
       turn: g.turn,
+      totalTurns: g.totalTurns,
       winnersPerRoom: g.winnersPerRoom,
       announced: g.announced,
       rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no, winners), progress: progress(state, no) })),
@@ -443,6 +456,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
     return {
       phase: g.phase,
       turn: g.turn,
+      totalTurns: g.totalTurns,
       winners: g.winners,
       announced: g.announced,
       cancelBlockedReason: g.announced ? cancelBlockedReason(state) : null,

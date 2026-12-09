@@ -26,7 +26,8 @@ body:has(.noir) { background: #050a18; }
   /* 書体 */
   --font-display: "Cormorant Garamond", "Times New Roman", "Hiragino Mincho ProN", serif;
   --font-mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
-  --font-body: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+  /* 本文は端末の書体（Web フォントを読み込まない。軽量化） */
+  --font-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", "Meiryo", system-ui, sans-serif;
   /* 余白 */
   --space-1: 4px;
   --space-2: 8px;
@@ -520,3 +521,82 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 @keyframes nr-g2-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes nr-g2-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 @keyframes nr-g2-float { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+
+/* 最終結果（TOP5）：最後に発表した順位と、1位を目立たせる */
+.noir .nr-winner-list li.is-latest { animation: nr-reveal .8s ease-out; }
+.noir .nr-winner-list li.is-champion .nr-winner-name { color: var(--gold-bright); }
+.noir .nr-winner-list li.is-champion .nr-rank-no { color: var(--gold-bright); text-shadow: 0 0 12px rgba(216, 192, 138, .5); }
+@keyframes nr-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .noir .nr-winner-list li.is-latest { animation: none; } }
+
+/* タイマーの帯 */
+.noir .nr-timer { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-3); border: var(--rule); background: rgba(185, 160, 106, .06); }
+.noir .nr-timer-label { font-size: 12.5px; letter-spacing: .12em; color: var(--ivory-dim); }
+.noir .nr-timer-value { font-family: var(--font-display); font-size: 28px; line-height: 1; color: var(--gold-bright); font-variant-numeric: tabular-nums lining-nums; }
+.noir .nr-timer-note { font-size: 11px; color: var(--ivory-faint); }
+.noir .nr-timer.is-low .nr-timer-value { color: #e8c27a; }
+.noir .nr-timer.is-over .nr-timer-value { color: var(--danger); }
+.noir .nr-timer.is-paused .nr-timer-value { color: var(--ivory-dim); }
+
+/* 待機画面の案内 */
+.noir .nr-notice-board { margin-top: var(--space-5); padding: var(--space-4); border: var(--rule); text-align: center; }
+.noir .nr-notice-title { margin-top: var(--space-2); font-family: var(--font-mincho); font-size: 22px; letter-spacing: .08em; color: var(--gold-bright); }
+.noir .nr-notice-body { margin-top: var(--space-2); font-size: 14px; color: var(--ivory); }
+.noir .nr-notice-next { margin-top: var(--space-3); font-size: 13px; color: var(--ivory-dim); }
+.noir .nr-notice-next b { color: var(--ivory); }
+
+/* 観戦モード */
+.noir .nr-live { display: flex; flex-direction: column; gap: var(--space-4); }
+.noir .nr-live-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-2); border-bottom: var(--rule-faint); }
+.noir .nr-live-title { margin: 0; font-family: var(--font-mincho); font-size: 24px; letter-spacing: .12em; }
+.noir .nr-live-turn { margin-left: auto; font-size: 13px; color: var(--ivory-dim); }
+.noir .nr-live-turn b { font-family: var(--font-display); font-size: 26px; color: var(--gold-bright); font-weight: 500; }
+.noir .nr-live-progress { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--ivory-dim); margin-bottom: var(--space-2); }
+.noir .nr-live-progress b { font-family: var(--font-display); font-size: 22px; color: var(--ivory); font-weight: 500; }
+.noir .nr-live-bar { flex-basis: 100%; height: 4px; background: var(--gold-faint); }
+.noir .nr-live-bar span { display: block; height: 100%; background: var(--gold); transition: width .6s; }
+.noir .nr-live-groups { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.noir .nr-live-group { padding: var(--space-3); border: var(--rule-faint); }
+.noir .nr-live-group.is-winner { border-color: var(--gold); }
+.noir .nr-live-money { font-family: var(--font-display); font-size: 24px; color: var(--gold-bright); }
+.noir .nr-live-banner { margin-bottom: var(--space-3); }
+.noir .nr-live-btn { display: block; width: 100%; margin-bottom: var(--space-4); padding: var(--space-3); border: var(--rule); font-size: 14px; letter-spacing: .12em; color: var(--gold-bright); background: rgba(185, 160, 106, .06); }
+
+/* メダル（金貨）。タップで1回だけ回転する（transform だけを動かすので軽い） */
+.noir .nr-coin { flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; background: none; perspective: 600px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.noir .nr-coin:disabled { cursor: default; opacity: 1; }
+.noir .nr-coin-inner { display: block; transform-style: preserve-3d; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
+.noir .nr-coin-svg { display: block; }
+.noir .nr-coin.is-spinning .nr-coin-inner { animation: nr-coin-spin 1.4s cubic-bezier(.25, .8, .3, 1) both; }
+@keyframes nr-coin-spin {
+  0% { transform: rotateY(0) scale(1); }
+  15% { transform: rotateY(120deg) scale(1.12); }
+  100% { transform: rotateY(1080deg) scale(1); }
+}
+/* 「視差効果を減らす」のときは、回転の代わりに軽く光るだけ */
+@media (prefers-reduced-motion: reduce) {
+  .noir .nr-coin.is-spinning .nr-coin-inner { animation: nr-coin-glow 1s ease-out both; }
+}
+@keyframes nr-coin-glow { 0%, 100% { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); } 40% { filter: drop-shadow(0 0 10px rgba(246, 222, 160, .8)); } }
+.noir .nr-medal-row { align-items: center; }
+.noir .nr-medal-total { align-items: center; }
+.noir .nr-medal-total-coin { margin-right: auto; }
+
+/* ポイント制：グレードの表示 */
+.noir .nr-medal-total { flex-wrap: wrap; }
+.noir .nr-medal-breakdown { flex-basis: 100%; font-size: 12px; color: var(--ivory-dim); text-align: right; }
+.noir .nr-grade { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; font-size: 10px; letter-spacing: .1em; vertical-align: 2px; }
+.noir .nr-grade.is-standard { color: #9fb0c5; }
+.noir .nr-grade.is-bronze { color: #d49a68; }
+.noir .nr-grade.is-silver { color: #d6dbe1; }
+.noir .nr-grade.is-gold { color: var(--gold-bright); }
+
+/* シークレットミッション（自分だけに見える） */
+.noir .nr-mission { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border: var(--rule); background: rgba(185, 160, 106, .05); }
+.noir .nr-mission summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+.noir .nr-mission summary::-webkit-details-marker { display: none; }
+.noir .nr-mission-state { font-size: 12px; padding: 0 8px; border: var(--rule-faint); color: var(--ivory-dim); }
+.noir .nr-mission-state.is-done { border-color: var(--gold); color: var(--gold-bright); }
+.noir .nr-mission-title { margin-top: var(--space-3); font-family: var(--font-mincho); font-size: 20px; letter-spacing: .1em; color: var(--gold-bright); }
+.noir .nr-live-missions li { font-size: 13px; padding: 4px 0; border-bottom: var(--rule-faint); }
+.noir .nr-live-missions b { color: var(--gold-bright); font-weight: 500; }

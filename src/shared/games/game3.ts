@@ -25,13 +25,18 @@ export type Game3Command =
   | { type: "game3/answer"; answer: Game3Answer }
   /** 投票を締め切る（投票完了。結果はまだ見せない） */
   | { type: "game3/close" }
-  /** 投票結果を発表する。有効なユーザーのうち多数派に入れた人を敗退にする。同数ならそのターンは無効 */
+  /** 投票結果を発表する。有効なユーザーのうち多数派に入れた人を敗退にする。同数・片方が0票ならそのターンは無効 */
   | { type: "game3/reveal" }
+  /**
+   * 無効になったターンの再投票を始める（同じ質問で投票をやり直す。ターン数には数えない）
+   * 1ターンにつき1回まで。再投票も無効なら、そのターンは敗退者なしで終わる
+   */
+  | { type: "game3/revote" }
   /** フェーズを直接変更する（操作を間違えたときの修正用） */
   | { type: "game3/setPhase"; phase: Game3Phase }
   /**
    * ゲームを終え、勝ち残った人を確定する。選んだ人は有効（敗退していれば復活）、それ以外の有効な人は敗退にする
-   * 確定し直すこともできる（選び直した内容で同じ処理をやり直す）
+   * 確定し直すこともできる（選び直した内容で同じ処理をやり直す）。勝ち残りが0人のときは空で確定する
    */
   | { type: "game3/settle"; survivors: UserId[] };
 
@@ -43,6 +48,8 @@ export interface Game3Progress {
 /** 1ターンの結果（発表後は全員に見せてよい情報） */
 export interface Game3ResultView {
   turn: number;
+  /** 再投票の結果か */
+  revote: boolean;
   question: string;
   yes: number;
   no: number;
@@ -64,6 +71,10 @@ export interface Game3PlayerView {
   phase: Game3Phase;
   turn: number;
   totalTurns: number;
+  /** 今の投票が再投票か */
+  revote: boolean;
+  /** 勝ち残り（有効）の人数。5人以下になったら終了の案内を出す */
+  activeCount: number;
   ownerName: string | null;
   isOwner: boolean;
   /** 質問。投票が始まるまではオーナーにだけ送る */
@@ -87,6 +98,12 @@ export interface Game3ScreenView {
   phase: Game3Phase;
   turn: number;
   totalTurns: number;
+  /** 今の投票が再投票か */
+  revote: boolean;
+  /** 勝ち残り（有効）の人数 */
+  activeCount: number;
+  /** 発表済みの結果（古い順。前のターンの結果を見せるため） */
+  history: Game3ResultView[];
   ownerName: string | null;
   /** 質問。投票が始まってから見せる */
   question: string | null;
@@ -107,6 +124,12 @@ export interface Game3AdminView {
   phase: Game3Phase;
   turn: number;
   totalTurns: number;
+  /** 今の投票が再投票か */
+  revote: boolean;
+  /** 再投票を始められるか（今のターンの結果が無効で、まだ再投票していない） */
+  canRevote: boolean;
+  /** 勝ち残り（有効）の人数 */
+  activeCount: number;
   ownerId: UserId | null;
   question: string;
   /** 締切前の途中経過も含めて、管理者だけに見せる */
@@ -125,6 +148,9 @@ export interface Game3AdminView {
 export function isVoidTally(yes: number, no: number): boolean {
   return yes === no || yes === 0 || no === 0;
 }
+
+/** 勝ち残りがこの人数以下になったら、少数決の終了を案内する */
+export const GAME3_END_THRESHOLD = 5;
 
 /** 無効になった理由（画面表示用） */
 export function voidReason(r: { yes: number; no: number }): string {

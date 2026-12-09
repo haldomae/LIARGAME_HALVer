@@ -264,3 +264,8 @@
 /* 取り消す対象を、ボタンの横に小さく出す */
 .admin-undo-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .admin-undo-target { max-width: 280px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 上のバーのタイマー */
+.admin-timer { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.admin-timer.is-paused { border-color: #e7b54a; background: #fff8e6; }
+.admin-timer.is-over { border-color: #d64545; color: #b42323; background: #fdecec; }

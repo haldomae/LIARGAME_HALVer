@@ -17,101 +17,126 @@ function screenFinal(s: Session): FinalScreenView {
   return game;
 }
 
-/** a のメダルだけが有効に残った状態（b, c は敗退）。a を b が多く持っている */
+const admin = (s: Session) => buildAdminView(s, new Set()).final;
+
+/**
+ * 7人。有効なメダルの枚数：a 16 / b 13 / c 10 / d 10 / e 7 / f 4（敗退）/ g 0（敗退・自分のメダルは無効）
+ * g のメダルは無効なので、g から受け取った分は数えない
+ */
 function endgame(): Session {
-  const s = sessionWithUsers(["a", "b", "c"], 10);
+  const s = sessionWithUsers(["a", "b", "c", "d", "e", "f", "g"], 10);
   run(
     s,
-    { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 6 },
-    { type: "medal/transfer", from: "a", to: "c", owner: "a", count: 1 },
-    { type: "user/setStatus", userId: "b", status: "eliminated" },
-    { type: "user/setStatus", userId: "c", status: "eliminated" },
+    { type: "flow/setScreen", screen: "final" },
+    { type: "medal/transfer", from: "e", to: "a", owner: "e", count: 3 },
+    { type: "medal/transfer", from: "f", to: "a", owner: "f", count: 3 },
+    { type: "medal/transfer", from: "f", to: "b", owner: "f", count: 3 },
+    { type: "medal/transfer", from: "g", to: "b", owner: "g", count: 5 },
+    { type: "user/setStatus", userId: "g", status: "eliminated" },
   );
   return s;
 }
 
-describe("最終結果", () => {
-  it("今のメダルの状況から、有効なメダルの種類と勝者の候補（有効なメダルの多い順）を出す", () => {
-    const final = buildAdminView(endgame(), new Set()).final;
-    expect(final.validMedalTypes).toEqual([{ ownerId: "a", ownerName: "名前a", total: 10 }]);
-    // 敗退者でも、有効なメダルを持っていれば候補に出る
-    expect(final.candidates.map((c) => [c.id, c.validCount, c.rank, c.active])).toEqual([
-      ["b", 6, 1, false],
-      ["a", 3, 2, true],
-      ["c", 1, 3, false],
+describe("最終結果（TOP5）", () => {
+  it("有効なメダルの枚数で順位を決める。発行者が敗退したメダルは数えない。0点の人は対象外", () => {
+    const s = endgame();
+    expect(admin(s).preview.map((r) => [r.id, r.rank, r.score])).toEqual([
+      ["a", 1, 16],
+      ["b", 2, 13],
+      ["c", 3, 10],
+      ["d", 3, 10],
+      ["e", 5, 7],
+      ["f", 6, 4],
     ]);
   });
 
-  it("同数は同じ順位になる", () => {
-    const s = sessionWithUsers(["a", "b", "c"], 5);
-    run(s, { type: "medal/set", holder: "c", owner: "c", count: 1 });
-    expect(buildAdminView(s, new Set()).final.candidates.map((c) => c.rank)).toEqual([1, 1, 3]);
+  it("勝ち残ったゲームによる優先はなく、敗退者も対象（設定で勝ち残りのみにできる）", () => {
+    const s = endgame();
+    run(s, { type: "user/setStatus", userId: "a", status: "eliminated" });
+    // a が敗退すると a のメダルは無効になるが、a が持っている他人のメダルは有効
+    expect(admin(s).preview[0]).toMatchObject({ id: "b", active: true });
+    expect(admin(s).preview.find((r) => r.id === "a")).toMatchObject({ score: 6, active: false });
+    run(s, { type: "final/setIncludeEliminated", include: false });
+    expect(admin(s).preview.some((r) => r.id === "a")).toBe(false);
   });
 
-  it("勝者を確定・追加・変更・取り消しできる（作成順に並ぶ）", () => {
+  it("最終集計で順位を固定し、その後のメダルの移動では変わらない", () => {
     const s = endgame();
-    run(s, { type: "final/setWinners", userIds: ["b"] });
-    run(s, { type: "final/setWinners", userIds: ["c", "b", "b"] });
-    expect(s.state.final.winners).toEqual(["b", "c"]);
-    expect(buildAdminView(s, new Set()).final.winners).toMatchObject([
-      { id: "b", name: "名前b", validCount: 6 },
-      { id: "c", name: "名前c", validCount: 1 },
+    run(s, { type: "final/freeze" });
+    run(s, { type: "medal/transfer", from: "c", to: "e", owner: "c", count: 10 });
+    expect(admin(s).frozen!.find((r) => r.id === "e")?.score).toBe(7);
+    expect(() => run(s, { type: "final/freeze" })).toThrow("すでに最終集計");
+    expect(() => run(s, { type: "final/setIncludeEliminated", include: false })).toThrow("最終集計の後");
+  });
+
+  it("発表前は、参加者・中継画面に順位を送らない", () => {
+    const s = endgame();
+    run(s, { type: "final/freeze" });
+    for (const v of [screenFinal(s), playerFinal(s, "a")]) {
+      expect(v).toMatchObject({ frozen: true, revealed: [], nextRank: 5, done: false });
+      expect(JSON.stringify(v)).not.toContain("名前a");
+    }
+    expect(playerFinal(s, "a").myAward).toBeNull();
+  });
+
+  it("5位から1位に向けて1つずつ発表する。同順位は一緒に発表する", () => {
+    const s = endgame();
+    run(s, { type: "final/freeze" }, { type: "final/revealNext" });
+    expect(screenFinal(s).revealed.map((r) => r.id)).toEqual(["e"]);
+    run(s, { type: "final/revealNext" });
+    expect(screenFinal(s).revealed.map((r) => [r.id, r.rank])).toEqual([
+      ["e", 5],
+      ["c", 3],
+      ["d", 3],
     ]);
-    run(s, { type: "final/setWinners", userIds: [] });
-    expect(s.state.final.winners).toEqual([]);
-    expect(() => run(s, { type: "final/setWinners", userIds: ["zzz"] })).toThrow("存在しません");
+    expect(playerFinal(s, "c").myAward?.rank).toBe(3);
+    expect(playerFinal(s, "a").myAward).toBeNull();
+    run(s, { type: "final/revealNext" }, { type: "final/revealNext" });
+    expect(screenFinal(s)).toMatchObject({ done: true, nextRank: null });
+    expect(playerFinal(s, "a").myAward?.rank).toBe(1);
+    expect(() => run(s, { type: "final/revealNext" })).toThrow("すべての順位を発表済み");
+    run(s, { type: "final/revealReset" });
+    expect(screenFinal(s).revealed).toEqual([]);
   });
 
-  it("勝者は、発表した後に「最終結果」の画面にしたときだけプレイヤーと投影用画面に送る", () => {
-    const s = endgame();
-    run(s, { type: "final/setWinners", userIds: ["b"] });
-    expect(JSON.stringify(buildPlayerView(s.state, "a"))).not.toContain("winners");
-    expect(JSON.stringify(buildScreenView(s.state))).not.toContain("winners");
-    run(s, { type: "flow/setScreen", screen: "final" });
-    // 確定しただけ（発表前）は送らない
-    expect(playerFinal(s, "b")).toEqual({ screen: "final", winners: [], amIWinner: false });
-    expect(screenFinal(s).winners).toEqual([]);
-    expect(JSON.stringify(buildPlayerView(s.state, "a")!.game)).not.toContain("名前b");
-    expect(JSON.stringify(buildScreenView(s.state).game)).not.toContain("名前b");
-    run(s, { type: "final/announce" });
-    expect(playerFinal(s, "b")).toMatchObject({ amIWinner: true, winners: [{ name: "名前b" }] });
-    expect(playerFinal(s, "a").amIWinner).toBe(false);
-    expect(screenFinal(s).winners.map((w) => w.name)).toEqual(["名前b"]);
-    expect(buildPlayerView(s.state, "a")!.rule.title).toBe("最終結果");
+  it("表彰枠を超える同点は、抽選の結果を入力するまで発表できない", () => {
+    // a〜f がすべて10枚 → 6人が1位の同点で、枠は5人
+    const s = sessionWithUsers(["a", "b", "c", "d", "e", "f"], 10);
+    run(s, { type: "flow/setScreen", screen: "final" }, { type: "final/freeze" });
+    expect(admin(s).tie).toMatchObject({ seats: 5, resolved: null });
+    expect(admin(s).tie!.candidates).toHaveLength(6);
+    expect(() => run(s, { type: "final/revealNext" })).toThrow("抽選の結果を入力");
+    expect(() => run(s, { type: "final/setTieBreak", userIds: ["a", "b"] })).toThrow("ちょうど 5 人");
+    run(s, { type: "final/setTieBreak", userIds: ["a", "b", "c", "d", "f"] });
+    expect(admin(s).awardees.map((r) => r.id)).toEqual(["a", "b", "c", "d", "f"]);
+    run(s, { type: "final/revealNext" });
+    expect(screenFinal(s).revealed).toHaveLength(5);
+    expect(screenFinal(s).done).toBe(true);
   });
 
-  it("削除されたユーザーは勝者の表示から外れる", () => {
-    const s = endgame();
-    run(s, { type: "final/setWinners", userIds: ["b", "c"] }, { type: "user/delete", userId: "c" });
-    expect(s.state.final.winners).toEqual(["b"]);
+  it("5人に満たなくてもよい（0点の人は表彰しない）", () => {
+    const s = sessionWithUsers(["a", "b", "c"], 10);
+    run(s, { type: "user/setStatus", userId: "c", status: "eliminated" }, { type: "final/freeze" });
+    expect(admin(s).awardees.map((r) => r.id)).toEqual(["a", "b"]);
   });
 
-  it("発表後は勝者を変更できず、発表を取り消すと「まもなく発表」に戻って変更できる", () => {
+  it("集計を取り消すと、発表もすべて取り消す。集計に入っている人は削除できない", () => {
     const s = endgame();
-    expect(() => run(s, { type: "final/announce" })).toThrow("先に勝者を確定");
-    run(s, { type: "flow/setScreen", screen: "final" }, { type: "final/setWinners", userIds: ["b"] }, { type: "final/announce" });
-    expect(() => run(s, { type: "final/announce" })).toThrow("発表済み");
-    expect(() => run(s, { type: "final/setWinners", userIds: ["c"] })).toThrow("発表済み");
-    run(s, { type: "final/cancelAnnounce" });
-    expect(screenFinal(s).winners).toEqual([]);
-    run(s, { type: "final/setWinners", userIds: ["c"] }, { type: "final/announce" });
-    expect(screenFinal(s).winners.map((w) => w.name)).toEqual(["名前c"]);
-    expect(() => run(s, { type: "final/cancelAnnounce" }, { type: "final/cancelAnnounce" })).toThrow("まだ発表していません");
+    run(s, { type: "final/freeze" }, { type: "final/revealNext" });
+    expect(() => run(s, { type: "user/delete", userId: "e" })).toThrow("最終集計の順位表");
+    run(s, { type: "final/unfreeze" });
+    expect(screenFinal(s)).toMatchObject({ frozen: false, revealed: [] });
   });
 
-  it("発表の機能がなかった頃の、勝者確定済みのデータは発表済みとして読み込む", () => {
+  it("操作は管理者のみ", () => {
     const s = endgame();
-    run(s, { type: "final/setWinners", userIds: ["b"] });
-    const saved = structuredClone(s.state) as unknown as { final: Record<string, unknown> };
-    expect(normalizeState(structuredClone(saved)).final.announced).toBe(false);
-    delete saved.final.announced;
-    expect(normalizeState(saved).final.announced).toBe(true);
+    expect(() => s.dispatch(player("a"), { type: "final/freeze" })).toThrow("管理者のみ");
   });
 
-  it("プレイヤーは勝者を確定・発表できない", () => {
-    const s = endgame();
-    expect(() => s.dispatch(player("a"), { type: "final/setWinners", userIds: ["a"] })).toThrow("管理者のみ");
-    expect(() => s.dispatch(player("a"), { type: "final/announce" })).toThrow("管理者のみ");
-    expect(() => s.dispatch(player("a"), { type: "final/cancelAnnounce" })).toThrow("管理者のみ");
+  it("古い形（勝者を選ぶ方式）の保存データも読める", () => {
+    const saved = JSON.parse(JSON.stringify(endgame().state));
+    saved.final = { winners: ["a"], announced: true };
+    const state = normalizeState(saved);
+    expect(state.final).toMatchObject({ includeEliminated: true, frozen: null, revealed: 0 });
   });
 });

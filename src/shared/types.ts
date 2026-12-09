@@ -19,7 +19,8 @@ export interface User {
 }
 
 /** 接続している相手の役割 */
-export type Role = "player" | "admin" | "screen";
+/** spectator = 参加者の観戦モード（中継画面と同じ公開データだけを受け取る。操作はできない） */
+export type Role = "player" | "admin" | "screen" | "spectator";
 
 /** 管理者の操作ログ1件 */
 export interface LogEntry {

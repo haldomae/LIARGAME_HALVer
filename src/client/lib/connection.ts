@@ -16,6 +16,8 @@ export interface GameConnection<V extends View> {
   /** 接続を拒否された理由（拒否されると再接続しない） */
   rejected: RejectReason | null;
   send: (command: Command) => void;
+  /** サーバーの時刻 − 端末の時刻（ms）。タイマーの残り時間の計算に使う */
+  clockOffset: number;
 }
 
 const PING_INTERVAL = 25_000;
@@ -29,6 +31,7 @@ export function useGameConnection<V extends View>(query: Record<string, string> 
   const [view, setView] = useState<V | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rejected, setRejected] = useState<RejectReason | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const queryKey = query ? new URLSearchParams(query).toString() : null;
 
@@ -51,7 +54,11 @@ export function useGameConnection<V extends View>(query: Record<string, string> 
       };
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ServerMessage;
-        if (msg.type === "view") setView(msg.view as V);
+        if (msg.type === "view") {
+          setView(msg.view as V);
+          // 届くまでの時間の分だけ少しずれるが、タイマーの表示には十分
+          if (typeof msg.at === "number") setClockOffset(msg.at - Date.now());
+        }
         else if (msg.type === "error") setError(msg.message);
         else if (msg.type === "rejected") {
           stopped = true;
@@ -102,5 +109,5 @@ export function useGameConnection<V extends View>(query: Record<string, string> 
     ws.send(JSON.stringify({ type: "command", command } satisfies ClientMessage));
   }, []);
 
-  return { status, view, error, rejected, send };
+  return { status, view, error, rejected, send, clockOffset };
 }

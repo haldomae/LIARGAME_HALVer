@@ -11,7 +11,11 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
   return (
     <div className="nr-game">
       <ScreenTitle title="密輸ゲーム" aside={me.status === "eliminated" ? <EliminatedTag /> : undefined} />
-      <StatusRow label={PHASE_LABEL[game.phase]} live={game.phase === "playing"} />
+      <StatusRow
+        label={PHASE_LABEL[game.phase]}
+        live={game.phase === "playing"}
+        right={game.battles.total > 0 ? `第${game.battles.total}戦まで${game.battles.extra ? "（延長戦）" : ""}` : undefined}
+      />
       <p className="nr-meta">
         <span className="nr-label">所属</span>
         {myGroup ? myGroup.name : "観戦中"}

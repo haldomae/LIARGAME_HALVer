@@ -1,6 +1,9 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
+import type { NoticeView, PublishedRanking, TimerView } from "../../shared/views";
+import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
+import { createMissionState, type MissionState } from "./core/missions";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -11,6 +14,8 @@ export interface MedalState {
   initialCount: number;
   /** holder → owner → 枚数（0枚のものは持たない） */
   holdings: Record<UserId, Record<UserId, number>>;
+  /** 管理者が公開した時点のメダルランキング（中継画面・観戦モードにはこれだけを出す）。未公開なら null */
+  published: PublishedRanking | null;
 }
 
 export interface RootState {
@@ -20,6 +25,14 @@ export interface RootState {
   /** 表示順（作成順） */
   userOrder: UserId[];
   medals: MedalState;
+  /** 得点のルール（有効メダル枚数制／ポイント制） */
+  scoring: ScoringSettings;
+  /** シークレットミッション（任意機能。初期値は OFF） */
+  missions: MissionState;
+  /** タイマー（なければ null） */
+  timer: TimerView | null;
+  /** 待機・休憩・移動の案内（なければ null） */
+  notice: NoticeView | null;
   screen: ScreenId;
   /** 画面ごとのルールの文章（管理者が書き換えられる） */
   rules: Record<ScreenId, RuleText>;
@@ -34,7 +47,11 @@ export function createInitialState(): RootState {
     schemaVersion: 1,
     users: {},
     userOrder: [],
-    medals: { initialCount: 10, holdings: {} },
+    medals: { initialCount: 10, holdings: {}, published: null },
+    scoring: structuredClone(DEFAULT_SCORING),
+    missions: createMissionState(),
+    timer: null,
+    notice: null,
     screen: "waiting",
     rules: structuredClone(DEFAULT_RULES),
     game1: createGame1State(),
@@ -80,6 +97,8 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
+    scoring: { ...init.scoring, ...s.scoring, grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
+    missions: { ...init.missions, ...s.missions },
     rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: {
       ...init.game1,
@@ -89,13 +108,14 @@ export function normalizeState(saved: unknown): RootState {
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない
       announcement: s.game1?.announcement ?? null,
     },
-    game2: { ...init.game2, ...s.game2 },
-    game3: { ...init.game3, ...s.game3 },
-    final: {
-      ...init.final,
-      ...s.final,
-      // 同じく、確定済みの最終的な勝者は発表済みとして扱う
-      announced: s.final?.announced ?? (s.final?.winners?.length ?? 0) > 0,
+    game2: { ...init.game2, ...s.game2, settings: { ...init.game2.settings, ...s.game2?.settings } },
+    game3: {
+      ...init.game3,
+      ...s.game3,
+      // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
+      settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
+    // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
+    final: { ...init.final, ...s.final },
   };
 }

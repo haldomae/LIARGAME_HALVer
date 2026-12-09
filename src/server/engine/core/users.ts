@@ -32,14 +32,19 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
     }
     case "user/delete": {
       if (!draft.users[cmd.userId]) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
+      if (draft.final.frozen?.some((r) => r.id === cmd.userId)) {
+        throw new GameError("最終集計の順位表に入っている人は削除できません。先に最終集計を取り消してください");
+      }
       const name = userName(draft, cmd.userId);
       delete draft.users[cmd.userId];
       draft.userOrder = draft.userOrder.filter((id) => id !== cmd.userId);
       // 本人の保有分と、他の人が持っている本人のメダルを消す
       delete draft.medals.holdings[cmd.userId];
+      delete draft.missions.assignments[cmd.userId];
+      delete draft.missions.achievements[cmd.userId];
+      // 公開済みのランキングからも消す（順位は公開した時点のまま）
+      if (draft.medals.published) draft.medals.published.entries = draft.medals.published.entries.filter((r) => r.userId !== cmd.userId);
       for (const map of Object.values(draft.medals.holdings)) delete map[cmd.userId];
-      draft.final.winners = draft.final.winners.filter((id) => id !== cmd.userId);
-      if (draft.final.winners.length === 0) draft.final.announced = false;
       return `ユーザー「${name}」（${cmd.userId}）を削除`;
     }
     case "user/setStatus": {

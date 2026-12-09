@@ -22,6 +22,8 @@ import type { GameModule } from "./types";
 /** 1ターンの結果（保存用。名前ではなくIDで持つ） */
 export interface Game3TurnResult {
   turn: number;
+  /** 再投票の結果か */
+  revote?: boolean;
   question: string;
   yes: number;
   no: number;
@@ -44,10 +46,14 @@ export interface Game3State {
   results: Game3TurnResult[];
   /** 管理者が確定した勝ち残りの人（未確定なら空） */
   survivors: UserId[];
+  /** 勝ち残りを確定したか（0人で確定した場合と、未確定を見分けるため） */
+  settled: boolean;
+  /** 今の投票が再投票か（ターン数には数えない） */
+  revote: boolean;
 }
 
 export function createGame3State(): Game3State {
-  return { phase: "setup", turn: 0, totalTurns: 0, ownerId: null, question: "", answers: {}, results: [], survivors: [] };
+  return { phase: "setup", turn: 0, totalTurns: 0, ownerId: null, question: "", answers: {}, results: [], survivors: [], settled: false, revote: false };
 }
 
 const MAX_QUESTION_LENGTH = 200;
@@ -84,6 +90,7 @@ function questionIsPublic(phase: Game3Phase): boolean {
 function resultView(state: RootState, r: Game3TurnResult): Game3ResultView {
   return {
     turn: r.turn,
+    revote: r.revote ?? false,
     question: r.question,
     yes: r.yes,
     no: r.no,
@@ -107,11 +114,23 @@ function myOutcome(userId: UserId, r: Game3TurnResult): Game3MyOutcome {
   return mine === r.majority ? "majority" : "minority";
 }
 
-/** 勝ち残った人の名前。確定して終了したときだけ見せる */
+/** 勝ち残った人の名前。確定して終了したときだけ見せる（0人で確定したときは空の一覧） */
 function survivorNames(state: RootState): string[] | null {
   const g = state.game3;
-  if (g.phase !== "finished" || g.survivors.length === 0) return null;
+  if (g.phase !== "finished" || !g.settled) return null;
   return g.survivors.map((id) => userName(state, id));
+}
+
+/** 勝ち残り（有効）の人数 */
+function activeCount(state: RootState): number {
+  return state.userOrder.filter((id) => state.users[id]?.status === "active").length;
+}
+
+/** 再投票を始められるか：今のターンの結果が無効で、そのターンでまだ再投票していない */
+function canRevote(state: RootState): boolean {
+  const g = state.game3;
+  const last = g.results.at(-1);
+  return g.phase === "result" && !!last && last.turn === g.turn && last.majority === null && !g.revote;
 }
 
 export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, Game3AdminView> = {
@@ -160,6 +179,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
           throw new GameError(`設定したターン数（${g.totalTurns}）に達しています。続ける場合はターン数を増やしてください`);
         }
         g.turn += 1;
+        g.revote = false;
         g.question = "";
         g.answers = {};
         g.phase = "question";
@@ -191,18 +211,30 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
             }
           }
         }
-        g.results.push({ turn: g.turn, question: g.question, yes, no, majority, eliminated, answers: { ...g.answers } });
+        g.results.push({ turn: g.turn, revote: g.revote, question: g.question, yes, no, majority, eliminated, answers: { ...g.answers } });
         g.phase = "result";
         return majority === null
           ? `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。${voidReason({ yes, no })}のため無効`
           : `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。多数派（${ANSWER_LABEL[majority]}）の ${eliminated.length} 人が敗退`;
       }
+      case "game3/revote": {
+        const last = g.results.at(-1);
+        if (g.phase !== "result" || !last || last.turn !== g.turn) throw new GameError("結果の発表後に再投票できます");
+        if (last.majority !== null) throw new GameError("このターンは有効なので、再投票はできません");
+        if (g.revote) throw new GameError("再投票は1ターンにつき1回までです。次のターンに進んでください");
+        g.revote = true;
+        g.answers = {};
+        g.phase = "voting";
+        return `少数決 ターン${g.turn} の再投票を開始（ターン数には数えない）`;
+      }
       case "game3/setPhase":
         g.phase = cmd.phase;
+        if (cmd.phase !== "finished") g.settled = false;
         return `少数決のフェーズを ${cmd.phase} に変更`;
       case "game3/settle": {
         if (g.phase === "voting" || g.phase === "closed") throw new GameError("投票中のターンがあります。先に締め切って結果を発表してください");
-        if (!Array.isArray(cmd.survivors) || cmd.survivors.length === 0) throw new GameError("勝ち残った人を1人以上選んでください");
+        // 勝ち残りが0人になった場合も、空のまま確定できる
+        if (!Array.isArray(cmd.survivors)) throw new GameError("勝ち残った人を選んでください");
         for (const id of cmd.survivors) {
           if (!draft.users[id]) throw new GameError(`ユーザー「${id}」は存在しません`);
         }
@@ -220,8 +252,11 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
           }
         }
         g.survivors = draft.userOrder.filter((id) => survivors.has(id));
+        g.settled = true;
         g.phase = "finished";
-        return `少数決を終了し、勝ち残りを確定：${g.survivors.map((id) => userName(draft, id)).join("、")}`;
+        return g.survivors.length === 0
+          ? "少数決を終了し、勝ち残りなし（0人）で確定"
+          : `少数決を終了し、勝ち残りを確定：${g.survivors.map((id) => userName(draft, id)).join("、")}`;
       }
     }
   },
@@ -237,6 +272,8 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       totalTurns: g.totalTurns,
       ownerName: g.ownerId === null ? null : userName(state, g.ownerId),
       isOwner,
+      revote: g.revote,
+      activeCount: activeCount(state),
       question: questionIsPublic(g.phase) || isOwner ? g.question || null : null,
       myAnswer: g.answers[userId] ?? null,
       canAnswer: g.phase === "voting",
@@ -257,6 +294,9 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       turn: g.turn,
       totalTurns: g.totalTurns,
       ownerName: g.ownerId === null ? null : userName(state, g.ownerId),
+      revote: g.revote,
+      activeCount: activeCount(state),
+      history: g.results.map((r) => resultView(state, r)),
       question: questionIsPublic(g.phase) ? g.question || null : null,
       progress: progress(state),
       result: r ? resultView(state, r) : null,
@@ -272,6 +312,9 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       turn: g.turn,
       totalTurns: g.totalTurns,
       ownerId: g.ownerId,
+      revote: g.revote,
+      canRevote: canRevote(state),
+      activeCount: activeCount(state),
       question: g.question,
       yes,
       no,
