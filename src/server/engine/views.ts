@@ -1,9 +1,10 @@
 // 役割ごとの画面データを作る。ここで「その人に見せてよい情報」だけを選ぶ
 import { DEFAULT_RULES } from "../../shared/rules";
 import type { ScreenId, UserId } from "../../shared/types";
-import type { AdminView, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
+import type { AdminView, MedalEntry, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
 import { medalEntries, validMedalCount } from "./core/medals";
+import { gradeOf, gradeValue, scoreBreakdown } from "./core/scoring";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
 import { game3 } from "./games/game3";
@@ -60,6 +61,16 @@ function screenGameView(state: RootState): ScreenGameView {
   }
 }
 
+/** 自分の保有メダル。ポイント制のときはグレードと価値も付ける（どちらも発表済みの結果から決まる） */
+function playerMedals(state: RootState, userId: UserId): MedalEntry[] {
+  const entries = medalEntries(state, userId);
+  if (state.scoring.mode !== "points") return entries;
+  return entries.map((m) => {
+    const grade = gradeOf(state, m.ownerId);
+    return { ...m, grade, value: gradeValue(state.scoring, grade) };
+  });
+}
+
 /** ユーザーが存在しなければ null */
 export function buildPlayerView(state: RootState, userId: UserId): PlayerView | null {
   const me = state.users[userId];
@@ -68,7 +79,8 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     role: "player",
     me,
     screen: state.screen,
-    medals: medalEntries(state, userId),
+    medals: playerMedals(state, userId),
+    score: state.scoring.mode === "points" ? scoreBreakdown(state, userId) : null,
     rule: state.rules[state.screen],
     game: playerGameView(state, userId),
     timer: state.timer,
@@ -105,6 +117,7 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
     logs: session.data.logs.slice(-50).reverse(),
     canUndo: session.canUndo,
     undoTarget: session.undoTarget,
+    scoring: state.scoring,
     timer: state.timer,
     notice: state.notice,
     operators: [...operators],

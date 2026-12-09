@@ -2,6 +2,7 @@
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
 import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
+import type { MedalGrade, ScoreBreakdown, ScoringSettings } from "./scoring";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
 import type { Game2AdminView, Game2PlayerView, Game2ScreenView } from "./games/game2";
@@ -14,6 +15,10 @@ export interface MedalEntry {
   count: number;
   /** 持ち主が敗退していれば false（グレーアウト表示） */
   valid: boolean;
+  /** グレード（ポイント制のときだけ。発行者の発表済みの勝ち残り状況で決まる） */
+  grade?: MedalGrade;
+  /** 1枚の価値（ポイント制のときだけ） */
+  value?: number;
 }
 
 export interface WaitingView {
@@ -65,6 +70,8 @@ export interface PlayerView {
   screen: ScreenId;
   /** 右上ボタンで見るメダル一覧（0枚の種類は含めない） */
   medals: MedalEntry[];
+  /** 自分の得点の内訳（ポイント制のときだけ。枚数制では null） */
+  score: ScoreBreakdown | null;
   /** 右上ボタンで見る、今の画面のルール */
   rule: RuleText;
   game: PlayerGameView;
@@ -127,6 +134,8 @@ export interface AdminView {
   rules: Record<ScreenId, RuleText & { edited: boolean }>;
   logs: LogEntry[];
   canUndo: boolean;
+  /** 得点のルール */
+  scoring: ScoringSettings;
   /** 「取り消す」で戻る操作（確認ダイアログに出す）。取り消せないときは null */
   undoTarget: LogEntry | null;
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */

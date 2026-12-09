@@ -581,3 +581,12 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-medal-row { align-items: center; }
 .noir .nr-medal-total { align-items: center; }
 .noir .nr-medal-total-coin { margin-right: auto; }
+
+/* ポイント制：グレードの表示 */
+.noir .nr-medal-total { flex-wrap: wrap; }
+.noir .nr-medal-breakdown { flex-basis: 100%; font-size: 12px; color: var(--ivory-dim); text-align: right; }
+.noir .nr-grade { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; font-size: 10px; letter-spacing: .1em; vertical-align: 2px; }
+.noir .nr-grade.is-standard { color: #9fb0c5; }
+.noir .nr-grade.is-bronze { color: #d49a68; }
+.noir .nr-grade.is-silver { color: #d6dbe1; }
+.noir .nr-grade.is-gold { color: var(--gold-bright); }

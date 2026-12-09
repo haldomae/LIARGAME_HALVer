@@ -1,5 +1,6 @@
 // サーバーへ送る操作（コマンド）の一覧
 // type は「分類/操作名」。分類ごとにサーバー側の担当モジュールへ振り分けられる
+import type { ScoringSettings } from "./scoring";
 import type { FinalCommand } from "./final";
 import type { GameId, ScreenId, UserId, UserStatus } from "./types";
 import type { Game1Command } from "./games/game1";
@@ -34,6 +35,12 @@ export type MedalCommand =
   | { type: "medal/publishRanking" }
   /** 公開したランキングを非公開に戻す */
   | { type: "medal/unpublishRanking" };
+
+export type ScoringCommand =
+  /** 得点のルールを変える（固定中は変更できない） */
+  | { type: "scoring/set"; settings: Omit<ScoringSettings, "locked"> }
+  /** 得点のルールを本番用に固定する／固定を解除する */
+  | { type: "scoring/lock"; locked: boolean };
 
 export type FlowCommand =
   /** 全員の画面を切り替える */
@@ -102,6 +109,7 @@ export type Command =
   | MedalCommand
   | FlowCommand
   | RuleCommand
+  | ScoringCommand
   | FinalCommand
   | ResetCommand
   | AdminCommand

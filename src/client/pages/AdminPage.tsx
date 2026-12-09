@@ -5,6 +5,7 @@ import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2BattleResult, Game2GroupNo } from "../../shared/games/game2";
 import { formatYen, parseYen } from "../../shared/money";
+import { GRADE_LABELS, type BonusKind } from "../../shared/scoring";
 import { GAME3_END_THRESHOLD, voidReason } from "../../shared/games/game3";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
@@ -108,6 +109,7 @@ const TABS = [
   { id: "game2", label: "密輸ゲーム", icon: "💰", group: "ゲーム" },
   { id: "game3", label: "少数決", icon: "⚖️", group: "ゲーム" },
   { id: "final", label: "最終結果", icon: "🏆", group: "ゲーム" },
+  { id: "scoring", label: "得点ルール", icon: "🧮", group: "設定" },
   { id: "rules", label: "ルール", icon: "📖", group: "設定" },
   { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
   { id: "reset", label: "リセット", icon: "⚠️", group: "設定" },
@@ -327,6 +329,7 @@ function AdminBody(props: {
       )}
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "ops" && <OpsSection view={view} send={send} clockOffset={props.clockOffset} />}
+      {tab === "scoring" && <ScoringSection view={view} send={send} />}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
           <table>
@@ -518,6 +521,105 @@ function AnnouncePanel(props: {
       {announced && props.cancelBlockedReason && <span className="invalid-text announce-blocked">{props.cancelBlockedReason}</span>}
       <span className="announce-note">{props.note}</span>
     </div>
+  );
+}
+
+const BONUS_LABELS: Record<BonusKind, string> = {
+  none: "ボーナスなし",
+  fixed: "他人が発行したメダル1枚ごとに固定ポイントを足す",
+  multiplier: "他人が発行したメダルの価値を倍にする",
+  collection: "違う発行者のメダルを1種類集めるごとにポイントを足す",
+};
+
+/** 得点のルール（有効メダル枚数制／メダル価値・ポイント制）。リハーサルで調整し、本番前に固定する */
+function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
+  const cur = view.scoring;
+  const [form, setForm] = useState(() => ({
+    mode: cur.mode,
+    grades: { ...cur.grades },
+    bonus: { ...cur.bonus },
+    missionPoints: cur.missionPoints,
+  }));
+  const num = (v: string) => (v === "" ? 0 : Number(v));
+  const locked = cur.locked;
+  const points = form.mode === "points";
+  return (
+    <Section title="得点ルール（最終順位の集計方式）">
+      <div className={`announce ${locked ? "is-done" : "is-pending"}`}>
+        <span className="announce-state">
+          現在：{cur.mode === "count" ? "有効メダル枚数制" : "メダル価値・ポイント制"}
+          {cur.mode === "points" && `（ボーナス：${BONUS_LABELS[cur.bonus.kind]}）`}
+          {locked ? "・本番用に固定中" : "・調整中"}
+        </span>
+        <button
+          className={locked ? "" : "primary announce-btn"}
+          onClick={() =>
+            confirm(locked ? "得点ルールの固定を解除しますか？" : "今の得点ルールを本番用に固定しますか？（固定中は変更できません）") &&
+            send({ type: "scoring/lock", locked: !locked })
+          }
+        >
+          {locked ? "固定を解除" : "本番用に固定"}
+        </button>
+        <span className="announce-note">
+          初期値は有効メダル枚数制（交換ボーナスなし）です。ポイント制をやめれば、従来どおり有効なメダルの枚数で順位が決まります。リハーサルで調整し、本番開始前に固定してください。
+        </span>
+      </div>
+      <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
+        <div>
+          集計方式：
+          <label>
+            <input type="radio" name="scoring-mode" checked={form.mode === "count"} onChange={() => setForm({ ...form, mode: "count" })} />
+            有効メダル枚数制（有効なメダル1枚＝1点）
+          </label>
+          <label>
+            <input type="radio" name="scoring-mode" checked={form.mode === "points"} onChange={() => setForm({ ...form, mode: "points" })} />
+            メダル価値・ポイント制
+          </label>
+        </div>
+        {points && (
+          <>
+            <p className="muted">グレードは、メダルの発行者の勝ち残り状況で決まります（今持っている人ではありません）。発行者が敗退したメダルは0点です。</p>
+            <div className="grid2">
+              {(["standard", "bronze", "silver", "gold"] as const).map((g) => (
+                <label key={g}>
+                  {GRADE_LABELS[g]}（{{ standard: "ゲーム開始時", bronze: "英雄ゲーム突破", silver: "密輸ゲーム突破", gold: "少数決突破" }[g]}）
+                  <input type="number" step="0.5" value={form.grades[g]} onChange={(e) => setForm({ ...form, grades: { ...form.grades, [g]: num(e.target.value) } })} />
+                </label>
+              ))}
+            </div>
+            <div>
+              交換ボーナス：
+              <select value={form.bonus.kind} onChange={(e) => setForm({ ...form, bonus: { ...form.bonus, kind: e.target.value as BonusKind } })}>
+                {(Object.keys(BONUS_LABELS) as BonusKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {BONUS_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              {form.bonus.kind !== "none" && (
+                <>
+                  ｜数値 <input type="number" step="0.5" value={form.bonus.value} onChange={(e) => setForm({ ...form, bonus: { ...form.bonus, value: num(e.target.value) } })} style={{ width: 70 }} />
+                  {form.bonus.kind === "multiplier" ? "倍" : "点"}
+                  ｜上限 <input type="number" value={form.bonus.cap} onChange={(e) => setForm({ ...form, bonus: { ...form.bonus, cap: num(e.target.value) } })} style={{ width: 70 }} />
+                  点（0 は上限なし）
+                </>
+              )}
+            </div>
+            <p className="muted">
+              ボーナスは「今持っているメダル」から計算するので、同じメダルを何度交換しても増えません。無効なメダルにはボーナスを付けません。上限を設けると、交換だけで順位が決まるのを防げます。
+            </p>
+            <div>
+              ミッション達成の報酬：
+              <input type="number" step="0.5" value={form.missionPoints} onChange={(e) => setForm({ ...form, missionPoints: num(e.target.value) })} style={{ width: 70 }} />
+              点（0 なら称号のみ。シークレットミッションが ON のときだけ）
+            </div>
+          </>
+        )}
+        <button className="primary" onClick={() => confirm("この得点ルールに変更しますか？") && send({ type: "scoring/set", settings: form })}>
+          この内容で設定
+        </button>
+      </fieldset>
+    </Section>
   );
 }
 

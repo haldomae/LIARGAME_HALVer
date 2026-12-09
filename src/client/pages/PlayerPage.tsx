@@ -2,7 +2,8 @@
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
 import { useCallback, useEffect, useState } from "react";
 import type { Command } from "../../shared/commands";
-import type { PlayerView, ScreenView } from "../../shared/views";
+import { GRADE_LABELS } from "../../shared/scoring";
+import type { MedalEntry, PlayerView, ScreenView } from "../../shared/views";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 import { FinalScreen } from "../player/FinalScreen";
@@ -11,7 +12,7 @@ import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
 import { LoginScreen } from "../player/LoginScreen";
-import { MedalCoin } from "../player/MedalCoin";
+import { MedalCoin, type CoinTone } from "../player/MedalCoin";
 import { SpectatorView } from "../player/SpectatorView";
 import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
@@ -93,11 +94,18 @@ export function PlayerPage() {
             // 保有枚数は上に固定し、一覧だけをスクロールする
             <div className="nr-medal-total">
               <MedalCoin tone="gold" size={52} label="メダルを回す" />
-              <span className="nr-label nr-medal-total-coin">有効なメダルの合計</span>
+              <span className="nr-label nr-medal-total-coin">{view.score ? "あなたの得点" : "有効なメダルの合計"}</span>
               <span className="nr-medal-total-no">
-                {view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
-                <small>枚</small>
+                {view.score ? view.score.total : view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
+                <small>{view.score ? "点" : "枚"}</small>
               </span>
+              {view.score && (
+                <span className="nr-medal-breakdown">
+                  メダル {view.score.base}
+                  {view.score.bonus > 0 && `＋交換ボーナス ${view.score.bonus}`}
+                  {view.score.mission > 0 && `＋ミッション ${view.score.mission}`}
+                </span>
+              )}
             </div>
           }
         >
@@ -108,10 +116,15 @@ export function PlayerPage() {
             <ul className="nr-medal-list">
               {view.medals.map((m) => (
                 <li key={m.ownerId} className={`nr-medal-row ${m.valid ? "" : "is-invalid"}`}>
-                  <MedalCoin tone={m.valid ? "gold" : "invalid"} size={40} label={m.valid ? `${m.ownerName}のメダルを回す` : `${m.ownerName}のメダル（無効）`} />
+                  <MedalCoin tone={coinTone(m)} size={40} label={m.valid ? `${m.ownerName}のメダルを回す` : `${m.ownerName}のメダル（無効）`} />
                   <span className="nr-medal-name">
                     {m.ownerName}
                     <small>のメダル</small>
+                    {m.grade && m.valid && (
+                      <span className={`nr-grade is-${m.grade}`}>
+                        {GRADE_LABELS[m.grade]}・{m.value}点
+                      </span>
+                    )}
                   </span>
                   {!m.valid && <span className="nr-medal-invalid">無効</span>}
                   <span className="nr-medal-count">
@@ -132,6 +145,12 @@ export function PlayerPage() {
       )}
     </NoirShell>
   );
+}
+
+/** メダルの色：枚数制では有効はすべてゴールド。ポイント制ではグレードの色 */
+function coinTone(m: MedalEntry): CoinTone {
+  if (!m.valid) return "invalid";
+  return m.grade && m.grade !== "invalid" ? m.grade : "gold";
 }
 
 /** ルール確認を出す画面か。ゲーム中だけ出し、待機画面・最終結果では出さない */

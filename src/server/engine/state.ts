@@ -2,6 +2,8 @@
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
 import type { NoticeView, PublishedRanking, TimerView } from "../../shared/views";
+import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
+import { createMissionState, type MissionState } from "./core/missions";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -23,6 +25,10 @@ export interface RootState {
   /** 表示順（作成順） */
   userOrder: UserId[];
   medals: MedalState;
+  /** 得点のルール（有効メダル枚数制／ポイント制） */
+  scoring: ScoringSettings;
+  /** シークレットミッション（任意機能。初期値は OFF） */
+  missions: MissionState;
   /** タイマー（なければ null） */
   timer: TimerView | null;
   /** 待機・休憩・移動の案内（なければ null） */
@@ -42,6 +48,8 @@ export function createInitialState(): RootState {
     users: {},
     userOrder: [],
     medals: { initialCount: 10, holdings: {}, published: null },
+    scoring: structuredClone(DEFAULT_SCORING),
+    missions: createMissionState(),
     timer: null,
     notice: null,
     screen: "waiting",
@@ -89,6 +97,8 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
+    scoring: { ...init.scoring, ...s.scoring, grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
+    missions: { ...init.missions, ...s.missions },
     rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: {
       ...init.game1,
