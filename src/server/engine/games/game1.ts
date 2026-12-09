@@ -19,7 +19,7 @@ import {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
 import { GameError } from "../errors";
-import { avatarOf, userName, type RootState } from "../state";
+import { userName, type RootState } from "../state";
 import type { GameModule } from "./types";
 
 export interface Game1State {
@@ -149,7 +149,6 @@ function rankEntry(state: RootState, id: UserId, winners: ReadonlySet<UserId>): 
     lastTurn: lastTurn(state, id),
     total: total(state, id),
     winner: winners.has(id),
-    avatar: avatarOf(state, id),
   };
 }
 
@@ -200,7 +199,7 @@ function progress(state: RootState, room: Game1RoomNo): Game1Progress | null {
 }
 
 function member(state: RootState, id: UserId): Game1Member {
-  return { id, name: state.users[id]?.name ?? id, avatar: avatarOf(state, id) };
+  return { id, name: state.users[id]?.name ?? id };
 }
 
 /** 投票中に部屋を移ったユーザーの、今のターンの投票と、その人への投票を取り消す */

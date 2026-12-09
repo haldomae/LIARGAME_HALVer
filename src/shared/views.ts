@@ -2,7 +2,7 @@
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
 import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
-import type { AvatarRef, LogEntry, ScreenId, User, UserId } from "./types";
+import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
 import type { Game2AdminView, Game2PlayerView, Game2ScreenView } from "./games/game2";
 import type { Game3AdminView, Game3PlayerView, Game3ScreenView } from "./games/game3";
@@ -39,7 +39,6 @@ export interface MedalRankingEntry {
   userId: UserId;
   name: string;
   validCount: number;
-  avatar: AvatarRef;
 }
 
 export interface ScreenView {

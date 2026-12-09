@@ -7,16 +7,6 @@ export type ScreenId = "waiting" | "game1" | "game2" | "game3" | "final";
 
 export type GameId = "game1" | "game2" | "game3";
 
-/**
- * プロフィール画像
- * - seed：自動生成のアバターの番号（ユーザーごとに重複しない。作成時にサーバーが付ける）
- * - photo：管理者が設定した画像の番号（推測できない文字列。/avatar/<photo> で取得する）。未設定なら null
- */
-export interface AvatarRef {
-  seed: number;
-  photo: string | null;
-}
-
 /** active = 有効 / eliminated = 敗退（メダルが無効になる） */
 export type UserStatus = "active" | "eliminated";
 
@@ -26,7 +16,6 @@ export interface User {
   status: UserStatus;
   /** どこで敗退したか。manual は管理者の手動操作 */
   eliminatedIn: GameId | "manual" | null;
-  avatar: AvatarRef;
 }
 
 /** 接続している相手の役割 */

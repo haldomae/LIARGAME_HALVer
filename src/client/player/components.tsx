@@ -1,8 +1,6 @@
 // 参加者画面（ANALOG NOIR）の再利用部品
 // 見た目だけを担当する。表示するデータはサーバーから届いたものだけで、判定や計算はしない
 import { useEffect, type ReactNode } from "react";
-import type { AvatarRef } from "../../shared/types";
-import { Avatar } from "../avatar/Avatar";
 import type { ConnectionStatus } from "../lib/connection";
 import { NoiseLayer } from "./NoiseLayer";
 import { Corners, HgtLogo, Lotus } from "./Ornament";
@@ -50,16 +48,13 @@ export function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
   );
 }
 
-/** 参加者のプロフィール：画像・名前・ID・敗退表示 */
-export function ParticipantStrip({ name, id, eliminated, avatar }: { name: string; id: string; eliminated: boolean; avatar: AvatarRef }) {
+/** 参加者名・ID・敗退表示 */
+export function ParticipantStrip({ name, id, eliminated }: { name: string; id: string; eliminated: boolean }) {
   return (
     <div className="nr-participant">
-      <div className="nr-participant-main">
-        <Avatar avatar={avatar} className="nr-participant-av" />
-        <div>
-          <p className="nr-label">参加者</p>
-          <p className="nr-participant-name">{name}</p>
-        </div>
+      <div>
+        <p className="nr-label">参加者</p>
+        <p className="nr-participant-name">{name}</p>
       </div>
       <div className="nr-participant-side">
         {eliminated && <EliminatedTag />}

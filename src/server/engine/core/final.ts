@@ -4,7 +4,7 @@ import type { FinalAdminView, FinalCandidate, FinalCommand, FinalPlayerView, Fin
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
-import { avatarOf, userName, type RootState } from "../state";
+import { userName, type RootState } from "../state";
 import { isMedalValid, validMedalCount } from "./medals";
 
 export interface FinalState {
@@ -21,7 +21,7 @@ export function createFinalState(): FinalState {
 function winnerViews(state: RootState): FinalWinner[] {
   return state.final.winners
     .filter((id) => state.users[id])
-    .map((id) => ({ id, name: userName(state, id), validCount: validMedalCount(state, id), avatar: avatarOf(state, id) }));
+    .map((id) => ({ id, name: userName(state, id), validCount: validMedalCount(state, id) }));
 }
 
 /** 参加者・投影用画面に見せてよい勝者（発表前は空） */
@@ -32,13 +32,7 @@ function announcedWinnerViews(state: RootState): FinalWinner[] {
 /** 有効なメダルを1枚以上持っている人を、多い順に並べる（同数は同順位） */
 export function finalCandidates(state: RootState): FinalCandidate[] {
   const rows = state.userOrder
-    .map((id) => ({
-      id,
-      name: userName(state, id),
-      validCount: validMedalCount(state, id),
-      active: state.users[id]?.status === "active",
-      avatar: avatarOf(state, id),
-    }))
+    .map((id) => ({ id, name: userName(state, id), validCount: validMedalCount(state, id), active: state.users[id]?.status === "active" }))
     .filter((r) => r.validCount > 0)
     .sort((a, b) => b.validCount - a.validCount);
   return rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.validCount === r.validCount) + 1 }));

@@ -114,7 +114,7 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
     case "waiting":
       return (
         <>
-          <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} avatar={view.me.avatar} />
+          <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} />
           <WaitingScreen />
         </>
       );

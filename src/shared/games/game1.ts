@@ -1,6 +1,6 @@
 // ゲーム1：英雄ゲーム の共有型（コマンドと画面データ）
 // ※ 部屋の再編成（得票順で組み直す）はルールが未決定のため、まだコマンドを用意していない
-import type { AvatarRef, UserId } from "../types";
+import type { UserId } from "../types";
 
 export type Game1RoomNo = 0 | 1 | 2;
 /** 基本の投票権（管理者が人ごとに設定していない人に配る票数） */
@@ -67,7 +67,6 @@ export interface Game1RankEntry {
   total: number;
   /** 勝者か。参加者・投影用画面では、発表するまで常に false */
   winner: boolean;
-  avatar: AvatarRef;
 }
 
 /** 部屋の投票の進み具合（誰が投票したかは含めない） */
@@ -79,7 +78,6 @@ export interface Game1Progress {
 export interface Game1Member {
   id: UserId;
   name: string;
-  avatar: AvatarRef;
 }
 
 export interface Game1PlayerView {

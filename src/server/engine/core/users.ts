@@ -5,9 +5,6 @@ import { GameError } from "../errors";
 import { userName, type RootState } from "../state";
 import { setCount } from "./medals";
 
-/** 画像の番号の形式（推測できない32桁の16進数） */
-export const PHOTO_ID = /^[0-9a-f]{32}$/;
-
 export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserCommand): string {
   requireAdmin(actor);
   switch (cmd.type) {
@@ -27,7 +24,7 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       }
       for (const u of cmd.users) {
         const id = u.id.trim();
-        draft.users[id] = { id, name: u.name.trim() || id, status: "active", eliminatedIn: null, avatar: { seed: draft.nextAvatarSeed++, photo: null } };
+        draft.users[id] = { id, name: u.name.trim() || id, status: "active", eliminatedIn: null };
         draft.userOrder.push(id);
         setCount(draft, id, id, draft.medals.initialCount);
       }
@@ -44,14 +41,6 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       draft.final.winners = draft.final.winners.filter((id) => id !== cmd.userId);
       if (draft.final.winners.length === 0) draft.final.announced = false;
       return `ユーザー「${name}」（${cmd.userId}）を削除`;
-    }
-    case "user/setPhoto": {
-      // 画像の本体は Durable Object がアップロードを受け取って保存する。ここでは番号の付け替えだけを行う
-      const user = draft.users[cmd.userId];
-      if (!user) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
-      if (cmd.photo !== null && !PHOTO_ID.test(cmd.photo)) throw new GameError("画像の指定が正しくありません");
-      user.avatar = { ...user.avatar, photo: cmd.photo };
-      return cmd.photo ? `${user.name} のプロフィール画像を設定` : `${user.name} のプロフィール画像を削除（自動生成のアバターに戻す）`;
     }
     case "user/setStatus": {
       const user = draft.users[cmd.userId];

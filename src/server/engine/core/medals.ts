@@ -4,7 +4,7 @@ import type { UserId } from "../../../shared/types";
 import type { MedalEntry, MedalRankingEntry } from "../../../shared/views";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
-import { avatarOf, userName, type RootState } from "../state";
+import { userName, type RootState } from "../state";
 
 export function getCount(state: RootState, holder: UserId, owner: UserId): number {
   return state.medals.holdings[holder]?.[owner] ?? 0;
@@ -44,7 +44,7 @@ export function validMedalCount(state: RootState, holder: UserId): number {
 
 export function medalRanking(state: RootState, limit = 10): MedalRankingEntry[] {
   return state.userOrder
-    .map((id) => ({ userId: id, name: state.users[id]?.name ?? id, validCount: validMedalCount(state, id), avatar: avatarOf(state, id) }))
+    .map((id) => ({ userId: id, name: state.users[id]?.name ?? id, validCount: validMedalCount(state, id) }))
     .sort((a, b) => b.validCount - a.validCount)
     .slice(0, limit);
 }

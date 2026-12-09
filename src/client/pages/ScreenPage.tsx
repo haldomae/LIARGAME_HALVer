@@ -8,7 +8,6 @@ import type { Game2Phase, Game2ScreenView } from "../../shared/games/game2";
 import type { Game3Phase, Game3ScreenView } from "../../shared/games/game3";
 import type { ScreenView } from "../../shared/views";
 import { Game2Board } from "../components/Game2Board";
-import { Avatar } from "../avatar/Avatar";
 import { useGameConnection, type ConnectionStatus } from "../lib/connection";
 import { load, save } from "../lib/storage";
 import { LoginScreen } from "../player/LoginScreen";
@@ -178,7 +177,6 @@ function BcWaiting({ view }: { view: ScreenView }) {
             {top.map((r, i) => (
               <li key={r.userId} className="bc-rank-row" style={{ "--i": i } as CSSProperties}>
                 <span className="bc-rank-no">{pad2(i + 1)}</span>
-                <Avatar avatar={r.avatar} className="bc-av" />
                 <span className="bc-rank-name">{r.name}</span>
                 <span className="bc-leader" />
                 <span className="bc-rank-val">
@@ -368,7 +366,6 @@ function BcRankList({ ranking, reveal, finished, maxRows }: { ranking: Game1Rank
       {ranking.map((r, i) => (
         <li key={r.id} className={`bc-big-row ${r.winner ? "is-winner" : ""}`} style={{ "--d": reveal ? n - 1 - i : Math.floor(i / 4) } as CSSProperties}>
           <span className="bc-rank-no">{pad2(r.rank)}</span>
-          <Avatar avatar={r.avatar} className="bc-av" />
           <span className="bc-rank-name">{r.name}</span>
           {r.winner && <small className="bc-tag">勝ち残り</small>}
           <span className="bc-leader" />
@@ -527,7 +524,6 @@ function BcFinal({ game }: { game: FinalScreenView }) {
       <ol className={`bc-final-list ${game.winners.length > 3 ? "is-many" : ""}`}>
         {game.winners.map((w, i) => (
           <li key={w.id} style={{ "--i": i } as CSSProperties}>
-            <Avatar avatar={w.avatar} className="bc-final-av" />
             <span className="bc-final-name">{w.name}</span>
             <span className="bc-final-medal">
               有効なメダル <b>{w.validCount}</b> 枚

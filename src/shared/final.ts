@@ -1,6 +1,6 @@
 // 最終結果（最終的な勝者）の共有型（コマンドと画面データ）
 // 勝者は「有効なメダルを多く持っている人」から管理者が選んで確定する
-import type { AvatarRef, UserId } from "./types";
+import type { UserId } from "./types";
 
 /**
  * 勝者の確定と発表は別の操作。確定しただけでは、参加者・投影用画面に勝者を送らない。
@@ -19,7 +19,6 @@ export interface FinalWinner {
   name: string;
   /** 持っている有効なメダルの合計 */
   validCount: number;
-  avatar: AvatarRef;
 }
 
 /** 勝者の候補（有効なメダルを1枚以上持っている人。多い順） */

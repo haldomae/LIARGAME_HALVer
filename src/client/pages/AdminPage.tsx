@@ -1,15 +1,13 @@
 // 管理画面。左のメニューで機能を切り替え、上のバーで全員の画面の切り替えと取り消しを行う
 // 見た目は admin.css（.admin の中だけに効く）
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import type { Game2AmountKind, Game2GroupNo } from "../../shared/games/game2";
 import type { ScreenId } from "../../shared/types";
 import type { AdminUserRow, AdminView } from "../../shared/views";
-import { Avatar } from "../avatar/Avatar";
 import { ErrorToast, Section, SingleInputLogin, StatusBadge } from "../components/Common";
 import { useGameConnection } from "../lib/connection";
-import { PHOTO_ACCEPT, PhotoError, deletePhoto, uploadPhoto } from "../lib/photo";
 import { load, save } from "../lib/storage";
 import "../admin.css";
 
@@ -43,7 +41,7 @@ export function AdminPage() {
   return (
     <div className="admin">
       {view ? (
-        <AdminBody view={view} send={conn.send} adminKey={key} status={<StatusBadge status={conn.status} />} />
+        <AdminBody view={view} send={conn.send} status={<StatusBadge status={conn.status} />} />
       ) : (
         <div className="admin-loading">
           <StatusBadge status={conn.status} /> 読み込み中…
@@ -175,7 +173,7 @@ function tabHint(view: AdminView, id: TabId): string {
   }
 }
 
-function AdminBody({ view, send, status, adminKey }: { view: AdminView; send: Send; status: ReactNode; adminKey: string }) {
+function AdminBody({ view, send, status }: { view: AdminView; send: Send; status: ReactNode }) {
   const [tab, setTab] = useState<TabId>(() => {
     const saved = load(TAB_KEY);
     return TABS.some((t) => t.id === saved) ? (saved as TabId) : "users";
@@ -233,7 +231,7 @@ function AdminBody({ view, send, status, adminKey }: { view: AdminView; send: Se
 
         <div className="admin-content">
 
-      {tab === "users" && <UsersSection view={view} send={send} adminKey={adminKey} />}
+      {tab === "users" && <UsersSection view={view} send={send} />}
       {tab === "medals" && <MedalsSection view={view} send={send} />}
       {tab === "game1" && <Game1Section view={view} send={send} />}
       {tab === "game2" && <Game2Section view={view} send={send} />}
@@ -300,11 +298,7 @@ function FinalSection({ view, send }: { view: AdminView; send: Send }) {
             <tbody>
               {f.winners.map((w) => (
                 <tr key={w.id} className={elimClass(view, w.id)}>
-                  <td>
-                    <span className="name-with-av">
-                      <Avatar avatar={w.avatar} size={28} />🏆 {w.name}
-                    </span>
-                  </td>
+                  <td>🏆 {w.name}</td>
                   <td>有効なメダル {w.validCount} 枚</td>
                   <td>
                     <button disabled={locked} onClick={() => setWinners(winnerIds.filter((id) => id !== w.id))}>
@@ -511,7 +505,7 @@ function RuleEditor({ screen, label, rule, send }: { screen: ScreenId; label: st
   );
 }
 
-function UsersSection({ view, send, adminKey }: { view: AdminView; send: Send; adminKey: string }) {
+function UsersSection({ view, send }: { view: AdminView; send: Send }) {
   const [bulk, setBulk] = useState("");
   const [order, setOrder] = useState<StatusOrder>("registered");
   const create = () => {
@@ -549,7 +543,6 @@ function UsersSection({ view, send, adminKey }: { view: AdminView; send: Send; a
       <table>
         <thead>
           <tr>
-            <th title="未設定の人には、自動生成のアバターを表示します">画像</th>
             <th>名前</th>
             <th>ID</th>
             <th>
@@ -566,9 +559,6 @@ function UsersSection({ view, send, adminKey }: { view: AdminView; send: Send; a
         <tbody>
           {sortByStatus(view.users, order).map((u) => (
             <tr key={u.id} className={u.status === "active" ? "" : "eliminated"}>
-              <td>
-                <PhotoCell user={u} adminKey={adminKey} />
-              </td>
               <td>
                 <b>{u.name}</b>
               </td>
@@ -592,56 +582,6 @@ function UsersSection({ view, send, adminKey }: { view: AdminView; send: Send; a
   );
 }
 
-/**
- * プロフィール画像の設定・変更・削除。画像はブラウザで 128×128 の WebP（30KB以下）に縮小・圧縮してから送る。
- * 保存できると、全員の画面に自動で反映される
- */
-function PhotoCell({ user, adminKey }: { user: AdminUserRow; adminKey: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (task: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await task();
-    } catch (e) {
-      setError(e instanceof PhotoError ? e.message : "画像を保存できませんでした。通信状態を確認してください");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const hasPhoto = user.avatar.photo !== null;
-  return (
-    <div className="photo-cell">
-      <Avatar avatar={user.avatar} size={40} />
-      <div className="photo-actions">
-        <input
-          ref={input}
-          type="file"
-          accept={PHOTO_ACCEPT}
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void run(() => uploadPhoto(adminKey, user.id, file));
-          }}
-        />
-        <button className="mini" disabled={busy} onClick={() => input.current?.click()}>
-          {busy ? "保存中…" : hasPhoto ? "変更" : "設定"}
-        </button>
-        {hasPhoto && (
-          <button className="mini" disabled={busy} onClick={() => confirm(`${user.name} の画像を削除し、自動生成のアバターに戻しますか？`) && void run(() => deletePhoto(adminKey, user.id))}>
-            削除
-          </button>
-        )}
-      </div>
-      {error && <div className="invalid-text photo-error">{error}</div>}
-    </div>
-  );
-}
-
-/** ユーザーを名前で選ぶプルダウン（値はID） */
 function UserSelect({ users, value, onChange }: { users: AdminUserRow[]; value: string; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>

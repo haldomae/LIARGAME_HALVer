@@ -247,13 +247,6 @@
   .admin .grid2, .admin .grid3, .admin .stats { grid-template-columns: 1fr; }
 }
 
-/* プロフィール画像（ユーザー一覧） */
-.admin .photo-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 220px; }
-.admin .photo-actions { display: flex; gap: 2px; }
-.admin button.mini { padding: 2px 8px; font-size: 12px; }
-.admin .photo-error { flex-basis: 100%; font-size: 12px; font-weight: normal; }
-.admin .name-with-av { display: inline-flex; align-items: center; gap: 6px; }
-
 /* 勝者の発表（確定とは別の操作） */
 .admin .announce { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .admin .announce.is-pending { border-color: #e7b54a; background: #fff8e6; }
