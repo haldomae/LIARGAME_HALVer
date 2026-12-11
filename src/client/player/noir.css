@@ -565,7 +565,7 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 /* メダル（金貨）。タップで1回だけ回転する（transform だけを動かすので軽い） */
 .noir .nr-coin { flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; background: none; perspective: 600px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .noir .nr-coin:disabled { cursor: default; opacity: 1; }
-.noir .nr-coin-inner { display: block; transform-style: preserve-3d; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
+.noir .nr-coin-inner { display: block; transform-style: preserve-3d; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .5)); }
 .noir .nr-coin-svg { display: block; }
 .noir .nr-coin.is-spinning .nr-coin-inner { animation: nr-coin-spin 1.4s cubic-bezier(.25, .8, .3, 1) both; }
 @keyframes nr-coin-spin {
@@ -577,7 +577,7 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 @media (prefers-reduced-motion: reduce) {
   .noir .nr-coin.is-spinning .nr-coin-inner { animation: nr-coin-glow 1s ease-out both; }
 }
-@keyframes nr-coin-glow { 0%, 100% { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); } 40% { filter: drop-shadow(0 0 10px rgba(246, 222, 160, .8)); } }
+@keyframes nr-coin-glow { 0%, 100% { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .5)); } 40% { filter: drop-shadow(0 0 10px rgba(246, 222, 160, .8)); } }
 .noir .nr-medal-row { align-items: center; }
 .noir .nr-medal-total { align-items: center; }
 .noir .nr-medal-total-coin { margin-right: auto; }

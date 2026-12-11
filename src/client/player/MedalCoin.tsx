@@ -18,7 +18,12 @@ const PALETTE: Record<CoinTone, { hi: string; mid: string; lo: string; ink: stri
 
 const PETAL = "M0,-6 C9,-15 10,-30 0,-42 C-10,-30 -9,-15 0,-6Z";
 
-/** 金貨の絵 */
+/**
+ * 金貨の絵。球体に見えないよう、平らな金属の板として描く
+ * - 面：中心から広がる光（球体に見える）ではなく、斜めの平らなグラデーション
+ * - 光沢：丸いハイライトではなく、面を斜めに横切る細い光の帯
+ * - 縁：一段高い平らな輪（内側に明るい線・外側に暗い線）と、下側にだけ見える薄い側面（厚み）
+ */
 export function CoinFace({ tone, size }: { tone: CoinTone; size: number }) {
   const c = PALETTE[tone];
   const id = `hgt-coin-${tone}`;
@@ -26,43 +31,55 @@ export function CoinFace({ tone, size }: { tone: CoinTone; size: number }) {
   return (
     <svg width={size} height={size} viewBox="-100 -100 200 200" aria-hidden="true" className="nr-coin-svg">
       <defs>
-        <radialGradient id={`${id}-face`} cx="35%" cy="30%" r="80%">
+        {/* 面：左上から右下への平らなグラデーション */}
+        <linearGradient id={`${id}-face`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor={c.hi} />
-          <stop offset=".55" stopColor={c.mid} />
-          <stop offset="1" stopColor={c.lo} />
-        </radialGradient>
-        <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset=".45" stopColor={c.mid} />
+          <stop offset=".7" stopColor={c.hi} stopOpacity={matte ? 0.6 : 0.9} />
+          <stop offset="1" stopColor={c.mid} />
+        </linearGradient>
+        {/* 縁：面と逆向きのグラデーションで、一段高い輪に見せる */}
+        <linearGradient id={`${id}-rim`} x1="1" y1="1" x2="0" y2="0">
           <stop offset="0" stopColor={c.hi} />
           <stop offset=".5" stopColor={c.rim} />
           <stop offset="1" stopColor={c.lo} />
         </linearGradient>
-        <radialGradient id={`${id}-shine`} cx="30%" cy="22%" r="45%">
-          <stop offset="0" stopColor="#fff" stopOpacity={matte ? 0.12 : 0.75} />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </radialGradient>
+        {/* 光沢：面を斜めに横切る光の帯 */}
+        <linearGradient id={`${id}-shine`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset=".28" stopColor="#fff" stopOpacity="0" />
+          <stop offset=".36" stopColor="#fff" stopOpacity={matte ? 0.08 : 0.42} />
+          <stop offset=".44" stopColor="#fff" stopOpacity="0" />
+          <stop offset=".52" stopColor="#fff" stopOpacity={matte ? 0.04 : 0.18} />
+          <stop offset=".56" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={`${id}-clip`}>
+          <circle r="80" />
+        </clipPath>
       </defs>
-      {/* 厚み（下にずらした暗い縁） */}
-      <circle cy="5" r="96" fill={c.lo} />
-      {/* 縁（ギザ） */}
+      {/* 厚み（下側にだけ見える薄い側面） */}
+      <circle cy="4" r="96" fill={c.lo} />
+      {/* 縁（平らな輪とギザ） */}
       <circle r="96" fill={`url(#${id}-rim)`} />
-      <g stroke={c.ink} strokeOpacity=".45" strokeWidth="1.6">
+      <g stroke={c.ink} strokeOpacity=".4" strokeWidth="1.4">
         {Array.from({ length: 72 }, (_, i) => (
-          <line key={i} x1="0" y1="-95" x2="0" y2="-88" transform={`rotate(${i * 5})`} />
+          <line key={i} x1="0" y1="-95" x2="0" y2="-89" transform={`rotate(${i * 5})`} />
         ))}
       </g>
-      {/* 面 */}
-      <circle r="84" fill={`url(#${id}-face)`} />
-      <circle r="84" fill="none" stroke={c.ink} strokeOpacity=".5" strokeWidth="1.5" />
-      <circle r="74" fill="none" stroke={c.ink} strokeOpacity=".35" strokeWidth="1" strokeDasharray="2 3" />
+      <circle r="88" fill="none" stroke={c.lo} strokeOpacity=".7" strokeWidth="1.2" />
+      {/* 面（縁より一段低い平らな板） */}
+      <circle r="84" fill={c.lo} fillOpacity=".55" />
+      <circle r="82" fill={`url(#${id}-face)`} />
+      <circle r="82" fill="none" stroke={c.hi} strokeOpacity={matte ? 0.25 : 0.6} strokeWidth="1" />
+      <circle r="72" fill="none" stroke={c.ink} strokeOpacity=".35" strokeWidth="1" strokeDasharray="2 3" />
       {/* 花の刻印 */}
-      <g fill="none" stroke={c.ink} strokeOpacity=".55" strokeWidth="1.4">
+      <g fill="none" stroke={c.ink} strokeOpacity=".5" strokeWidth="1.4">
         {Array.from({ length: 8 }, (_, i) => (
           <path key={i} d={PETAL} transform={`rotate(${i * 45 + 22.5}) translate(0,-22)`} />
         ))}
       </g>
       {/* HGT の刻印（浮き彫り風：明るい影と暗い影を重ねる） */}
       <g fontFamily="'Cormorant Garamond', 'Times New Roman', serif" fontWeight="600" fontSize="50" textAnchor="middle" letterSpacing="2">
-        <text x="1.5" y="19.5" fill={c.hi} fillOpacity={matte ? 0.25 : 0.6}>
+        <text x="1.2" y="19.2" fill={c.hi} fillOpacity={matte ? 0.25 : 0.7}>
           HGT
         </text>
         <text x="0" y="18" fill={c.ink} fillOpacity=".85">
@@ -72,8 +89,8 @@ export function CoinFace({ tone, size }: { tone: CoinTone; size: number }) {
       <text y="46" fontFamily="'Cormorant Garamond', 'Times New Roman', serif" fontSize="11" letterSpacing="3" textAnchor="middle" fill={c.ink} fillOpacity=".7">
         HAL GAMING TOMOE
       </text>
-      {/* 光沢 */}
-      <circle r="84" fill={`url(#${id}-shine)`} />
+      {/* 光沢（面の中だけ） */}
+      <rect x="-100" y="-100" width="200" height="200" fill={`url(#${id}-shine)`} clipPath={`url(#${id}-clip)`} />
     </svg>
   );
 }
