@@ -30,7 +30,9 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
   const left = remaining - adding;
   const over = left < 0;
   const short = adding === 0;
-  const setCount = (id: string, n: number) => setDraft({ ...draft, [id]: Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)) });
+  const setCount = (id: string, n: number) => setDraft((d) => ({ ...d, [id]: Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)) }));
+  // ＋・−は直前の値から増減する（素早く続けて押しても、押した回数だけ数える）
+  const step = (id: string, delta: number) => setDraft((d) => ({ ...d, [id]: Math.max(0, (d[id] ?? 0) + delta) }));
   // 名前（またはID）で投票先を絞り込む。絞り込んでも入力中の票はそのまま
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
@@ -110,7 +112,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
                             <span className="nr-cand-text">{c.name}</span>
                           </span>
                           <span className="nr-stepper">
-                            <button type="button" aria-label={`${c.name}の票を減らす`} disabled={n <= 0} onClick={() => setCount(c.id, n - 1)}>
+                            <button type="button" aria-label={`${c.name}の票を減らす`} disabled={n <= 0} onClick={() => step(c.id, -1)}>
                               −
                             </button>
                             <input
@@ -122,7 +124,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
                               onFocus={(e) => e.target.select()}
                               onChange={(e) => setCount(c.id, Number(e.target.value))}
                             />
-                            <button type="button" aria-label={`${c.name}の票を増やす`} onClick={() => setCount(c.id, n + 1)}>
+                            <button type="button" aria-label={`${c.name}の票を増やす`} onClick={() => step(c.id, 1)}>
                               ＋
                             </button>
                           </span>

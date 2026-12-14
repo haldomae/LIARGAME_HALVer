@@ -1,6 +1,7 @@
 // 密輸ゲーム：金額は管理者だけが操作する。プレイヤーの画面は表示のみ
 import type { Game2Phase, Game2PlayerView } from "../../shared/games/game2";
 import type { User } from "../../shared/types";
+import { formatYen } from "../../shared/money";
 import { Game2Board } from "../components/Game2Board";
 import { Banner, EliminatedTag, ScreenTitle, StatusRow } from "./components";
 
@@ -22,6 +23,13 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
       </p>
       {game.winner !== null && game.myGroup !== null && (
         <Banner tone={game.winner === game.myGroup ? "win" : "lose"} title={game.winner === game.myGroup ? "あなたのグループの勝利です" : "あなたのグループは敗北しました"} />
+      )}
+      {game.myStats && game.myStats.smuggleCount + game.myStats.inspectCount > 0 && (
+        <p className="nr-meta">
+          <span className="nr-label">あなたの記録</span>
+          密輸 {game.myStats.smuggleSuccess}/{game.myStats.smuggleCount} 回成功（{formatYen(game.myStats.smuggledAmount)}）・検査 {game.myStats.inspectSuccess}/{game.myStats.inspectCount}{" "}
+          回成功（{formatYen(game.myStats.gainedAmount)}）
+        </p>
       )}
       <div className="nr-g2">
         <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} myGroup={game.myGroup} />

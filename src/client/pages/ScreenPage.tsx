@@ -633,8 +633,19 @@ function BcGame2({ game, missions }: { game: Game2ScreenView; missions: Publishe
               {rows.map((r, i) => (
                 <li key={r.no} className={r.result === "smuggled" ? "is-smuggled" : "is-caught"} style={{ "--i": i } as CSSProperties}>
                   <span className="bc-g2-no">{r.extra ? "延長" : ""}第{r.no}戦</span>
-                  <span className="bc-g2-who">{name(r.attacker)}の密輸</span>
-                  <span className="bc-g2-result">{r.result === "smuggled" ? `成功 ${formatYen(r.amount)}` : `${name(1 - r.attacker)}が検査成功`}</span>
+                  <span className="bc-g2-who">
+                    {name(r.attacker)}
+                    {r.smugglerName && `（${r.smugglerName}）`}
+                  </span>
+                  <span className="bc-g2-result">
+                    {r.result === "smuggled"
+                      ? `密輸成功 ${formatYen(r.amount)}${r.penalty > 0 ? `＋${formatYen(r.penalty)}` : ""}`
+                      : r.result === "caught"
+                        ? `${r.inspectorName ?? name(1 - r.attacker)}が検査成功 ${formatYen(r.amount)}`
+                        : r.result === "falseDoubt"
+                          ? `ダウト失敗 ${formatYen(r.penalty)}`
+                          : "空でパス"}
+                  </span>
                 </li>
               ))}
             </ol>

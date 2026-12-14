@@ -162,8 +162,13 @@ function LiveGame2({ game }: { game: Game2ScreenView }) {
             {b.recent.slice(0, 12).map((r) => (
               <li key={r.no} className="nr-rank-row">
                 <span className="nr-rank-no">{r.no}</span>
-                <span className="nr-rank-name">{game.groups[r.attacker]?.name}の密輸</span>
-                <span className="nr-rank-total">{r.result === "smuggled" ? formatYen(r.amount) : "検査成功"}</span>
+                <span className="nr-rank-name">
+                  {game.groups[r.attacker]?.name}
+                  {r.smugglerName && `（${r.smugglerName}）`}
+                </span>
+                <span className="nr-rank-total">
+                  {r.result === "smuggled" ? `密輸成功 ${formatYen(r.amount)}` : r.result === "caught" ? `検査成功 ${formatYen(r.amount)}` : r.result === "falseDoubt" ? "ダウト失敗" : "空でパス"}
+                </span>
               </li>
             ))}
           </ol>
