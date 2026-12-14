@@ -140,9 +140,8 @@ export class GameRoom extends DurableObject<Env> {
       if (!this.isAdminKey(url.searchParams.get("key"))) return reject("bad_key");
       attachment = { role, operator: normalizeOperator(url.searchParams.get("operator")) };
     } else if (role === "screen") {
-      // 会場モニターには中継画面専用のキー（SCREEN_KEY）を使う。管理キーでも見られる（管理者の確認用）
-      const key = url.searchParams.get("key");
-      if (!this.isScreenKey(key) && !this.isAdminKey(key)) return reject("bad_key");
+      // 中継画面はキーなしで開ける（2026-12-14 決定）。送るのは会場モニターに映す公開情報だけで、
+      // 未発表の勝者・順位・投票内容は画面データに入れていないため（操作もできない）
       attachment = { role };
     } else {
       return reject("bad_role");
@@ -254,10 +253,6 @@ export class GameRoom extends DurableObject<Env> {
     return keyMatches(this.env.ADMIN_KEY, key);
   }
 
-  /** 中継画面専用のキー（未設定なら、中継画面も管理キーでだけ見られる） */
-  private isScreenKey(key: string | null): boolean {
-    return keyMatches(this.env.SCREEN_KEY, key);
-  }
 
   /**
    * バックアップ（管理キーが必要。ヘッダー X-Admin-Key で渡す）
