@@ -43,10 +43,15 @@ export function confirmMessage(cmd: Command, view: AdminView): string | null {
       return cmd.userIds.length > 1 ? `${cmd.userIds.length} 人の票数を ${cmd.count} 票にします。` : null;
     case "game1/transferVotes":
       if (!cmd.from || !cmd.to) return null;
-      return `${name(cmd.from)} の累計得票から ${cmd.count} 票を ${name(cmd.to)} に移します。`;
+    {
+      const roomOf = (id: string) => view.game1.rooms.find((r) => r.members.some((m) => m.id === id));
+      const [a, b] = [roomOf(cmd.from), roomOf(cmd.to)];
+      const crossRoom = a && b && a.no !== b.no ? `\n※ 部屋が違う人への譲渡です（${a.name} → ${b.name}）` : "";
+      return `${name(cmd.from)} の累計得票から ${cmd.count} 票を ${name(cmd.to)} に譲渡します。${crossRoom}`;
+    }
     case "game1/transferBallots":
       if (!cmd.from || !cmd.to) return null;
-      return `${name(cmd.from)} の票 ${cmd.count} 票を ${name(cmd.to)} に移します。`;
+      return `${name(cmd.from)} の投票権（毎ターン配る票）から ${cmd.count} 票を ${name(cmd.to)} に譲渡します。\n譲渡した票数は次のターン以降も続きます。`;
     case "game2/smuggle":
       return `${group(cmd.group)}の密輸成功として、相手グループの所持金から ${formatYen(cmd.amount)} を移します。`;
     case "game2/setAmount":

@@ -1,6 +1,6 @@
 // 管理画面。左のメニューで機能を切り替え、上のバーで全員の画面の切り替えと取り消しを行う
 // 見た目は admin.css（.admin の中だけに効く）
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import { judgeBattle, type Game2AmountKind, type Game2GroupNo } from "../../shared/games/game2";
@@ -1510,6 +1510,11 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const selected = manual ?? autoSelected;
   const setSelected = setManual;
   const [move, setMove] = useState({ from: "", to: "", count: "1" });
+  const [ballotMove, setBallotMove] = useState({ from: "", to: "", count: "1" });
+  // 表の行から開く「累計得票の譲渡」（開いている人の ID と、譲渡先・票数）
+  const [rowMove, setRowMove] = useState<{ from: string; to: string; count: string } | null>(null);
+  // 譲渡先の候補（部屋に入っている全員。部屋の名前つき）
+  const transferTargets = g.rooms.flatMap((r) => r.members.map((m) => ({ id: m.id, label: `${r.name}：${m.name}（累計 ${m.total}票）` })));
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 15));
   const [g1Turns, setG1Turns] = useState(String(g.totalTurns || 2));
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
@@ -1547,14 +1552,26 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game1/close" })}>投票を締め切る</button>
       </div>
       <div>
-        得票の移動（累計得票を同じ部屋の人へ移す。勝者の確定前だけ）：
-        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.from} onChange={(from) => setMove({ ...move, from })} />→
-        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.to} onChange={(to) => setMove({ ...move, to })} />
-        <input type="number" value={move.count} onChange={(e) => setMove({ ...move, count: e.target.value })} style={{ width: 60 }} />票
-        <button onClick={() => send({ type: "game1/transferVotes", from: move.from, to: move.to, count: Number(move.count) })}>移動</button>
+        <b>投票権の譲渡</b>（毎ターン配る票）：
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={ballotMove.from} onChange={(from) => setBallotMove({ ...ballotMove, from })} />の投票権から
+        <input type="number" min={1} value={ballotMove.count} onChange={(e) => setBallotMove({ ...ballotMove, count: e.target.value })} style={{ width: 60 }} />票を
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={ballotMove.to} onChange={(to) => setBallotMove({ ...ballotMove, to })} />へ
+        <button onClick={() => send({ type: "game1/transferBallots", from: ballotMove.from, to: ballotMove.to, count: Number(ballotMove.count) })}>譲渡</button>
+        <div className="muted">
+          次に投票できる票数を人から人へ渡します（例：15票の人が5票渡すと、10票と20票になります）。譲渡した票数は次のターン以降も続きます。
+          投票中は、まだ使っていない票だけ譲渡できます。今の票数は、下の表の「票」（使った票 / 配った票）で確認できます。
+        </div>
+      </div>
+      <div>
+        <b>累計得票の譲渡</b>（これまでに集まった得票）：
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.from} onChange={(from) => setMove({ ...move, from })} />の累計得票から
+        <input type="number" min={1} value={move.count} onChange={(e) => setMove({ ...move, count: e.target.value })} style={{ width: 60 }} />票を
+        <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.to} onChange={(to) => setMove({ ...move, to })} />へ
+        <button onClick={() => send({ type: "game1/transferVotes", from: move.from, to: move.to, count: Number(move.count) })}>譲渡</button>
+        <div className="muted">部屋が違う人へも譲渡できます（それぞれの部屋の順位に反映されます）。勝者の確定前だけ。下の表の各行の「譲渡」からも操作できます。</div>
       </div>
       <details>
-        <summary>投票権（全員 {GAME1_DEFAULT_BALLOTS} 票で固定。間違いの修正用）</summary>
+        <summary>投票権の一括設定（基本は全員 {GAME1_DEFAULT_BALLOTS} 票。部屋にいる全員を同じ票数にそろえる。間違いの修正用）</summary>
         票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
         <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>部屋にいる全員に設定</button>
       </details>
@@ -1592,11 +1609,13 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                   <th title="今のターンの得票（途中経過）">今</th>
                   <th>累計</th>
                   <th>部屋</th>
+                  <th title="この人の累計得票を別の人へ譲渡する">累計の譲渡</th>
                 </tr>
               </thead>
               <tbody>
                 {room.members.map((m) => (
-                  <tr key={m.id} className={elimClass(view, m.id)}>
+                  <Fragment key={m.id}>
+                  <tr className={elimClass(view, m.id)}>
                     <td>
                       <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggle(m.id)} />
                     </td>
@@ -1626,7 +1645,44 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                         <option value="">外す</option>
                       </select>
                     </td>
+                    <td>
+                      <button
+                        disabled={m.total <= 0 || g.phase === "finished"}
+                        title={g.phase === "finished" ? "勝者の確定後は譲渡できません" : m.total <= 0 ? "累計得票がありません" : `${m.name} の累計得票を別の人へ譲渡します`}
+                        onClick={() => setRowMove(rowMove?.from === m.id ? null : { from: m.id, to: "", count: "1" })}
+                      >
+                        {rowMove?.from === m.id ? "閉じる" : "譲渡"}
+                      </button>
+                    </td>
                   </tr>
+                  {rowMove?.from === m.id && (
+                    <tr className="row-transfer">
+                      <td colSpan={8}>
+                        {m.name} の累計得票（{m.total}票）から
+                        <input type="number" min={1} max={m.total} value={rowMove.count} onChange={(e) => setRowMove({ ...rowMove, count: e.target.value })} style={{ width: 60 }} />票を
+                        <select value={rowMove.to} onChange={(e) => setRowMove({ ...rowMove, to: e.target.value })}>
+                          <option value="">譲渡先を選択</option>
+                          {transferTargets.filter((t) => t.id !== m.id).map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                        へ
+                        <button
+                          className="primary"
+                          disabled={!rowMove.to}
+                          onClick={() => {
+                            send({ type: "game1/transferVotes", from: m.id, to: rowMove.to, count: Number(rowMove.count) });
+                            setRowMove(null);
+                          }}
+                        >
+                          譲渡
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

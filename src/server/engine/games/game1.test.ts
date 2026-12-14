@@ -179,17 +179,39 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect(playerGame(s, "a").autoVoted).toBe(0);
   });
 
-  it("得票の移動：累計得票を同じ部屋の人へ移す。持っている以上・別の部屋・勝者確定後は移せない", () => {
+  it("累計得票の譲渡：別の人へ移す（部屋が違ってもよい）。持っている以上・部屋に入っていない人・勝者確定後はできない", () => {
     const s = votingSession();
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 6 } });
     run(s, { type: "game1/close" }, { type: "game1/transferVotes", from: "b", to: "c", count: 4 });
     const rank = playerGame(s, "a").ranking;
     expect([rank.find((r) => r.id === "b")?.total, rank.find((r) => r.id === "c")?.total]).toEqual([2, 4]);
     expect(() => run(s, { type: "game1/transferVotes", from: "b", to: "c", count: 3 })).toThrow("2 票しかありません");
-    expect(() => run(s, { type: "game1/transferVotes", from: "c", to: "d", count: 1 })).toThrow("同じ部屋");
+    // 別の部屋の人へも譲渡でき、それぞれの部屋の順位に反映される
+    run(s, { type: "game1/transferVotes", from: "c", to: "d", count: 1 });
+    expect(playerGame(s, "a").ranking.find((r) => r.id === "c")?.total).toBe(3);
+    expect(playerGame(s, "d").ranking.find((r) => r.id === "d")?.total).toBe(1);
+    run(s, { type: "game1/assign", userId: "e", room: null });
+    expect(() => run(s, { type: "game1/transferVotes", from: "d", to: "e", count: 1 })).toThrow("部屋に入っていない");
     expect(() => s.dispatch(player("a"), { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("管理者のみ");
     run(s, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["c", "d"] });
     expect(() => run(s, { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("確定した後");
+  });
+
+  it("投票権の譲渡：配る票を人から人へ移し、次のターン以降も続く。投票中は使っていない票だけ譲渡できる", () => {
+    const s = votingSession();
+    run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 3 });
+    expect([playerGame(s, "a").ballots, playerGame(s, "b").ballots]).toEqual([7, 13]);
+    // 投票中は、すでに使った票より投票権を少なくできない
+    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 5 } });
+    expect(() => run(s, { type: "game1/transferBallots", from: "a", to: "c", count: 3 })).toThrow("まだ使っていない 2 票まで");
+    run(s, { type: "game1/transferBallots", from: "a", to: "c", count: 2 });
+    expect(playerGame(s, "a").ballots).toBe(5);
+    expect(() => run(s, { type: "game1/transferBallots", from: "a", to: "c", count: 6 })).toThrow("5 票しかありません");
+    expect(() => run(s, { type: "game1/transferBallots", from: "a", to: "a", count: 1 })).toThrow("同じ人");
+    expect(() => s.dispatch(player("a"), { type: "game1/transferBallots", from: "b", to: "a", count: 1 })).toThrow("管理者のみ");
+    // 次のターンも譲渡後の票数が配られる
+    run(s, { type: "game1/close" }, { type: "game1/startTurn" });
+    expect([playerGame(s, "a").ballots, playerGame(s, "b").ballots, playerGame(s, "c").ballots]).toEqual([5, 13, 12]);
   });
 
   it("勝者の候補：得票上位から勝者の人数ぶんを管理者に提示する", () => {

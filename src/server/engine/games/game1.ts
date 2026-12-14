@@ -298,26 +298,34 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         assertUser(draft, cmd.to);
         assertCount(cmd.count, "票数");
         if (cmd.count === 0) throw new GameError("1票以上を指定してください");
-        if (cmd.from === cmd.to) throw new GameError("同じユーザーの間では票を移動できません");
+        if (cmd.from === cmd.to) throw new GameError("同じ人の間では投票権を譲渡できません");
         const have = ballotsOf(draft, cmd.from);
-        if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の票は ${have} 票しかありません`);
+        if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の投票権は ${have} 票しかありません`);
+        // 投票中は、このターンにまだ使っていない票だけ譲渡できる（使った票より投票権が少なくならないように）
+        const used = g.phase === "voting" ? sum(g.votes[cmd.from] ?? {}) : 0;
+        if (have - cmd.count < used) {
+          throw new GameError(
+            `${userName(draft, cmd.from)} はこのターンにすでに ${used} 票を投票しています。譲渡できるのは、まだ使っていない ${have - used} 票までです`,
+          );
+        }
         g.ballots[cmd.from] = have - cmd.count;
         g.ballots[cmd.to] = ballotsOf(draft, cmd.to) + cmd.count;
-        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ票を ${cmd.count} 票移動`;
+        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ投票権を ${cmd.count} 票譲渡（${userName(draft, cmd.from)}：${have - cmd.count}票 / ${userName(draft, cmd.to)}：${g.ballots[cmd.to]}票）`;
       }
       case "game1/transferVotes": {
         assertUser(draft, cmd.from);
         assertUser(draft, cmd.to);
         assertCount(cmd.count, "票数");
         if (cmd.count === 0) throw new GameError("1票以上を指定してください");
-        if (cmd.from === cmd.to) throw new GameError("同じ人の間では得票を移せません");
-        if (g.rooms[cmd.from] === undefined || g.rooms[cmd.from] !== g.rooms[cmd.to]) throw new GameError("得票は同じ部屋の人どうしでだけ移せます");
-        if (g.phase === "finished") throw new GameError("勝者を確定した後は得票を移せません。移す場合はフェーズを戻してください");
+        if (cmd.from === cmd.to) throw new GameError("同じ人の間では累計得票を譲渡できません");
+        // 部屋が違う人へも譲渡できる（順位は部屋ごとに付くので、それぞれの部屋の順位に反映される）
+        if (g.rooms[cmd.from] === undefined || g.rooms[cmd.to] === undefined) throw new GameError("部屋に入っていない人とは、累計得票を譲渡できません");
+        if (g.phase === "finished") throw new GameError("勝者を確定した後は累計得票を譲渡できません。譲渡する場合はフェーズを戻してください");
         const have = total(draft, cmd.from);
         if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の累計得票は ${have} 票しかありません`);
         g.adjustments[cmd.from] = (g.adjustments[cmd.from] ?? 0) - cmd.count;
         g.adjustments[cmd.to] = (g.adjustments[cmd.to] ?? 0) + cmd.count;
-        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ得票を ${cmd.count} 票移動`;
+        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ累計得票を ${cmd.count} 票譲渡`;
       }
       case "game1/setRequireAllBallots":
         if (typeof cmd.required !== "boolean") throw new GameError("設定の内容を読み取れませんでした");

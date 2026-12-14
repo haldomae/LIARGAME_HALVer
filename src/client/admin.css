@@ -123,6 +123,9 @@
 }
 .admin section > p, .admin details > p { margin: 10px 0; }
 .admin .subcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
+/* 英雄ゲームの表：行から開く「累計得票の譲渡」 */
+.admin tr.row-transfer td { white-space: normal; background: var(--surface); }
+.admin tr.row-transfer select, .admin tr.row-transfer input { margin: 0 4px; }
 .admin .grid2, .admin .grid3 { display: grid; gap: 14px; margin: 12px 0; }
 .admin .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* 英雄ゲームの部屋：幅が足りなければ折り返す */
