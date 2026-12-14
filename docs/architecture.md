@@ -43,7 +43,7 @@ Durable Object「GameRoom」（src/server/room.ts）  … 通信と保存だけ�
 |---|---|---|
 | プレイヤー | `/ws?role=player&id=<ユーザーID>` | 登録済みのIDか |
 | 管理者 | `/ws?role=admin&key=<ADMIN_KEY>&operator=<名前>` | 管理キー（名前は操作ログ用。権限には使わない） |
-| 投影用 | `/ws?role=screen&key=<SCREEN_KEY>` | 中継画面キー（管理キーでも可） |
+| 投影用 | `/ws?role=screen` | なし（2026-12-14 決定。公開情報だけを送り、操作もできない） |
 | 観戦モード | `/ws?role=spectator&id=<ユーザーID>` | 登録済みのIDか（中継画面と同じデータ。操作不可） |
 | バックアップ | `GET` / `POST /api/backup`（ヘッダー `X-Admin-Key`） | 管理キー |
 
