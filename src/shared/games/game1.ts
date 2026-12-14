@@ -21,7 +21,10 @@ export type Game1Command =
   | { type: "game1/assign"; userId: UserId; room: Game1RoomNo | null }
   /** 配る票数を設定する（人ごとに違ってよい。次に変えるまで毎ターン同じ票数） */
   | { type: "game1/setBallots"; userIds: UserId[]; count: number }
-  /** 配る票を from から to へ移す（管理者による票数の変更） */
+  /**
+   * 投票権（毎ターン配る票）を from から to へ譲渡する（管理者の操作）。譲渡した分は次のターン以降も続く。
+   * 投票中は、from がこのターンにまだ使っていない票だけ譲渡できる
+   */
   | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number }
   /**
    * 投票権の使い切りを設定する
@@ -41,7 +44,7 @@ export type Game1Command =
    * 配られた票（全員15票）のうち、まだ使っていない分だけ追加で投票できる
    */
   | { type: "game1/vote"; votes: Game1VoteMap }
-  /** 累計得票を、同じ部屋の別の人に移す（管理者による操作。勝者の確定前だけ） */
+  /** 累計得票を、別の人に譲渡する（管理者の操作。部屋が違う人へもできる。勝者の確定前だけ） */
   | { type: "game1/transferVotes"; from: UserId; to: UserId; count: number }
   /** 累計得票を増減する（管理者による直接操作） */
   | { type: "game1/adjustVotes"; userId: UserId; delta: number }
