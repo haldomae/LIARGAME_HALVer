@@ -1404,16 +1404,16 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   return (
     <Section title={`英雄ゲーム（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
       <div>
-        投票権の使い残し：
-        <label>
-          <input type="radio" name="g1-require-all" checked={!g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: false })} />
-          使い残しを許可する
-        </label>
+        投票権の使い切り：
         <label>
           <input type="radio" name="g1-require-all" checked={g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: true })} />
-          すべて使うことを必須とする
+          使わなかった票は、締切時に同じ部屋の人へ自動で均等に配る
         </label>
-        <span className="muted">（必須のときは、配られた票数と投票の合計が一致しないと投票できません。切り替える前に送られた投票はそのままです）</span>
+        <label>
+          <input type="radio" name="g1-require-all" checked={!g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: false })} />
+          使わなかった票は消える
+        </label>
+        <span className="muted">（参加者は送った票を変更できず、残りの票だけを追加で投票できます。投票先は本人の画面にも出ません）</span>
       </div>
       <div>
         <button onClick={() => confirm("全ユーザーを3部屋に振り分け直しますか？") && send({ type: "game1/autoAssign" })}>全ユーザーを自動で振り分け</button>
@@ -1421,20 +1421,17 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game1/close" })}>投票を締め切る</button>
       </div>
       <div>
-        票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
-        <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>部屋にいる全員に設定</button>
-        <button disabled={selected.size === 0} onClick={() => send({ type: "game1/setBallots", userIds: [...selected], count: Number(ballots) })}>
-          選択した人（{selected.size}人）に設定
-        </button>
-        <span className="muted">（設定していない人は基本の {GAME1_DEFAULT_BALLOTS} 票。表の「票」の数字をクリックすると、その人の票数を直接編集できます）</span>
-      </div>
-      <div>
-        票の移動：
+        得票の移動（累計得票を同じ部屋の人へ移す。勝者の確定前だけ）：
         <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.from} onChange={(from) => setMove({ ...move, from })} />→
         <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={move.to} onChange={(to) => setMove({ ...move, to })} />
         <input type="number" value={move.count} onChange={(e) => setMove({ ...move, count: e.target.value })} style={{ width: 60 }} />票
-        <button onClick={() => send({ type: "game1/transferBallots", from: move.from, to: move.to, count: Number(move.count) })}>移動</button>
+        <button onClick={() => send({ type: "game1/transferVotes", from: move.from, to: move.to, count: Number(move.count) })}>移動</button>
       </div>
+      <details>
+        <summary>投票権（全員 {GAME1_DEFAULT_BALLOTS} 票で固定。間違いの修正用）</summary>
+        票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
+        <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>部屋にいる全員に設定</button>
+      </details>
       <div>
         勝者の人数：各部屋 <input type="number" value={winnersPerRoom} onChange={(e) => setWinnersPerRoom(e.target.value)} style={{ width: 60 }} />人
         <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
@@ -1483,16 +1480,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
                       {m.winner && " 🏆"}
                       {!m.voted && <span className="mini-tag">未投票</span>}
                     </td>
-                    <td
-                      style={{ cursor: "pointer" }}
-                      title="使った票 / 配った票。クリックで配る票数を直接編集"
-                      onClick={() => {
-                        const v = prompt(`${m.name} に配る票数`, String(m.ballots));
-                        if (v !== null) send({ type: "game1/setBallots", userIds: [m.id], count: Number(v) });
-                      }}
-                    >
-                      {m.used}/{m.ballots}
-                    </td>
+                    <td title="使った票 / 配った票">{m.used}/{m.ballots}</td>
                     <td>{m.currentReceived}</td>
                     <td
                       style={{ cursor: "pointer" }}

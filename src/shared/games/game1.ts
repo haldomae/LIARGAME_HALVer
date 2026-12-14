@@ -24,8 +24,8 @@ export type Game1Command =
   /** 配る票を from から to へ移す（管理者による票数の変更） */
   | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number }
   /**
-   * 投票権の使い残しの扱いを設定する
-   * false = 使い残しを許可する / true = すべて使うことを必須とする（配られた票数と投票の合計が一致しないと投票できない）
+   * 投票権の使い切りを設定する
+   * true = 締切時に、使われていない票を同じ部屋の自分以外の人へ自動で均等に配る / false = 使われていない票は消える（持ち越さない）
    */
   | { type: "game1/setRequireAllBallots"; required: boolean }
   /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
@@ -36,8 +36,13 @@ export type Game1Command =
   | { type: "game1/startTurn" }
   /** 投票を締め切り、このターンの得票を確定して結果発表にする */
   | { type: "game1/close" }
-  /** プレイヤーの投票。自分の投票をまるごと置き換える（締切まで何度でも変更できる） */
+  /**
+   * プレイヤーの投票。送った票に「追加」する（送った票は締切前でも変更できない）。
+   * 配られた票（全員15票）のうち、まだ使っていない分だけ追加で投票できる
+   */
   | { type: "game1/vote"; votes: Game1VoteMap }
+  /** 累計得票を、同じ部屋の別の人に移す（管理者による操作。勝者の確定前だけ） */
+  | { type: "game1/transferVotes"; from: UserId; to: UserId; count: number }
   /** 累計得票を増減する（管理者による直接操作） */
   | { type: "game1/adjustVotes"; userId: UserId; delta: number }
   /** 累計得票を指定の値にする（管理者による直接操作） */
@@ -92,15 +97,17 @@ export interface Game1PlayerView {
   myRoomName: string | null;
   /** 自分に配られた票数 */
   ballots: number;
-  /** 今のターンの自分の投票 */
-  myVotes: Game1VoteMap;
+  /** 今のターンに自分が使った票数（投票先は送らない。スマホを見せて投票先を証明できないように） */
+  used: number;
+  /** 締め切ったときに自動で投票された票数（直前に締め切ったターン。なければ 0） */
+  autoVoted: number;
   /** 今のターンに自分が投票したか（0票で送った場合も true） */
   voted: boolean;
   /** 投票できる相手（同じ部屋の自分以外） */
   candidates: Game1Member[];
   /** 自分の部屋の投票済み人数（投票中のみ） */
   progress: Game1Progress | null;
-  /** 投票権をすべて使うことが必須か（false なら使い残してよい） */
+  /** 投票権の使い切り：true なら、締切時に残りの票を同じ部屋の人へ自動で均等に配る。false なら残りの票は消える */
   requireAllBallots: boolean;
   /** 自分の部屋の、締め切ったターンまでの得票（多い順） */
   ranking: Game1RankEntry[];

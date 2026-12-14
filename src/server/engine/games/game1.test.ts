@@ -6,7 +6,7 @@ import { normalizeState } from "../state";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 import type { Session } from "../session";
 
-/** a,b,c を部屋1、d,e を部屋2 に入れ、全員に10票配って投票中にする */
+/** a,b,c を部屋1、d,e を部屋2 に入れ、全員に10票配って投票中にする（使わなかった票は消える設定。自動の配分は別のテストで確かめる） */
 function votingSession(): Session {
   const s = sessionWithUsers(["a", "b", "c", "d", "e"]);
   run(
@@ -18,6 +18,7 @@ function votingSession(): Session {
     { type: "game1/assign", userId: "d", room: 1 },
     { type: "game1/assign", userId: "e", room: 1 },
     { type: "game1/setBallots", userIds: ["a", "b", "c", "d", "e"], count: 10 },
+    { type: "game1/setRequireAllBallots", required: false },
     { type: "game1/startTurn" },
   );
   return s;
@@ -44,12 +45,25 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect([0, 1, 2].map((no) => rooms.filter((r) => r === no).length).sort()).toEqual([2, 2, 3]);
   });
 
-  it("同じ部屋の自分以外に、配られた票の範囲で投票できる。締切までは何度でも変更できる", () => {
+  it("同じ部屋の自分以外に投票できる。投票は追加だけで、送った票は変更できない", () => {
     const s = votingSession();
-    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 10 } });
-    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 4, c: 3 } });
-    expect(playerGame(s, "a").myVotes).toEqual({ b: 4, c: 3 });
+    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 4 } });
+    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 1, c: 3 } });
+    expect(s.state.game1.votes.a).toEqual({ b: 5, c: 3 });
+    expect(playerGame(s, "a")).toMatchObject({ used: 8, ballots: 10, voted: true });
     expect(playerGame(s, "a").candidates.map((c) => c.id)).toEqual(["b", "c"]);
+    // 残り2票を超えては送れない（送った票を減らす方法もない）
+    expect(() => s.dispatch(player("a"), { type: "game1/vote", votes: { c: 3 } })).toThrow("残りの票が足りません（残り：2票");
+    expect(() => s.dispatch(player("a"), { type: "game1/vote", votes: {} })).toThrow("1票以上");
+  });
+
+  it("投票先は本人の画面にも送らない（使った票数だけ）。管理画面では見える", () => {
+    const s = votingSession();
+    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 7 } });
+    const mine = JSON.stringify(buildPlayerView(s.state, "a"));
+    expect(mine).not.toMatch(/"myVotes"|"votes"/);
+    expect(playerGame(s, "a").used).toBe(7);
+    expect(buildAdminView(s, new Set()).game1.rooms[0]!.members.find((m) => m.id === "a")?.votes).toEqual({ b: 7 });
   });
 
   it("ルールに合わない投票はできない", () => {
@@ -76,7 +90,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 7 } });
 
     const b = playerGame(s, "b");
-    expect(b.myVotes).toEqual({});
+    expect(b.used).toBe(0);
     expect(b.progress).toEqual({ voted: 1, total: 3 });
     expect(b.ranking.find((r) => r.id === "b")?.total).toBe(0);
     expect(JSON.stringify(b)).not.toContain("7");
@@ -105,7 +119,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     // 次のターンは投票がリセットされ、得票は累計される
     run(s, { type: "game1/startTurn" });
     expect(s.state.game1.turn).toBe(2);
-    expect(playerGame(s, "a").myVotes).toEqual({});
+    expect(playerGame(s, "a").used).toBe(0);
     s.dispatch(player("b"), { type: "game1/vote", votes: { a: 5 } });
     run(s, { type: "game1/close" });
     const ranking = screenGame(s).rooms[0]!.ranking;
@@ -132,44 +146,50 @@ describe("ゲーム1：英雄ゲーム", () => {
     run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/startTurn" });
     expect(playerGame(s, "a").ballots).toBe(15);
     expect(buildAdminView(s, new Set()).game1.rooms.flatMap((r) => r.members.map((m) => m.ballots))).toEqual([15, 15, 15]);
-    run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 5 });
-    expect(playerGame(s, "a").ballots).toBe(10);
-    expect(playerGame(s, "b").ballots).toBe(20);
   });
 
-  it("投票権の使い残し：許可（初期値）なら配られた票より少なくても投票できる", () => {
+  it("使い切り（初期値）：締切時に、使われていない票を同じ部屋の自分以外へ自動で均等に配る", () => {
+    const s = sessionWithUsers(Array.from({ length: 10 }, (_, i) => `u${i}`));
+    run(s, { type: "flow/setScreen", screen: "game1" });
+    for (const [i, id] of s.state.userOrder.entries()) run(s, { type: "game1/assign", userId: id, room: i < 6 ? 0 : 1 });
+    run(s, { type: "game1/startTurn" });
+    expect(playerGame(s, "u0").requireAllBallots).toBe(true);
+    s.dispatch(player("u0"), { type: "game1/vote", votes: { u1: 5 } });
+    run(s, { type: "game1/close" });
+    const g = s.state.game1;
+    // 全員が15票をすべて使ったことになる
+    for (const id of s.state.userOrder) expect(Object.values(g.votes[id] ?? {}).reduce((a, b) => a + b, 0)).toBe(15);
+    // u0：残り10票を部屋の他の5人に2票ずつ（u1 は 5+2）
+    expect(g.votes.u0).toEqual({ u1: 7, u2: 2, u3: 2, u4: 2, u5: 2 });
+    // 投票しなかった u6（部屋の他の3人）：15票を5票ずつ
+    expect(g.votes.u6).toEqual({ u7: 5, u8: 5, u9: 5 });
+    expect(g.autoVotes).toMatchObject({ u0: 10, u6: 15 });
+    expect(playerGame(s, "u0").autoVoted).toBe(10);
+    expect(s.data.logs.at(-1)?.summary).toContain("自動で配分");
+    // 割り切れないときは、ランダムな人に1票ずつ（合計は変わらない）
+    expect(Object.values(g.votes.u2 ?? {}).every((n) => n === 3)).toBe(true);
+  });
+
+  it("使い切りでない設定なら、使われていない票は消える（自動では配らない）", () => {
     const s = votingSession();
-    expect(playerGame(s, "a").requireAllBallots).toBe(false);
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 3 } });
-    expect(playerGame(s, "a").myVotes).toEqual({ b: 3 });
-    s.dispatch(player("a"), { type: "game1/vote", votes: {} });
-    expect(playerGame(s, "a").myVotes).toEqual({});
-    expect(playerGame(s, "a").voted).toBe(true);
-    expect(playerGame(s, "b").voted).toBe(false);
+    run(s, { type: "game1/close" });
+    expect(s.state.game1.votes.a).toEqual({ b: 3 });
+    expect(s.state.game1.votes.b).toBeUndefined();
+    expect(playerGame(s, "a").autoVoted).toBe(0);
   });
 
-  it("投票権の使い残し：すべて使うことが必須なら、配られた票数と合計が一致しないと投票できない（サーバーで検証）", () => {
+  it("得票の移動：累計得票を同じ部屋の人へ移す。持っている以上・別の部屋・勝者確定後は移せない", () => {
     const s = votingSession();
-    run(s, { type: "game1/setRequireAllBallots", required: true });
-    expect(playerGame(s, "a").requireAllBallots).toBe(true);
-    expect(buildAdminView(s, new Set()).game1.requireAllBallots).toBe(true);
-    const vote = (votes: Record<string, number>) => s.dispatch(player("a"), { type: "game1/vote", votes });
-    expect(() => vote({ b: 3 })).toThrow("すべて使ってください");
-    expect(() => vote({})).toThrow("すべて使ってください");
-    expect(() => vote({ b: 6, c: 5 })).toThrow("票が足りません");
-    vote({ b: 6, c: 4 });
-    expect(playerGame(s, "a").myVotes).toEqual({ b: 6, c: 4 });
-    // 締切までは変更できる（合計が一致していれば）
-    vote({ c: 10 });
-    expect(playerGame(s, "a").myVotes).toEqual({ c: 10 });
-    // 人ごとの配布票数の変更も維持される
-    run(s, { type: "game1/setBallots", userIds: ["a"], count: 4 });
-    expect(() => vote({ c: 10 })).toThrow("票が足りません");
-    vote({ b: 2, c: 2 });
-    // 許可に戻せば使い残せる
-    run(s, { type: "game1/setRequireAllBallots", required: false });
-    vote({ b: 1 });
-    expect(playerGame(s, "a").myVotes).toEqual({ b: 1 });
+    s.dispatch(player("a"), { type: "game1/vote", votes: { b: 6 } });
+    run(s, { type: "game1/close" }, { type: "game1/transferVotes", from: "b", to: "c", count: 4 });
+    const rank = playerGame(s, "a").ranking;
+    expect([rank.find((r) => r.id === "b")?.total, rank.find((r) => r.id === "c")?.total]).toEqual([2, 4]);
+    expect(() => run(s, { type: "game1/transferVotes", from: "b", to: "c", count: 3 })).toThrow("2 票しかありません");
+    expect(() => run(s, { type: "game1/transferVotes", from: "c", to: "d", count: 1 })).toThrow("同じ部屋");
+    expect(() => s.dispatch(player("a"), { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("管理者のみ");
+    run(s, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["c", "d"] });
+    expect(() => run(s, { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("確定した後");
   });
 
   it("勝者の候補：得票上位から勝者の人数ぶんを管理者に提示する", () => {
@@ -192,6 +212,7 @@ describe("ゲーム1：英雄ゲーム", () => {
       s,
       { type: "flow/setScreen", screen: "game1" },
       ...["a", "b", "c", "d"].map((id) => ({ type: "game1/assign" as const, userId: id, room: 0 as const })),
+      { type: "game1/setRequireAllBallots", required: false },
       { type: "game1/startTurn" },
     );
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 5, c: 2, d: 2 } });
@@ -207,7 +228,7 @@ describe("ゲーム1：英雄ゲーム", () => {
   it("票数は人ごとに設定でき、管理者は得票を直接操作できる", () => {
     const s = votingSession();
     run(s, { type: "game1/setBallots", userIds: ["a"], count: 3 });
-    expect(() => s.dispatch(player("a"), { type: "game1/vote", votes: { b: 4 } })).toThrow("票が足りません");
+    expect(() => s.dispatch(player("a"), { type: "game1/vote", votes: { b: 4 } })).toThrow("残りの票が足りません");
     expect(playerGame(s, "b").ballots).toBe(10);
 
     run(s, { type: "game1/adjustVotes", userId: "b", delta: 5 }, { type: "game1/adjustVotes", userId: "b", delta: -2 });
@@ -441,13 +462,8 @@ describe("ゲーム1：英雄ゲーム", () => {
     });
   });
 
-  it("管理者は配る票を人から人へ移動できる。持っている以上は移動できない", () => {
+  it("設定の変更は管理者のみ", () => {
     const s = votingSession();
-    run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 4 });
-    expect(playerGame(s, "a").ballots).toBe(6);
-    expect(playerGame(s, "b").ballots).toBe(14);
-    expect(() => run(s, { type: "game1/transferBallots", from: "a", to: "b", count: 7 })).toThrow("6 票しかありません");
-    expect(() => s.dispatch(player("a"), { type: "game1/transferBallots", from: "b", to: "a", count: 1 })).toThrow("管理者のみ");
     expect(() => s.dispatch(player("a"), { type: "game1/setWinnersPerRoom", count: 1 })).toThrow("管理者のみ");
   });
 });

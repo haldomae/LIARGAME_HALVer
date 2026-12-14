@@ -103,6 +103,7 @@ export function normalizeState(saved: unknown): RootState {
     game1: {
       ...init.game1,
       ...s.game1,
+      autoVotes: s.game1?.autoVotes ?? {},
       // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
       announced: s.game1?.announced ?? s.game1?.phase === "finished",
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない
