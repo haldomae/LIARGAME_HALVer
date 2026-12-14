@@ -1,6 +1,7 @@
 // 英雄ゲーム：配られた票を、同じ部屋の自分以外で勝ち残らせたい人に振り分ける
+// 投票は「追加」だけ。送った票は締切前でも変更できず、投票先も画面に残さない（スマホを見せて投票先を証明できないように）
 // 投票の確定可否はサーバーが判定する（ここでは入力の補助として同じ条件をボタンに反映するだけ）
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { Game1Phase, Game1PlayerView, Game1RankEntry } from "../../shared/games/game1";
 import type { User } from "../../shared/types";
@@ -18,15 +19,20 @@ const total = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a
 const norm = (t: string) => t.replace(/[\s\u3000]/g, "").toLowerCase();
 
 export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: User; send: (c: Command) => void }) {
-  const [draft, setDraft] = useState<Record<string, number>>(() => Object.fromEntries(game.candidates.map((c) => [c.id, game.myVotes[c.id] ?? 0])));
+  // これから追加で送る票（送った票は変更できないので、ここには入れない）
+  const [draft, setDraft] = useState<Record<string, number>>({});
+  // 送信が受け付けられたら（使った票数が増えたら）入力をまっさらに戻す
+  useEffect(() => setDraft({}), [game.used]);
   // 部屋の移動で投票先が変わることがあるので、今の投票先の分だけ数える・送る
-  const votes = Object.fromEntries(game.candidates.map((c) => [c.id, draft[c.id] ?? 0]));
-  const used = total(votes);
-  const left = game.ballots - used;
+  const votes = Object.fromEntries(game.candidates.map((c) => [c.id, draft[c.id] ?? 0]).filter(([, n]) => (n as number) > 0));
+  const adding = total(votes);
+  const remaining = game.ballots - game.used;
+  const left = remaining - adding;
   const over = left < 0;
-  const short = game.requireAllBallots && left !== 0;
-  const changed = game.candidates.some((c) => (draft[c.id] ?? 0) !== (game.myVotes[c.id] ?? 0));
-  const setCount = (id: string, n: number) => setDraft({ ...draft, [id]: Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)) });
+  const short = adding === 0;
+  const setCount = (id: string, n: number) => setDraft((d) => ({ ...d, [id]: Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)) }));
+  // ＋・−は直前の値から増減する（素早く続けて押しても、押した回数だけ数える）
+  const step = (id: string, delta: number) => setDraft((d) => ({ ...d, [id]: Math.max(0, (d[id] ?? 0) + delta) }));
   // 名前（またはID）で投票先を絞り込む。絞り込んでも入力中の票はそのまま
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
@@ -34,6 +40,8 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
     return q ? game.candidates.filter((c) => norm(c.name).includes(q) || norm(c.id).includes(q)) : game.candidates;
   }, [game.candidates, query]);
   const submit = () => {
+    // 送った票は取り消せないので、送る前に確認する
+    if (!confirm(`${adding} 票を投票します。\n送った票は締切まで変更できません。よろしいですか？`)) return;
     send({ type: "game1/vote", votes });
   };
 
@@ -60,12 +68,19 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
 
           {game.phase === "setup" && <Notice title="まもなく投票が始まります" />}
+          {game.phase === "result" && game.autoVoted > 0 && (
+            <p className="nr-hint">使わなかった {game.autoVoted} 票は、同じ部屋の人へ自動で均等に投票されました</p>
+          )}
           {/* 勝者は確定していても、運営が発表するまでは届かない */}
           {game.phase === "finished" && !game.announced && <Notice title="まもなく発表します" sub="勝ち残った人を発表します。そのままお待ちください" />}
 
           {game.phase === "voting" && (
             <div className="nr-ballot" aria-label="投票">
-              <p className="nr-ballot-rule">{game.requireAllBallots ? "配られた票をすべて使ってください" : "票は使い残しても構いません"}</p>
+              <p className="nr-ballot-rule">
+                送った票は変更できません。残りの票は追加で投票できます
+                <br />
+                {game.requireAllBallots ? "締切までに使わなかった票は、同じ部屋の人へ自動で均等に配られます" : "締切までに使わなかった票は消えます"}
+              </p>
 
               {game.candidates.length === 0 ? (
                 <p className="nr-empty">投票できる相手がいません</p>
@@ -91,15 +106,13 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
                   <ul className="nr-cand-list">
                     {shown.map((c) => {
                       const n = draft[c.id] ?? 0;
-                      const sent = game.myVotes[c.id] ?? 0;
                       return (
                         <li key={c.id} className={`nr-cand ${n > 0 ? "is-set" : ""}`}>
                           <span className="nr-cand-name">
                             <span className="nr-cand-text">{c.name}</span>
-                            {sent > 0 && <small>送信済み {sent}</small>}
                           </span>
                           <span className="nr-stepper">
-                            <button type="button" aria-label={`${c.name}の票を減らす`} disabled={n <= 0} onClick={() => setCount(c.id, n - 1)}>
+                            <button type="button" aria-label={`${c.name}の票を減らす`} disabled={n <= 0} onClick={() => step(c.id, -1)}>
                               −
                             </button>
                             <input
@@ -111,7 +124,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
                               onFocus={(e) => e.target.select()}
                               onChange={(e) => setCount(c.id, Number(e.target.value))}
                             />
-                            <button type="button" aria-label={`${c.name}の票を増やす`} onClick={() => setCount(c.id, n + 1)}>
+                            <button type="button" aria-label={`${c.name}の票を増やす`} onClick={() => step(c.id, 1)}>
                               ＋
                             </button>
                           </span>
@@ -127,28 +140,28 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
               <div className="nr-ballot-dock">
                 <div className="nr-dock-meter">
                   <span>
-                    配られた票 <b>{game.ballots}</b>
+                    投票済み <b>{game.used}</b>
                   </span>
                   <span>
-                    入力中 <b>{used}</b>
+                    入力中 <b>{adding}</b>
                   </span>
                   <span className={over || short ? "is-warn" : ""}>
                     残り <b>{left}</b>
                   </span>
                 </div>
-                <GoldButton disabled={over || short} onClick={submit}>
-                  この内容で投票する
+                <GoldButton disabled={over || short || remaining <= 0} onClick={submit}>
+                  {adding > 0 ? `${adding} 票を投票する` : "投票する"}
                 </GoldButton>
                 <p className={`nr-dock-hint ${over || short ? "is-warn" : ""}`} aria-live="polite">
-                  {over
-                    ? `配られた票より ${-left} 票多く入力しています`
-                    : short
-                      ? `あと ${left} 票を振り分けてください`
-                      : game.voted
-                        ? changed
-                          ? "送信済みの内容から変更があります。もう一度投票すると置き換わります"
-                          : `投票済み（${total(game.myVotes)} 票）。締切までは何度でも変更できます`
-                        : "まだ投票していません"}
+                  {remaining <= 0
+                    ? `${game.ballots} 票すべて投票しました`
+                    : over
+                      ? `残りの票より ${-left} 票多く入力しています`
+                      : short
+                        ? game.used > 0
+                          ? `${game.used} 票を投票済み・残り ${remaining} 票（投票先は表示しません）`
+                          : `${game.ballots} 票を振り分けてください`
+                        : `送ると変更できません（残り ${remaining} 票のうち ${adding} 票）`}
                 </p>
               </div>
             </div>

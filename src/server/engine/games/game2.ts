@@ -4,6 +4,9 @@
 import type {
   Game2AdminView,
   Game2Battle,
+  Game2BattleInput,
+  Game2PersonStats,
+  Game2Rules,
   Game2BattleProgress,
   Game2Command,
   Game2GroupNo,
@@ -16,6 +19,7 @@ import type {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin } from "../actor";
 import { GameError } from "../errors";
+import { judgeBattle } from "../../../shared/games/game2";
 import { formatYen } from "../../../shared/money";
 import { activeUserIds, userName, type RootState } from "../state";
 import type { GameModule } from "./types";
@@ -28,13 +32,20 @@ export interface Game2State {
   winner: Game2GroupNo | null;
   lastSmuggle: Game2SmuggleEvent | null;
   /** ルール（金額は円単位） */
-  settings: { initialCash: number; maxSmuggle: number; regularBattles: number };
-  /** 対戦の記録（古い順） */
-  battles: Game2Battle[];
+  settings: Game2Rules;
+  /** 対戦の記録（古い順）。smuggler / inspector は参加者ID（表示用の名前は画面データを作るときに付ける） */
+  battles: (Game2Battle & { smuggler?: UserId | null; inspector?: UserId | null })[];
 }
 
 /** 初期資金100億円・1回の上限10億円・通常戦24回（各チーム12回）を基本にする */
-export const GAME2_DEFAULT_SETTINGS = { initialCash: 10_000_000_000, maxSmuggle: 1_000_000_000, regularBattles: 24 };
+export const GAME2_DEFAULT_SETTINGS: Game2Rules = {
+  initialCash: 10_000_000_000,
+  maxSmuggle: 1_000_000_000,
+  regularBattles: 24,
+  // ダウトが外れたときは宣言額の半額を払う（原作どおり）。入れ先は密輸した側の密輸額。どちらもリハーサルで決める
+  penaltyRate: 50,
+  penaltyTo: "smuggled",
+};
 /** 保存する対戦の記録の上限（延長戦が続いても状態が大きくなりすぎないように） */
 const MAX_BATTLES = 200;
 /** 画面に送る直近の対戦の件数 */
@@ -62,15 +73,65 @@ function battleCounts(g: Game2State): [number, number] {
   return counts;
 }
 
-function battleProgress(g: Game2State): Game2BattleProgress {
+/** 画面に出す対戦の記録（参加者IDは外し、名前を付ける。結果が出た後に記録するので、全員に見せてよい） */
+function battleView(state: RootState, b: Game2State["battles"][number]): Game2Battle {
+  const { smuggler, inspector, ...rest } = b;
+  return {
+    ...rest,
+    penalty: b.penalty ?? 0,
+    smugglerName: smuggler ? userName(state, smuggler) : null,
+    inspectorName: inspector ? userName(state, inspector) : null,
+  };
+}
+
+function battleProgress(state: RootState, all = false): Game2BattleProgress {
+  const g = state.game2;
+  const list = all ? g.battles : g.battles.slice(-RECENT_BATTLES);
   return {
     regularBattles: g.settings.regularBattles,
     maxSmuggle: g.settings.maxSmuggle,
     total: g.battles.length,
     counts: battleCounts(g),
     extra: g.battles.length > g.settings.regularBattles,
-    recent: g.battles.slice(-RECENT_BATTLES).reverse(),
+    recent: list.map((b) => battleView(state, b)).reverse(),
   };
+}
+
+/** 個人の記録（密輸役・検査役） */
+function personStats(state: RootState, id: UserId): Game2PersonStats {
+  const g = state.game2;
+  const st: Game2PersonStats = {
+    id,
+    name: userName(state, id),
+    group: g.groups[id] ?? null,
+    smuggleCount: 0,
+    smuggleSuccess: 0,
+    smuggledAmount: 0,
+    lostAmount: 0,
+    inspectCount: 0,
+    inspectSuccess: 0,
+    gainedAmount: 0,
+    penaltyPaid: 0,
+  };
+  for (const b of g.battles) {
+    if (b.smuggler === id) {
+      st.smuggleCount++;
+      if (b.result === "smuggled") {
+        st.smuggleSuccess++;
+        st.smuggledAmount += b.amount;
+      }
+      if (b.result === "caught") st.lostAmount += b.amount;
+    }
+    if (b.inspector === id) {
+      st.inspectCount++;
+      if (b.result === "caught") {
+        st.inspectSuccess++;
+        st.gainedAmount += b.amount;
+      }
+      st.penaltyPaid += b.penalty ?? 0;
+    }
+  }
+  return st;
 }
 
 const GROUP_NAMES = ["Aグループ", "Bグループ"] as const;
@@ -157,17 +218,21 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         if (cmd.phase !== "finished") g.winner = null;
         return `密輸ゲームのフェーズを ${cmd.phase} に変更`;
       case "game2/setRules": {
+        const rules = cmd.rules;
+        if (!rules) throw new GameError("ルールを読み取れませんでした");
         for (const [n, label] of [
-          [cmd.initialCash, "初期資金"],
-          [cmd.maxSmuggle, "密輸の上限"],
+          [rules.initialCash, "初期資金"],
+          [rules.maxSmuggle, "トランクの上限"],
         ] as const) {
           if (!Number.isSafeInteger(n) || n <= 0) throw new GameError(`${label}は1円以上の金額で指定してください`);
         }
-        if (!Number.isInteger(cmd.regularBattles) || cmd.regularBattles < 2 || cmd.regularBattles % 2 !== 0) {
+        if (!Number.isInteger(rules.regularBattles) || rules.regularBattles < 2 || rules.regularBattles % 2 !== 0) {
           throw new GameError("通常戦の対戦数は、両チームの回数がそろうよう2以上の偶数で指定してください");
         }
-        g.settings = { initialCash: cmd.initialCash, maxSmuggle: cmd.maxSmuggle, regularBattles: cmd.regularBattles };
-        return `密輸ゲームのルールを設定（初期資金 ${formatYen(cmd.initialCash)}・密輸の上限 ${formatYen(cmd.maxSmuggle)}・通常戦 ${cmd.regularBattles} 戦）`;
+        if (!Number.isFinite(rules.penaltyRate) || rules.penaltyRate < 0 || rules.penaltyRate > 100) throw new GameError("ダウトが外れたときの割合は 0〜100％ で指定してください");
+        if (rules.penaltyTo !== "smuggled" && rules.penaltyTo !== "cash") throw new GameError("支払いの入れ先を選んでください");
+        g.settings = { ...rules };
+        return `密輸ゲームのルールを設定（初期資金 ${formatYen(rules.initialCash)}・トランクの上限 ${formatYen(rules.maxSmuggle)}・通常戦 ${rules.regularBattles} 戦・ダウトが外れたら宣言額の ${rules.penaltyRate}％を${rules.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）`;
       }
       case "game2/resetCash":
         g.amounts = [
@@ -178,40 +243,60 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         g.lastSmuggle = null;
         return `両グループの所持金を初期資金（${formatYen(g.settings.initialCash)}）にし、密輸額と対戦の記録を消去`;
       case "game2/recordBattle": {
-        assertGroup(cmd.attacker);
+        const b = cmd.battle;
+        if (!b) throw new GameError("対戦の内容を読み取れませんでした");
+        assertGroup(b.attacker);
         if (g.phase !== "playing") throw new GameError("対戦を記録できるのは「進行中」のときだけです");
         if (g.winner !== null) throw new GameError("勝敗が確定しています");
         if (g.battles.length >= MAX_BATTLES) throw new GameError(`対戦の記録は ${MAX_BATTLES} 回までです`);
-        const other = (1 - cmd.attacker) as Game2GroupNo;
+        const att = b.attacker;
+        const ins = (1 - att) as Game2GroupNo;
+        if (b.smuggler && g.groups[b.smuggler] !== att) throw new GameError(`密輸役は${GROUP_NAMES[att]}の人を選んでください`);
+        if (b.inspector && g.groups[b.inspector] !== ins) throw new GameError(`検査役は${GROUP_NAMES[ins]}の人を選んでください`);
+        if (b.decision !== "pass" && b.decision !== "doubt") throw new GameError("パスかダウトかを選んでください");
+        const trunk = b.trunk;
+        if (!Number.isSafeInteger(trunk) || trunk < 0) throw new GameError("トランクの金額は0円以上で指定してください");
+        if (trunk > g.settings.maxSmuggle) throw new GameError(`トランクに入れられるのは ${formatYen(g.settings.maxSmuggle)} までです`);
+        const declared = b.decision === "doubt" ? b.declared : 0;
+        if (b.decision === "doubt" && (!Number.isSafeInteger(declared) || declared <= 0)) throw new GameError("ダウトの宣言額を1円以上で入力してください");
+
+        // 原作ルールで結果とお金の動きを決める
+        const { result, amount, penalty } = judgeBattle(trunk, b.decision, declared, g.settings.penaltyRate);
+        // お金が足りるか（足りなければ記録しない）
+        const needIns = (result === "smuggled" ? amount : 0) + penalty;
+        if (needIns > g.amounts[ins].cash) throw new GameError(`${GROUP_NAMES[ins]}の所持金（${formatYen(g.amounts[ins].cash)}）が足りません（必要：${formatYen(needIns)}）`);
+        if (result === "caught" && amount > g.amounts[att].cash) throw new GameError(`${GROUP_NAMES[att]}の所持金（${formatYen(g.amounts[att].cash)}）が足りません（必要：${formatYen(amount)}）`);
+        if (result === "smuggled") {
+          g.amounts[ins].cash -= amount;
+          g.amounts[att].smuggled += amount;
+        }
+        if (result === "caught") {
+          // 検査成功：トランクの中身は、密輸した側の所持金から検査した側の所持金へ
+          g.amounts[att].cash -= amount;
+          g.amounts[ins].cash += amount;
+        }
+        if (penalty > 0) {
+          g.amounts[ins].cash -= penalty;
+          g.amounts[att][g.settings.penaltyTo] += penalty;
+        }
         const no = g.battles.length + 1;
         const extra = no > g.settings.regularBattles;
-        const event = (kind: "smuggled" | "caught", amount: number): Game2SmuggleEvent => ({
-          no: (g.lastSmuggle?.no ?? 0) + 1,
-          group: cmd.attacker,
-          groupName: GROUP_NAMES[cmd.attacker],
-          amount,
-          kind,
-        });
-        if (cmd.result === "smuggled") {
-          assertAmount(cmd.amount);
-          if (!Number.isSafeInteger(cmd.amount) || cmd.amount <= 0) throw new GameError("密輸額は1円以上で指定してください");
-          if (cmd.amount > g.settings.maxSmuggle) throw new GameError(`1回の密輸は ${formatYen(g.settings.maxSmuggle)} までです`);
-          if (cmd.amount > g.amounts[other].cash) {
-            throw new GameError(`${GROUP_NAMES[other]}の所持金（${formatYen(g.amounts[other].cash)}）を超えています`);
-          }
-          g.amounts[other].cash -= cmd.amount;
-          g.amounts[cmd.attacker].smuggled += cmd.amount;
-          g.battles.push({ no, attacker: cmd.attacker, result: "smuggled", amount: cmd.amount, extra });
-          g.lastSmuggle = event("smuggled", cmd.amount);
-          return `${extra ? "延長戦 " : ""}第${no}戦：${GROUP_NAMES[cmd.attacker]}の密輸成功（${formatYen(cmd.amount)}）`;
+        g.battles.push({ no, attacker: att, result, amount, penalty, extra, decision: b.decision, declared, smuggler: b.smuggler || null, inspector: b.inspector || null });
+        if (result !== "empty") {
+          g.lastSmuggle = { no: (g.lastSmuggle?.no ?? 0) + 1, group: att, groupName: GROUP_NAMES[att], amount: result === "falseDoubt" ? penalty : amount, kind: result, penalty };
         }
-        if (cmd.result === "caught") {
-          // 検査成功は、新しいお金の動きを作らない（記録と演出だけ）
-          g.battles.push({ no, attacker: cmd.attacker, result: "caught", amount: 0, extra });
-          g.lastSmuggle = event("caught", 0);
-          return `${extra ? "延長戦 " : ""}第${no}戦：${GROUP_NAMES[other]}の検査成功（${GROUP_NAMES[cmd.attacker]}の密輸を阻止）`;
+        const who = (id: UserId | null | undefined) => (id ? `（${userName(draft, id)}）` : "");
+        const head = `${extra ? "延長戦 " : ""}第${no}戦：`;
+        switch (result) {
+          case "smuggled":
+            return `${head}${GROUP_NAMES[att]}${who(b.smuggler)}の密輸成功 ${formatYen(amount)}${penalty > 0 ? `・ダウトが外れて${GROUP_NAMES[ins]}${who(b.inspector)}が ${formatYen(penalty)} を支払い` : ""}`;
+          case "caught":
+            return `${head}${GROUP_NAMES[ins]}${who(b.inspector)}の検査成功（${GROUP_NAMES[att]}${who(b.smuggler)}から ${formatYen(amount)} を没収）`;
+          case "falseDoubt":
+            return `${head}空のトランクにダウト。${GROUP_NAMES[ins]}${who(b.inspector)}が ${formatYen(penalty)} を支払い`;
+          default:
+            return `${head}${GROUP_NAMES[att]}${who(b.smuggler)}は空のトランクでパス（お金の動きなし）`;
         }
-        throw new GameError("対戦の結果を読み取れませんでした");
       }
       case "game2/settle": {
         assertGroup(cmd.winner);
@@ -244,13 +329,14 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       groups: groupViews(state),
       winner: g.winner,
       lastSmuggle: g.lastSmuggle,
-      battles: battleProgress(g),
+      battles: battleProgress(state),
+      myStats: g.groups[userId] !== undefined ? personStats(state, userId) : null,
     };
   },
 
   screenView(state) {
     const g = state.game2;
-    return { screen: "game2", phase: g.phase, groups: groupViews(state), winner: g.winner, lastSmuggle: g.lastSmuggle, battles: battleProgress(g) };
+    return { screen: "game2", phase: g.phase, groups: groupViews(state), winner: g.winner, lastSmuggle: g.lastSmuggle, battles: battleProgress(state) };
   },
 
   adminView(state) {
@@ -260,8 +346,10 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       groups: groupViews(state),
       winner: g.winner,
       lastSmuggle: g.lastSmuggle,
-      battles: { ...battleProgress(g), recent: [...g.battles].reverse() },
+      battles: battleProgress(state, true),
       initialCash: g.settings.initialCash,
+      rules: g.settings,
+      people: state.userOrder.filter((id) => g.groups[id] !== undefined).map((id) => personStats(state, id)),
     };
   },
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { player, run, sessionWithUsers } from "../testing";
-import { buildPlayerView, buildScreenView } from "../views";
+import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
 describe("ゲーム2：密輸ゲーム", () => {
   it("有効なユーザーだけを2グループに均等に振り分ける", () => {
@@ -70,8 +70,9 @@ describe("ゲーム2：密輸ゲーム", () => {
   });
 });
 
-describe("密輸ゲーム：対戦の記録", () => {
+describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   const OKU = 100_000_000;
+  const RULES = { initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 4, penaltyRate: 50, penaltyTo: "smuggled" as const };
   const setup = () => {
     const s = sessionWithUsers(["a", "b", "c", "d"]);
     run(
@@ -81,64 +82,120 @@ describe("密輸ゲーム：対戦の記録", () => {
       { type: "game2/assign", userId: "b", group: 0 },
       { type: "game2/assign", userId: "c", group: 1 },
       { type: "game2/assign", userId: "d", group: 1 },
-      { type: "game2/setRules", initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 4 },
+      { type: "game2/setRules", rules: RULES },
       { type: "game2/resetCash" },
       { type: "game2/setPhase", phase: "playing" },
     );
     return s;
   };
+  /** A（a）が密輸、B（c）が検査 */
+  const battle = (trunk: number, decision: "pass" | "doubt", declared = 0, attacker: 0 | 1 = 0) => ({
+    type: "game2/recordBattle" as const,
+    battle: { attacker, smuggler: attacker === 0 ? "a" : "c", inspector: attacker === 0 ? "c" : "a", trunk, decision, declared },
+  });
+  const money = (s: ReturnType<typeof setup>) => s.state.game2.amounts.map((x) => [x.cash / OKU, x.smuggled / OKU]);
 
-  it("初期資金は100億円・上限10億円・通常戦24回が基本", () => {
+  it("初期資金100億円・上限10億円・通常戦24回・ダウトが外れたら宣言額の50％を密輸額へ、が基本", () => {
     const s = sessionWithUsers(["a"]);
-    expect(s.state.game2.settings).toEqual({ initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 24 });
+    expect(s.state.game2.settings).toEqual({ initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 24, penaltyRate: 50, penaltyTo: "smuggled" });
   });
 
-  it("密輸成功は既存の計算どおりにお金が動き、検査成功はお金が動かない", () => {
+  it("パス：中身があれば密輸成功（相手の所持金 → 密輸した側の密輸額）。空ならお金は動かない", () => {
     const s = setup();
-    run(s, { type: "game2/recordBattle", attacker: 0, result: "smuggled", amount: 8.5 * OKU });
-    expect(s.state.game2.amounts[1].cash).toBe(91.5 * OKU);
-    expect(s.state.game2.amounts[0].smuggled).toBe(8.5 * OKU);
-    run(s, { type: "game2/recordBattle", attacker: 1, result: "caught", amount: 5 * OKU });
-    expect(s.state.game2.amounts[0].cash).toBe(100 * OKU);
-    expect(s.state.game2.amounts[1].smuggled).toBe(0);
+    run(s, battle(8.5 * OKU, "pass"));
+    expect(money(s)).toEqual([
+      [100, 8.5],
+      [91.5, 0],
+    ]);
+    run(s, battle(0, "pass", 0, 1));
+    expect(s.state.game2.battles.at(-1)).toMatchObject({ result: "empty", amount: 0, penalty: 0 });
+  });
+
+  it("ダウトで宣言額 ≧ 中身：検査成功。中身は密輸した側の所持金から検査した側の所持金へ", () => {
+    const s = setup();
+    run(s, battle(5 * OKU, "doubt", 6 * OKU));
+    expect(money(s)).toEqual([
+      [95, 0],
+      [105, 0],
+    ]);
+    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億円 を没収）");
+  });
+
+  it("ダウトで宣言額 ＜ 中身：密輸成功し、検査した側が宣言額の半額を払う", () => {
+    const s = setup();
+    run(s, battle(8 * OKU, "doubt", 4 * OKU));
+    // 中身8億（B の所持金 → A の密輸額）＋宣言額4億の半額2億（B の所持金 → A の密輸額）
+    expect(money(s)).toEqual([
+      [100, 10],
+      [90, 0],
+    ]);
+    expect(s.state.game2.battles.at(-1)).toMatchObject({ result: "smuggled", amount: 8 * OKU, penalty: 2 * OKU });
+  });
+
+  it("空のトランクにダウト：検査した側が宣言額の半額を払う", () => {
+    const s = setup();
+    run(s, battle(0, "doubt", 6 * OKU));
+    expect(money(s)).toEqual([
+      [100, 3],
+      [97, 0],
+    ]);
+    expect(s.state.game2.lastSmuggle).toMatchObject({ kind: "falseDoubt", amount: 3 * OKU });
+  });
+
+  it("払う割合と入れ先は管理画面で変えられる（リハーサルで決める）", () => {
+    const s = setup();
+    run(s, { type: "game2/setRules", rules: { ...RULES, penaltyRate: 100, penaltyTo: "cash" } }, battle(0, "doubt", 2 * OKU));
+    expect(money(s)).toEqual([
+      [102, 0],
+      [98, 0],
+    ]);
+    run(s, { type: "game2/setRules", rules: { ...RULES, penaltyRate: 0 } }, battle(0, "doubt", 2 * OKU, 1));
+    expect(s.state.game2.battles.at(-1)?.penalty).toBe(0);
+    expect(() => run(s, { type: "game2/setRules", rules: { ...RULES, penaltyRate: 101 } })).toThrow("0〜100％");
+  });
+
+  it("トランクは上限まで。ダウトには宣言額が必要。役割は正しいグループの人だけ", () => {
+    const s = setup();
+    expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億円 まで");
+    expect(() => run(s, battle(OKU, "doubt", 0))).toThrow("宣言額");
+    expect(() => run(s, { type: "game2/recordBattle", battle: { attacker: 0, smuggler: "c", inspector: null, trunk: OKU, decision: "pass", declared: 0 } })).toThrow(
+      "密輸役はAグループ",
+    );
+  });
+
+  it("個人の記録（密輸役・検査役）を、管理画面と本人に出す。中継には名前つきの結果を出す", () => {
+    const s = setup();
+    run(s, battle(8 * OKU, "doubt", 4 * OKU), battle(3 * OKU, "doubt", 5 * OKU, 1));
+    const people = buildAdminView(s, new Set()).game2.people;
+    expect(people.find((p) => p.id === "a")).toMatchObject({ smuggleCount: 1, smuggleSuccess: 1, smuggledAmount: 8 * OKU, inspectCount: 1, inspectSuccess: 1, gainedAmount: 3 * OKU });
+    expect(people.find((p) => p.id === "c")).toMatchObject({ smuggleCount: 1, lostAmount: 3 * OKU, inspectCount: 1, penaltyPaid: 2 * OKU });
+    expect(people.find((p) => p.id === "b")).toMatchObject({ smuggleCount: 0, inspectCount: 0 });
+    const mine = buildPlayerView(s.state, "a")!.game;
+    if (mine.screen !== "game2") throw new Error("game2 のはず");
+    expect(mine.myStats?.smuggledAmount).toBe(8 * OKU);
     const screen = buildScreenView(s.state).game;
     if (screen.screen !== "game2") throw new Error("game2 のはず");
-    expect(screen.battles).toMatchObject({ total: 2, counts: [1, 1], extra: false });
-    expect(screen.battles.recent[0]).toMatchObject({ no: 2, attacker: 1, result: "caught", amount: 0 });
-    expect(screen.lastSmuggle).toMatchObject({ kind: "caught", group: 1 });
-    expect(s.data.logs.at(-1)?.summary).toContain("Aグループの検査成功");
-  });
-
-  it("1回の密輸は上限まで。相手の所持金を超える密輸もできない", () => {
-    const s = setup();
-    expect(() => run(s, { type: "game2/recordBattle", attacker: 0, result: "smuggled", amount: 11 * OKU })).toThrow("10億円 まで");
-    expect(() => run(s, { type: "game2/recordBattle", attacker: 0, result: "smuggled", amount: 0 })).toThrow("1円以上");
+    expect(screen.battles.recent[0]).toMatchObject({ smugglerName: "名前c", inspectorName: "名前a", result: "caught" });
+    expect(JSON.stringify(screen)).not.toMatch(/"smuggler":|"inspector":/);
   });
 
   it("両チームの密輸の回数がそろうまで、勝敗を確定できない（延長戦も同じ）", () => {
     const s = setup();
-    run(s, { type: "game2/recordBattle", attacker: 0, result: "smuggled", amount: OKU });
+    run(s, battle(OKU, "pass"));
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（Aグループ 1 回・Bグループ 0 回）");
-    run(
-      s,
-      { type: "game2/recordBattle", attacker: 1, result: "caught", amount: 0 },
-      { type: "game2/recordBattle", attacker: 0, result: "caught", amount: 0 },
-      { type: "game2/recordBattle", attacker: 1, result: "caught", amount: 0 },
-      { type: "game2/recordBattle", attacker: 0, result: "caught", amount: 0 },
-    );
+    run(s, battle(0, "pass", 0, 1), battle(0, "pass"), battle(0, "pass", 0, 1), battle(0, "pass"));
     const screen = buildScreenView(s.state).game;
     if (screen.screen !== "game2") throw new Error("game2 のはず");
     expect(screen.battles.extra).toBe(true);
-    expect(screen.battles.recent[0]?.extra).toBe(true);
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("そろっていません");
-    run(s, { type: "game2/recordBattle", attacker: 1, result: "caught", amount: 0 }, { type: "game2/settle", winner: 0 });
+    run(s, battle(0, "pass", 0, 1), { type: "game2/settle", winner: 0 });
     expect(s.state.users.c?.status).toBe("eliminated");
   });
 
   it("進行中でないと記録できない。通常戦の対戦数は偶数", () => {
     const s = setup();
     run(s, { type: "game2/setPhase", phase: "setup" });
-    expect(() => run(s, { type: "game2/recordBattle", attacker: 0, result: "caught", amount: 0 })).toThrow("進行中");
-    expect(() => run(s, { type: "game2/setRules", initialCash: OKU, maxSmuggle: OKU, regularBattles: 23 })).toThrow("偶数");
+    expect(() => run(s, battle(0, "pass"))).toThrow("進行中");
+    expect(() => run(s, { type: "game2/setRules", rules: { ...RULES, regularBattles: 23 } })).toThrow("偶数");
   });
 });

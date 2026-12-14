@@ -41,6 +41,9 @@ export function confirmMessage(cmd: Command, view: AdminView): string | null {
       return `英雄ゲーム ターン${view.game1.turn} の投票を締め切ります。締め切った後は投票できません。`;
     case "game1/setBallots":
       return cmd.userIds.length > 1 ? `${cmd.userIds.length} 人の票数を ${cmd.count} 票にします。` : null;
+    case "game1/transferVotes":
+      if (!cmd.from || !cmd.to) return null;
+      return `${name(cmd.from)} の累計得票から ${cmd.count} 票を ${name(cmd.to)} に移します。`;
     case "game1/transferBallots":
       if (!cmd.from || !cmd.to) return null;
       return `${name(cmd.from)} の票 ${cmd.count} 票を ${name(cmd.to)} に移します。`;

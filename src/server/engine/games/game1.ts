@@ -48,8 +48,10 @@ export interface Game1State {
   announcement: Game1Announcement | null;
   /** 各部屋の勝者の人数（0 は未設定）。勝者の確定は、全部屋でちょうどこの人数のときだけできる */
   winnersPerRoom: number;
-  /** 投票権をすべて使うことが必須か（false = 使い残しを許可する） */
+  /** 投票権の使い切り（true = 締切時に残りの票を自動で均等に配る / false = 残りの票は消える） */
   requireAllBallots: boolean;
+  /** 直前に締め切ったターンで、自動で投票された票数（投票者ID → 票数） */
+  autoVotes: Record<UserId, number>;
   /** ターン数（開始前に決める。0 は未設定＝上限なし） */
   totalTurns: number;
 }
@@ -72,7 +74,8 @@ export function createGame1State(): Game1State {
     announced: false,
     announcement: null,
     winnersPerRoom: 0,
-    requireAllBallots: false,
+    requireAllBallots: true,
+    autoVotes: {},
     totalTurns: 0,
   };
 }
@@ -95,6 +98,18 @@ function assertCount(n: number, label: string): void {
 
 function assertUser(state: RootState, userId: UserId): void {
   if (!state.users[userId]) throw new GameError(`ユーザー「${userId}」は存在しません`);
+}
+
+/**
+ * n 票を targets に均等に配る。割り切れない分は、ランダムに選んだ人に1票ずつ
+ * （例：15票を24人に → ランダムな15人に1票ずつ。50票を24人に → 全員に2票＋ランダムな2人に1票）
+ */
+function spreadEvenly(n: number, targets: UserId[]): Game1VoteMap {
+  const out: Game1VoteMap = {};
+  const each = Math.floor(n / targets.length);
+  if (each > 0) for (const t of targets) out[t] = each;
+  for (const t of shuffle(targets).slice(0, n - each * targets.length)) out[t] = (out[t] ?? 0) + 1;
+  return out;
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -224,22 +239,27 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       if (room === undefined) throw new GameError("あなたはどの部屋にも入っていません");
       if (typeof cmd.votes !== "object" || cmd.votes === null) throw new GameError("投票の内容を読み取れませんでした");
 
-      const votes: Game1VoteMap = {};
+      // 送った票は変更できない。今回の分を、これまでの投票に足す
+      const add: Game1VoteMap = {};
       for (const [target, count] of Object.entries(cmd.votes)) {
         assertCount(count, "票数");
         if (count === 0) continue;
         if (target === voter) throw new GameError("自分には投票できません");
         if (!draft.users[target] || g.rooms[target] !== room) throw new GameError("同じ部屋の人にだけ投票できます");
-        votes[target] = count;
+        add[target] = count;
       }
+      const adding = sum(add);
+      if (adding === 0) throw new GameError("投票する票を1票以上入力してください");
+      const before = g.votes[voter] ?? {};
       const ballots = ballotsOf(draft, voter);
-      const used = sum(votes);
-      if (used > ballots) throw new GameError(`票が足りません（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
-      if (g.requireAllBallots && used !== ballots) {
-        throw new GameError(`配られた票をすべて使ってください（配られた票：${ballots}票 / 投票しようとした票：${used}票）`);
+      const used = sum(before);
+      if (used + adding > ballots) {
+        throw new GameError(`残りの票が足りません（残り：${ballots - used}票 / 投票しようとした票：${adding}票）`);
       }
-      g.votes[voter] = votes;
-      return `${userName(draft, voter)} が投票（${used}票）`;
+      const merged: Game1VoteMap = { ...before };
+      for (const [target, count] of Object.entries(add)) merged[target] = (merged[target] ?? 0) + count;
+      g.votes[voter] = merged;
+      return `${userName(draft, voter)} が投票（+${adding}票・計${used + adding}票）`;
     }
 
     requireAdmin(actor);
@@ -285,6 +305,20 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         g.ballots[cmd.to] = ballotsOf(draft, cmd.to) + cmd.count;
         return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ票を ${cmd.count} 票移動`;
       }
+      case "game1/transferVotes": {
+        assertUser(draft, cmd.from);
+        assertUser(draft, cmd.to);
+        assertCount(cmd.count, "票数");
+        if (cmd.count === 0) throw new GameError("1票以上を指定してください");
+        if (cmd.from === cmd.to) throw new GameError("同じ人の間では得票を移せません");
+        if (g.rooms[cmd.from] === undefined || g.rooms[cmd.from] !== g.rooms[cmd.to]) throw new GameError("得票は同じ部屋の人どうしでだけ移せます");
+        if (g.phase === "finished") throw new GameError("勝者を確定した後は得票を移せません。移す場合はフェーズを戻してください");
+        const have = total(draft, cmd.from);
+        if (have < cmd.count) throw new GameError(`${userName(draft, cmd.from)} の累計得票は ${have} 票しかありません`);
+        g.adjustments[cmd.from] = (g.adjustments[cmd.from] ?? 0) - cmd.count;
+        g.adjustments[cmd.to] = (g.adjustments[cmd.to] ?? 0) + cmd.count;
+        return `${userName(draft, cmd.from)} → ${userName(draft, cmd.to)} へ得票を ${cmd.count} 票移動`;
+      }
       case "game1/setRequireAllBallots":
         if (typeof cmd.required !== "boolean") throw new GameError("設定の内容を読み取れませんでした");
         g.requireAllBallots = cmd.required;
@@ -307,11 +341,30 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         if (Object.keys(g.rooms).length === 0) throw new GameError("先に部屋を割り当ててください");
         g.turn += 1;
         g.votes = {};
+        g.autoVotes = {};
         g.phase = "voting";
         return `英雄ゲーム ターン${g.turn} の投票を開始`;
       }
       case "game1/close": {
         if (g.phase !== "voting") throw new GameError("投票中ではありません");
+        // 使い切り：使われていない票を、同じ部屋の自分以外の人へ自動で均等に配る
+        g.autoVotes = {};
+        let autoTotal = 0;
+        if (g.requireAllBallots) {
+          for (const voter of draft.userOrder) {
+            const room = g.rooms[voter];
+            if (room === undefined) continue;
+            const mine = g.votes[voter] ?? {};
+            const left = ballotsOf(draft, voter) - sum(mine);
+            const targets = roomMembers(draft, room).filter((id) => id !== voter);
+            if (left <= 0 || targets.length === 0) continue;
+            const merged: Game1VoteMap = { ...mine };
+            for (const [target, n] of Object.entries(spreadEvenly(left, targets))) merged[target] = (merged[target] ?? 0) + n;
+            g.votes[voter] = merged;
+            g.autoVotes[voter] = left;
+            autoTotal += left;
+          }
+        }
         const result: Record<UserId, number> = {};
         for (const id of draft.userOrder) {
           if (g.rooms[id] === undefined) continue;
@@ -320,7 +373,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         }
         g.results.push(result);
         g.phase = "result";
-        return `英雄ゲーム ターン${g.turn} の投票を締め切り`;
+        return `英雄ゲーム ターン${g.turn} の投票を締め切り${autoTotal > 0 ? `（使われなかった ${autoTotal} 票を自動で配分）` : ""}`;
       }
       case "game1/adjustVotes": {
         assertUser(draft, cmd.userId);
@@ -423,8 +476,9 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       myRoomName: room === null ? null : ROOM_NAMES[room],
       ballots: ballotsOf(state, userId),
       requireAllBallots: g.requireAllBallots,
-      // 他人の投票内容は送らない。自分の投票だけ
-      myVotes: g.votes[userId] ?? {},
+      // 他人の投票内容は送らない。自分の投票も、投票先は送らず使った票数だけ
+      used: sum(g.votes[userId] ?? {}),
+      autoVoted: g.autoVotes[userId] ?? 0,
       voted: g.votes[userId] !== undefined,
       candidates: room === null ? [] : roomMembers(state, room).filter((id) => id !== userId).map((id) => member(state, id)),
       progress: room === null ? null : progress(state, room),

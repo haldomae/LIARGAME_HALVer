@@ -67,20 +67,33 @@ function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
     return () => clearTimeout(t);
   }, [event?.no]);
   if (!visible) return null;
+  // 検査したのは、密輸した側の相手グループ
+  const inspector = visible.group === 0 ? "Bグループ" : "Aグループ";
   if (visible.kind === "caught") {
-    // 検査成功：検査したのは密輸した側の相手グループ。お金は動かない
-    const inspector = visible.group === 0 ? "Bグループ" : "Aグループ";
     return (
       <div className="g2-banner is-caught" key={visible.no}>
         <span className="g2-banner-label">検査成功</span>
-        <span className="g2-banner-group">{inspector}が密輸を阻止</span>
+        <span className="g2-banner-group">{inspector}が密輸を見破り没収</span>
+        <span className="g2-banner-amount">{formatYen(visible.amount)}</span>
+      </div>
+    );
+  }
+  if (visible.kind === "falseDoubt") {
+    return (
+      <div className="g2-banner is-caught" key={visible.no}>
+        <span className="g2-banner-label">ダウト失敗</span>
+        <span className="g2-banner-group">トランクは空。{inspector}が支払い</span>
+        <span className="g2-banner-amount">{formatYen(visible.amount)}</span>
       </div>
     );
   }
   return (
     <div className="g2-banner" key={visible.no}>
       <span className="g2-banner-label">密輸成功</span>
-      <span className="g2-banner-group">{visible.groupName}</span>
+      <span className="g2-banner-group">
+        {visible.groupName}
+        {!!visible.penalty && `（ダウトが外れて ${inspector}が ${formatYen(visible.penalty)} 支払い）`}
+      </span>
       <span className="g2-banner-amount">{formatYen(visible.amount)}</span>
     </div>
   );

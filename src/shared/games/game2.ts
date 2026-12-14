@@ -16,16 +16,18 @@ export type Game2Command =
   | { type: "game2/addAmount"; group: Game2GroupNo; kind: Game2AmountKind; delta: number }
   /** 密輸成功：相手グループの所持金から amount を減らし、密輸したグループの密輸額に足す（対戦の記録には残らない直接操作） */
   | { type: "game2/smuggle"; group: Game2GroupNo; amount: number }
-  /** ルールを設定する（初期資金・1回の密輸の上限・通常戦の対戦数）。金額は円単位 */
-  | { type: "game2/setRules"; initialCash: number; maxSmuggle: number; regularBattles: number }
+  /** ルールを設定する（金額は円単位）。リハーサルで決める値も、ここで変えられる */
+  | { type: "game2/setRules"; rules: Game2Rules }
   /** 両グループの所持金を初期資金に戻し、密輸額を0にする（対戦の記録も消す） */
   | { type: "game2/resetCash" }
   /**
-   * 1回の対戦の結果を記録する。attacker は密輸した側
-   * - smuggled（密輸成功）：既存の計算どおり、相手の所持金から amount を減らし、密輸した側の密輸額に足す
-   * - caught（検査成功）：お金は動かさず、記録と演出だけ
+   * 1回の対戦を記録する（原作ルール。結果とお金の動きはサーバーが計算する）
+   * - パス：トランクの中身が密輸成功（相手の所持金 → 密輸した側の密輸額）
+   * - ダウトで宣言額 ≧ 中身（中身あり）：検査成功。中身は密輸した側の所持金 → 検査した側の所持金
+   * - ダウトで宣言額 ＜ 中身：密輸成功＋検査した側が宣言額×割合を払う
+   * - 空のトランクにダウト：検査した側が宣言額×割合を払う
    */
-  | { type: "game2/recordBattle"; attacker: Game2GroupNo; result: Game2BattleResult; amount: number }
+  | { type: "game2/recordBattle"; battle: Game2BattleInput }
   | { type: "game2/setPhase"; phase: Game2Phase }
   /** 勝利グループを確定し、負けたグループを敗退にする */
   | { type: "game2/settle"; winner: Game2GroupNo };
@@ -35,8 +37,38 @@ export interface Game2Member {
   name: string;
 }
 
-/** 対戦の結果。smuggled = 密輸成功 / caught = 検査成功 */
-export type Game2BattleResult = "smuggled" | "caught";
+/**
+ * 対戦の結果
+ * smuggled = 密輸成功 / caught = 検査成功 / empty = 空のトランクでパス（お金は動かない） / falseDoubt = 空のトランクにダウト（検査した側が払う）
+ */
+export type Game2BattleResult = "smuggled" | "caught" | "empty" | "falseDoubt";
+
+/** 密輸ゲームのルール（金額は円） */
+export interface Game2Rules {
+  initialCash: number;
+  /** トランクに入れられる上限（1回の密輸の上限） */
+  maxSmuggle: number;
+  /** 通常戦の対戦数（両チーム合計・偶数） */
+  regularBattles: number;
+  /** ダウトが外れたとき（宣言額 ＜ 中身・空のトランク）に、検査した側が払う割合（宣言額の何％。原作は 50） */
+  penaltyRate: number;
+  /** その支払いの入れ先（密輸した側の「密輸額」か「所持金」） */
+  penaltyTo: "smuggled" | "cash";
+}
+
+/** 対戦の入力（管理画面） */
+export interface Game2BattleInput {
+  /** 密輸した側 */
+  attacker: Game2GroupNo;
+  /** 密輸役・検査役の参加者（分からなければ null） */
+  smuggler: UserId | null;
+  inspector: UserId | null;
+  /** トランクの中身（0円も可） */
+  trunk: number;
+  decision: "pass" | "doubt";
+  /** ダウトの宣言額（パスのときは 0） */
+  declared: number;
+}
 
 /**
  * 直近の出来事（演出用。no は記録のたびに1増える）
@@ -48,6 +80,8 @@ export interface Game2SmuggleEvent {
   groupName: string;
   amount: number;
   kind?: Game2BattleResult;
+  /** ダウトが外れて検査した側が払った金額 */
+  penalty?: number;
 }
 
 /** 1回の対戦の記録（結果が出た後に運営が入力するので、全員に見せてよい） */
@@ -56,10 +90,34 @@ export interface Game2Battle {
   no: number;
   attacker: Game2GroupNo;
   result: Game2BattleResult;
-  /** 密輸成功のときの金額（検査成功のときは 0） */
+  /** トランクの中身として動いた金額（密輸成功・検査成功。それ以外は 0） */
   amount: number;
+  /** ダウトが外れて検査した側が払った金額（なければ 0） */
+  penalty: number;
   /** 通常戦の対戦数を超えた延長戦か */
   extra: boolean;
+  decision?: "pass" | "doubt";
+  declared?: number;
+  /** 密輸役・検査役の名前（記録していれば） */
+  smugglerName?: string | null;
+  inspectorName?: string | null;
+}
+
+/** 個人の記録（密輸役・検査役） */
+export interface Game2PersonStats {
+  id: UserId;
+  name: string;
+  group: Game2GroupNo | null;
+  /** 密輸役：担当回数・成功回数・密輸に成功した金額・検査で取られた金額 */
+  smuggleCount: number;
+  smuggleSuccess: number;
+  smuggledAmount: number;
+  lostAmount: number;
+  /** 検査役：担当回数・成功回数・検査で取った金額・ダウトが外れて払った金額 */
+  inspectCount: number;
+  inspectSuccess: number;
+  gainedAmount: number;
+  penaltyPaid: number;
 }
 
 /** 対戦の進み具合（全員に見せてよい） */
@@ -95,6 +153,8 @@ export interface Game2PlayerView {
   winner: Game2GroupNo | null;
   lastSmuggle: Game2SmuggleEvent | null;
   battles: Game2BattleProgress;
+  /** 自分の記録（グループに入っていなければ null） */
+  myStats: Game2PersonStats | null;
 }
 
 export interface Game2ScreenView {
@@ -114,4 +174,22 @@ export interface Game2AdminView {
   battles: Game2BattleProgress;
   /** 初期資金（円） */
   initialCash: number;
+  rules: Game2Rules;
+  /** 個人の記録（グループに入っている人。役割をまだ担当していない人も含む） */
+  people: Game2PersonStats[];
+}
+
+/**
+ * 対戦の判定（原作ルール）。サーバーの計算と、管理画面の確認表示の両方で使う
+ * - パス：中身があれば密輸成功（amount＝中身）、空なら何も起きない
+ * - ダウトで中身が空：ダウトが外れ、検査した側が宣言額×割合を払う
+ * - ダウトで宣言額 ≧ 中身：検査成功（amount＝中身。密輸した側から検査した側へ）
+ * - ダウトで宣言額 ＜ 中身：密輸成功（amount＝中身）、さらに検査した側が宣言額×割合を払う
+ */
+export function judgeBattle(trunk: number, decision: "pass" | "doubt", declared: number, penaltyRate: number): { result: Game2BattleResult; amount: number; penalty: number } {
+  const pay = Math.round((declared * penaltyRate) / 100);
+  if (decision === "pass") return trunk > 0 ? { result: "smuggled", amount: trunk, penalty: 0 } : { result: "empty", amount: 0, penalty: 0 };
+  if (trunk === 0) return { result: "falseDoubt", amount: 0, penalty: pay };
+  if (declared >= trunk) return { result: "caught", amount: trunk, penalty: 0 };
+  return { result: "smuggled", amount: trunk, penalty: pay };
 }

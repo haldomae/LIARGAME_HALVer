@@ -59,6 +59,7 @@ describe("保存データの互換", () => {
   });
 
   it("古い保存データでは、投票権の使い残しは「許可」になる", () => {
-    expect(normalizeState(oldShapeState()).game1.requireAllBallots).toBe(false);
+    // 項目のない古いデータは、今の初期値（使い切り）になる
+    expect(normalizeState(oldShapeState()).game1.requireAllBallots).toBe(true);
   });
 });
