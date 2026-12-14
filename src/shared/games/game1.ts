@@ -33,7 +33,7 @@ export type Game1Command =
   | { type: "game1/setRequireAllBallots"; required: boolean }
   /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
   | { type: "game1/setWinnersPerRoom"; count: number }
-  /** ターン数を設定する（開始前に決める。0 は未設定＝上限なし）。設定したターン数を超えて投票を始められない */
+  /** ターン数を設定する（1以上。開始前に決める）。未設定（0）では投票を始められず、設定したターン数を超えても始められない */
   | { type: "game1/setTotalTurns"; count: number }
   /** 次のターンの投票を始める */
   | { type: "game1/startTurn" }

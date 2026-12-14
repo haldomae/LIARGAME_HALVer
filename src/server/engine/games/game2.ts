@@ -34,19 +34,20 @@ export interface Game2State {
   /** ルール（金額は円単位） */
   settings: Game2Rules;
   /** 対戦の記録（古い順）。smuggler / inspector は参加者ID（表示用の名前は画面データを作るときに付ける） */
-  battles: (Game2Battle & { smuggler?: UserId | null; inspector?: UserId | null })[];
+  battles: (Omit<Game2Battle, "turn"> & { smuggler?: UserId | null; inspector?: UserId | null })[];
+  /** ターン数（0 は未設定）。1ターン＝両チームが1回ずつ密輸する */
+  totalTurns: number;
 }
 
-/** 初期資金100億円・1回の上限10億円・通常戦24回（各チーム12回）を基本にする */
+/** 初期資金100億円・1回の上限10億円を基本にする（ターン数は別に、開始前に設定する） */
 export const GAME2_DEFAULT_SETTINGS: Game2Rules = {
   initialCash: 10_000_000_000,
   maxSmuggle: 1_000_000_000,
-  regularBattles: 24,
   // ダウトが外れたときは宣言額の半額を払う（原作どおり）。入れ先は密輸した側の密輸額。どちらもリハーサルで決める
   penaltyRate: 50,
   penaltyTo: "smuggled",
 };
-/** 保存する対戦の記録の上限（延長戦が続いても状態が大きくなりすぎないように） */
+/** 保存する対戦の記録の上限（状態が大きくなりすぎないように） */
 const MAX_BATTLES = 200;
 /** 画面に送る直近の対戦の件数 */
 const RECENT_BATTLES = 30;
@@ -63,6 +64,7 @@ export function createGame2State(): Game2State {
     lastSmuggle: null,
     settings: { ...GAME2_DEFAULT_SETTINGS },
     battles: [],
+    totalTurns: 0,
   };
 }
 
@@ -74,10 +76,12 @@ function battleCounts(g: Game2State): [number, number] {
 }
 
 /** 画面に出す対戦の記録（参加者IDは外し、名前を付ける。結果が出た後に記録するので、全員に見せてよい） */
-function battleView(state: RootState, b: Game2State["battles"][number]): Game2Battle {
-  const { smuggler, inspector, ...rest } = b;
+function battleView(state: RootState, b: Game2State["battles"][number], turn: number): Game2Battle {
+  // 古いデータの extra（延長戦か）は使わない
+  const { smuggler, inspector, extra: _extra, ...rest } = b as Game2State["battles"][number] & { extra?: boolean };
   return {
     ...rest,
+    turn,
     penalty: b.penalty ?? 0,
     smugglerName: smuggler ? userName(state, smuggler) : null,
     inspectorName: inspector ? userName(state, inspector) : null,
@@ -86,14 +90,17 @@ function battleView(state: RootState, b: Game2State["battles"][number]): Game2Ba
 
 function battleProgress(state: RootState, all = false): Game2BattleProgress {
   const g = state.game2;
-  const list = all ? g.battles : g.battles.slice(-RECENT_BATTLES);
+  // 対戦ごとのターン（密輸した側の何回目の密輸か）
+  const seen: [number, number] = [0, 0];
+  const views = g.battles.map((b) => battleView(state, b, ++seen[b.attacker]));
+  const counts = battleCounts(g);
   return {
-    regularBattles: g.settings.regularBattles,
+    totalTurns: g.totalTurns,
+    turn: Math.max(counts[0], counts[1]),
     maxSmuggle: g.settings.maxSmuggle,
     total: g.battles.length,
-    counts: battleCounts(g),
-    extra: g.battles.length > g.settings.regularBattles,
-    recent: list.map((b) => battleView(state, b)).reverse(),
+    counts,
+    recent: (all ? views : views.slice(-RECENT_BATTLES)).reverse(),
   };
 }
 
@@ -213,7 +220,15 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         g.lastSmuggle = { no: (g.lastSmuggle?.no ?? 0) + 1, group: cmd.group, groupName: GROUP_NAMES[cmd.group], amount: cmd.amount };
         return `${GROUP_NAMES[cmd.group]}の密輸成功：${GROUP_NAMES[other]}の所持金 -${formatYen(cmd.amount)} → 密輸額 +${formatYen(cmd.amount)}`;
       }
+      case "game2/setTotalTurns": {
+        if (!Number.isInteger(cmd.count) || cmd.count < 1) throw new GameError("ターン数は1以上の整数で指定してください");
+        const done = Math.max(...battleCounts(g));
+        if (cmd.count < done) throw new GameError(`すでにターン${done}まで進んでいます。${done} 以上を指定してください`);
+        g.totalTurns = cmd.count;
+        return `密輸ゲームのターン数を ${cmd.count} に設定（各チーム ${cmd.count} 回ずつ密輸）`;
+      }
       case "game2/setPhase":
+        if (cmd.phase === "playing" && g.totalTurns <= 0) throw new GameError("先にターン数を設定してください（ターン数を決めないと始められません）");
         g.phase = cmd.phase;
         if (cmd.phase !== "finished") g.winner = null;
         return `密輸ゲームのフェーズを ${cmd.phase} に変更`;
@@ -226,13 +241,10 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         ] as const) {
           if (!Number.isSafeInteger(n) || n <= 0) throw new GameError(`${label}は1円以上の金額で指定してください`);
         }
-        if (!Number.isInteger(rules.regularBattles) || rules.regularBattles < 2 || rules.regularBattles % 2 !== 0) {
-          throw new GameError("通常戦の対戦数は、両チームの回数がそろうよう2以上の偶数で指定してください");
-        }
         if (!Number.isFinite(rules.penaltyRate) || rules.penaltyRate < 0 || rules.penaltyRate > 100) throw new GameError("ダウトが外れたときの割合は 0〜100％ で指定してください");
         if (rules.penaltyTo !== "smuggled" && rules.penaltyTo !== "cash") throw new GameError("支払いの入れ先を選んでください");
-        g.settings = { ...rules };
-        return `密輸ゲームのルールを設定（初期資金 ${formatYen(rules.initialCash)}・トランクの上限 ${formatYen(rules.maxSmuggle)}・通常戦 ${rules.regularBattles} 戦・ダウトが外れたら宣言額の ${rules.penaltyRate}％を${rules.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）`;
+        g.settings = { initialCash: rules.initialCash, maxSmuggle: rules.maxSmuggle, penaltyRate: rules.penaltyRate, penaltyTo: rules.penaltyTo };
+        return `密輸ゲームのルールを設定（初期資金 ${formatYen(rules.initialCash)}・トランクの上限 ${formatYen(rules.maxSmuggle)}・ダウトが外れたら宣言額の ${rules.penaltyRate}％を${rules.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）`;
       }
       case "game2/resetCash":
         g.amounts = [
@@ -251,6 +263,11 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         if (g.battles.length >= MAX_BATTLES) throw new GameError(`対戦の記録は ${MAX_BATTLES} 回までです`);
         const att = b.attacker;
         const ins = (1 - att) as Game2GroupNo;
+        if (g.totalTurns <= 0) throw new GameError("先にターン数を設定してください");
+        const attCount = battleCounts(g)[att];
+        if (attCount >= g.totalTurns) {
+          throw new GameError(`${GROUP_NAMES[att]}は設定したターン数（${g.totalTurns}）ぶん密輸しました。続ける場合はターン数を増やしてください`);
+        }
         if (b.smuggler && g.groups[b.smuggler] !== att) throw new GameError(`密輸役は${GROUP_NAMES[att]}の人を選んでください`);
         if (b.inspector && g.groups[b.inspector] !== ins) throw new GameError(`検査役は${GROUP_NAMES[ins]}の人を選んでください`);
         if (b.decision !== "pass" && b.decision !== "doubt") throw new GameError("パスかダウトかを選んでください");
@@ -280,13 +297,12 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
           g.amounts[att][g.settings.penaltyTo] += penalty;
         }
         const no = g.battles.length + 1;
-        const extra = no > g.settings.regularBattles;
-        g.battles.push({ no, attacker: att, result, amount, penalty, extra, decision: b.decision, declared, smuggler: b.smuggler || null, inspector: b.inspector || null });
+        g.battles.push({ no, attacker: att, result, amount, penalty, decision: b.decision, declared, smuggler: b.smuggler || null, inspector: b.inspector || null });
         if (result !== "empty") {
           g.lastSmuggle = { no: (g.lastSmuggle?.no ?? 0) + 1, group: att, groupName: GROUP_NAMES[att], amount: result === "falseDoubt" ? penalty : amount, kind: result, penalty };
         }
         const who = (id: UserId | null | undefined) => (id ? `（${userName(draft, id)}）` : "");
-        const head = `${extra ? "延長戦 " : ""}第${no}戦：`;
+        const head = `第${no}戦（ターン${attCount + 1}・${GROUP_NAMES[att]}の密輸）：`;
         switch (result) {
           case "smuggled":
             return `${head}${GROUP_NAMES[att]}${who(b.smuggler)}の密輸成功 ${formatYen(amount)}${penalty > 0 ? `・ダウトが外れて${GROUP_NAMES[ins]}${who(b.inspector)}が ${formatYen(penalty)} を支払い` : ""}`;
@@ -300,7 +316,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       }
       case "game2/settle": {
         assertGroup(cmd.winner);
-        // 対戦を記録している場合は、両チームの密輸の回数がそろってから勝敗を決める（延長戦・時間切れでも同じ）
+        // 対戦を記録している場合は、両チームの密輸の回数がそろってから勝敗を決める（時間切れでも同じ）
         const [a, b] = battleCounts(g);
         if (a !== b) {
           throw new GameError(`両チームの対戦回数がそろっていません（${GROUP_NAMES[0]} ${a} 回・${GROUP_NAMES[1]} ${b} 回）。回数をそろえてから勝敗を確定してください`);

@@ -72,7 +72,7 @@ describe("ゲーム2：密輸ゲーム", () => {
 
 describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   const OKU = 100_000_000;
-  const RULES = { initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 4, penaltyRate: 50, penaltyTo: "smuggled" as const };
+  const RULES = { initialCash: 100 * OKU, maxSmuggle: 10 * OKU, penaltyRate: 50, penaltyTo: "smuggled" as const };
   const setup = () => {
     const s = sessionWithUsers(["a", "b", "c", "d"]);
     run(
@@ -84,6 +84,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
       { type: "game2/assign", userId: "d", group: 1 },
       { type: "game2/setRules", rules: RULES },
       { type: "game2/resetCash" },
+      { type: "game2/setTotalTurns", count: 3 },
       { type: "game2/setPhase", phase: "playing" },
     );
     return s;
@@ -95,9 +96,10 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   });
   const money = (s: ReturnType<typeof setup>) => s.state.game2.amounts.map((x) => [x.cash / OKU, x.smuggled / OKU]);
 
-  it("初期資金100億円・上限10億円・通常戦24回・ダウトが外れたら宣言額の50％を密輸額へ、が基本", () => {
+  it("初期資金100億円・上限10億円・ダウトが外れたら宣言額の50％を密輸額へ、が基本。ターン数は未設定", () => {
     const s = sessionWithUsers(["a"]);
-    expect(s.state.game2.settings).toEqual({ initialCash: 100 * OKU, maxSmuggle: 10 * OKU, regularBattles: 24, penaltyRate: 50, penaltyTo: "smuggled" });
+    expect(s.state.game2.settings).toEqual({ initialCash: 100 * OKU, maxSmuggle: 10 * OKU, penaltyRate: 50, penaltyTo: "smuggled" });
+    expect(s.state.game2.totalTurns).toBe(0);
   });
 
   it("パス：中身があれば密輸成功（相手の所持金 → 密輸した側の密輸額）。空ならお金は動かない", () => {
@@ -179,23 +181,49 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
     expect(JSON.stringify(screen)).not.toMatch(/"smuggler":|"inspector":/);
   });
 
-  it("両チームの密輸の回数がそろうまで、勝敗を確定できない（延長戦も同じ）", () => {
+  it("両チームの密輸の回数がそろうまで、勝敗を確定できない", () => {
     const s = setup();
     run(s, battle(OKU, "pass"));
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（Aグループ 1 回・Bグループ 0 回）");
-    run(s, battle(0, "pass", 0, 1), battle(0, "pass"), battle(0, "pass", 0, 1), battle(0, "pass"));
-    const screen = buildScreenView(s.state).game;
-    if (screen.screen !== "game2") throw new Error("game2 のはず");
-    expect(screen.battles.extra).toBe(true);
+    run(s, battle(0, "pass", 0, 1), battle(0, "pass"));
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("そろっていません");
     run(s, battle(0, "pass", 0, 1), { type: "game2/settle", winner: 0 });
     expect(s.state.users.c?.status).toBe("eliminated");
   });
 
-  it("進行中でないと記録できない。通常戦の対戦数は偶数", () => {
+  it("ターン：1ターン＝両チームが1回ずつ密輸。各チームはターン数を超えて密輸できない（増やせば続けられる）", () => {
+    const s = setup();
+    const progress = () => {
+      const screen = buildScreenView(s.state).game;
+      if (screen.screen !== "game2") throw new Error("game2 のはず");
+      return screen.battles;
+    };
+    expect(progress()).toMatchObject({ turn: 0, totalTurns: 3 });
+    run(s, battle(0, "pass"));
+    expect(progress()).toMatchObject({ turn: 1, counts: [1, 0] });
+    run(s, battle(0, "pass", 0, 1), battle(0, "pass"), battle(0, "pass", 0, 1), battle(0, "pass"));
+    expect(progress().recent.map((r) => [r.no, r.turn])).toEqual([[5, 3], [4, 2], [3, 2], [2, 1], [1, 1]]);
+    expect(() => run(s, battle(0, "pass"))).toThrow("Aグループは設定したターン数（3）ぶん密輸しました");
+    run(s, battle(0, "pass", 0, 1));
+    expect(progress()).toMatchObject({ turn: 3, counts: [3, 3] });
+    expect(() => run(s, { type: "game2/setTotalTurns", count: 2 })).toThrow("ターン3まで進んでいます");
+    run(s, { type: "game2/setTotalTurns", count: 4 }, battle(0, "pass"));
+    expect(progress()).toMatchObject({ turn: 4, totalTurns: 4 });
+  });
+
+  it("ターン数を決めないと始められない。ターン数の設定は管理者だけ", () => {
+    const s = sessionWithUsers(["a", "c"]);
+    run(s, { type: "flow/setScreen", screen: "game2" }, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "c", group: 1 });
+    expect(() => run(s, { type: "game2/setPhase", phase: "playing" })).toThrow("先にターン数を設定してください");
+    expect(() => run(s, { type: "game2/setTotalTurns", count: 0 })).toThrow("1以上");
+    expect(() => s.dispatch(player("a"), { type: "game2/setTotalTurns", count: 3 })).toThrow("管理者のみ");
+    run(s, { type: "game2/setTotalTurns", count: 3 }, { type: "game2/setPhase", phase: "playing" });
+    expect(s.state.game2.phase).toBe("playing");
+  });
+
+  it("進行中でないと記録できない", () => {
     const s = setup();
     run(s, { type: "game2/setPhase", phase: "setup" });
     expect(() => run(s, battle(0, "pass"))).toThrow("進行中");
-    expect(() => run(s, { type: "game2/setRules", rules: { ...RULES, regularBattles: 23 } })).toThrow("偶数");
   });
 });

@@ -28,6 +28,8 @@ export type Game2Command =
    * - 空のトランクにダウト：検査した側が宣言額×割合を払う
    */
   | { type: "game2/recordBattle"; battle: Game2BattleInput }
+  /** ターン数を設定する（1以上。開始前に決める）。1ターン＝両チームが1回ずつ密輸する。未設定では対戦を記録できず、各チームはターン数を超えて密輸できない */
+  | { type: "game2/setTotalTurns"; count: number }
   | { type: "game2/setPhase"; phase: Game2Phase }
   /** 勝利グループを確定し、負けたグループを敗退にする */
   | { type: "game2/settle"; winner: Game2GroupNo };
@@ -48,8 +50,6 @@ export interface Game2Rules {
   initialCash: number;
   /** トランクに入れられる上限（1回の密輸の上限） */
   maxSmuggle: number;
-  /** 通常戦の対戦数（両チーム合計・偶数） */
-  regularBattles: number;
   /** ダウトが外れたとき（宣言額 ＜ 中身・空のトランク）に、検査した側が払う割合（宣言額の何％。原作は 50） */
   penaltyRate: number;
   /** その支払いの入れ先（密輸した側の「密輸額」か「所持金」） */
@@ -94,8 +94,8 @@ export interface Game2Battle {
   amount: number;
   /** ダウトが外れて検査した側が払った金額（なければ 0） */
   penalty: number;
-  /** 通常戦の対戦数を超えた延長戦か */
-  extra: boolean;
+  /** 何ターン目の対戦か（密輸した側の、何回目の密輸か） */
+  turn: number;
   decision?: "pass" | "doubt";
   declared?: number;
   /** 密輸役・検査役の名前（記録していれば） */
@@ -122,16 +122,16 @@ export interface Game2PersonStats {
 
 /** 対戦の進み具合（全員に見せてよい） */
 export interface Game2BattleProgress {
-  /** 通常戦の対戦数（両チーム合計） */
-  regularBattles: number;
+  /** ターン数（0 は未設定）。1ターン＝両チームが1回ずつ密輸する */
+  totalTurns: number;
+  /** 今のターン（両チームの密輸の回数の多いほう。対戦の前は 0） */
+  turn: number;
   /** 1回の密輸の上限（円） */
   maxSmuggle: number;
   /** 記録した対戦数（両チーム合計） */
   total: number;
   /** グループごとの密輸した回数 */
   counts: [number, number];
-  /** 延長戦に入っているか */
-  extra: boolean;
   /** 直近の対戦（新しい順。最大30件） */
   recent: Game2Battle[];
 }

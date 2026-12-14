@@ -37,8 +37,6 @@ export interface Game3TurnResult {
 export interface Game3State {
   phase: Game3Phase;
   turn: number;
-  /** ターン数（0 は未設定） */
-  totalTurns: number;
   ownerId: UserId | null;
   question: string;
   /** 今のターンの投票。ユーザーID → Yes / No */
@@ -53,7 +51,7 @@ export interface Game3State {
 }
 
 export function createGame3State(): Game3State {
-  return { phase: "setup", turn: 0, totalTurns: 0, ownerId: null, question: "", answers: {}, results: [], survivors: [], settled: false, revote: false };
+  return { phase: "setup", turn: 0, ownerId: null, question: "", answers: {}, results: [], survivors: [], settled: false, revote: false };
 }
 
 const MAX_QUESTION_LENGTH = 200;
@@ -168,16 +166,9 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         g.ownerId = cmd.userId;
         return cmd.userId === null ? "少数決のオーナーを解除" : `少数決のオーナーを ${userName(draft, cmd.userId)} に設定`;
       }
-      case "game3/setTotalTurns":
-        if (!Number.isInteger(cmd.count) || cmd.count < 1) throw new GameError("ターン数は1以上の整数で指定してください");
-        g.totalTurns = cmd.count;
-        return `少数決のターン数を ${cmd.count} に設定`;
       case "game3/startTurn": {
         if (g.phase === "voting" || g.phase === "closed") throw new GameError("投票中のターンがあります。先に締め切って結果を発表してください");
         if (g.ownerId === null) throw new GameError("先にオーナーを選んでください");
-        if (g.totalTurns > 0 && g.turn >= g.totalTurns) {
-          throw new GameError(`設定したターン数（${g.totalTurns}）に達しています。続ける場合はターン数を増やしてください`);
-        }
         g.turn += 1;
         g.revote = false;
         g.question = "";
@@ -269,7 +260,6 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       screen: "game3",
       phase: g.phase,
       turn: g.turn,
-      totalTurns: g.totalTurns,
       ownerName: g.ownerId === null ? null : userName(state, g.ownerId),
       isOwner,
       revote: g.revote,
@@ -292,7 +282,6 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       screen: "game3",
       phase: g.phase,
       turn: g.turn,
-      totalTurns: g.totalTurns,
       ownerName: g.ownerId === null ? null : userName(state, g.ownerId),
       revote: g.revote,
       activeCount: activeCount(state),
@@ -310,7 +299,6 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
     return {
       phase: g.phase,
       turn: g.turn,
-      totalTurns: g.totalTurns,
       ownerId: g.ownerId,
       revote: g.revote,
       canRevote: canRevote(state),

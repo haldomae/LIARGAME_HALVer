@@ -32,7 +32,7 @@ describe("シークレットミッション", () => {
 
   it("公開すると、今のゲーム・ターン・部屋と一緒に中継画面に出る", () => {
     const s = on();
-    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/assign", userId: "a", room: 2 }, { type: "game1/startTurn" }, { type: "game1/close" });
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/assign", userId: "a", room: 2 }, { type: "game1/setTotalTurns", count: 9 }, { type: "game1/startTurn" }, { type: "game1/close" });
     run(s, { type: "missions/achieve", userId: "a", achieved: true }, { type: "missions/publish" });
     expect(buildScreenView(s.state).missions).toEqual([expect.objectContaining({ name: "名前a", title: "ネゴシエーター", game: "game1", turn: 1, room: 2 })]);
     expect(() => run(s, { type: "missions/publish" })).toThrow("未公開の達成はありません");

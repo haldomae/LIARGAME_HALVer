@@ -336,13 +336,14 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         g.winnersPerRoom = cmd.count;
         return `英雄ゲームの勝者の人数を、各部屋 ${cmd.count} 人に設定`;
       case "game1/setTotalTurns":
-        assertCount(cmd.count, "ターン数");
-        if (cmd.count > 0 && cmd.count < g.turn) throw new GameError(`すでにターン${g.turn}まで進んでいます。${g.turn} 以上を指定してください`);
+        if (!Number.isInteger(cmd.count) || cmd.count < 1) throw new GameError("ターン数は1以上の整数で指定してください");
+        if (cmd.count < g.turn) throw new GameError(`すでにターン${g.turn}まで進んでいます。${g.turn} 以上を指定してください`);
         g.totalTurns = cmd.count;
-        return cmd.count > 0 ? `英雄ゲームのターン数を ${cmd.count} に設定` : "英雄ゲームのターン数の設定を解除";
+        return `英雄ゲームのターン数を ${cmd.count} に設定`;
       case "game1/startTurn": {
         if (g.phase === "voting") throw new GameError("すでに投票中です");
-        if (g.totalTurns > 0 && g.turn >= g.totalTurns) {
+        if (g.totalTurns <= 0) throw new GameError("先にターン数を設定してください（ターン数を決めないと投票を始められません）");
+        if (g.turn >= g.totalTurns) {
           throw new GameError(`設定したターン数（${g.totalTurns}）に達しています。続ける場合はターン数を増やしてください`);
         }
         if (g.phase === "finished") throw new GameError("勝者が確定しています。続ける場合はフェーズを戻してください");

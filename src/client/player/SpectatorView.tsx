@@ -16,8 +16,10 @@ const GAME_NO = { waiting: "HGT LIVE", game1: "GAME 01", game2: "GAME 02", game3
 export function SpectatorView({ view, status, clockOffset }: { view: ScreenView | null; status: ConnectionStatus; clockOffset: number }) {
   if (!view) return <Notice title={status === "open" ? "読み込み中…" : "接続しています…"} />;
   const g = view.game;
-  const turn = "turn" in g && g.turn > 0 ? g.turn : null;
-  const totalTurns = "totalTurns" in g ? g.totalTurns : 0;
+  // 密輸ゲームのターンは対戦の進み具合から出す
+  const turnNo = g.screen === "game2" ? g.battles.turn : "turn" in g ? g.turn : 0;
+  const turn = turnNo > 0 ? turnNo : null;
+  const totalTurns = g.screen === "game2" ? g.battles.totalTurns : "totalTurns" in g ? g.totalTurns : 0;
   return (
     <div className="nr-live">
       <div className="nr-live-head">
@@ -154,7 +156,7 @@ function LiveGame2({ game }: { game: Game2ScreenView }) {
           </div>
         ))}
       </div>
-      <FramedCard label={`第${b.total}戦${b.extra ? "（延長戦）" : ` / ${b.regularBattles}戦`}・密輸した回数 A ${b.counts[0]}・B ${b.counts[1]}`} ornament={false}>
+      <FramedCard label={`ターン ${b.turn}${b.totalTurns > 0 ? ` / ${b.totalTurns}` : ""}（第${b.total}戦）・密輸した回数 A ${b.counts[0]}・B ${b.counts[1]}`} ornament={false}>
         {b.recent.length === 0 ? (
           <p className="nr-hint">まだ対戦はありません</p>
         ) : (

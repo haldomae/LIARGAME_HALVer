@@ -19,6 +19,7 @@ function votingSession(): Session {
     { type: "game1/assign", userId: "e", room: 1 },
     { type: "game1/setBallots", userIds: ["a", "b", "c", "d", "e"], count: 10 },
     { type: "game1/setRequireAllBallots", required: false },
+    { type: "game1/setTotalTurns", count: 9 },
     { type: "game1/startTurn" },
   );
   return s;
@@ -143,7 +144,7 @@ describe("ゲーム1：英雄ゲーム", () => {
 
   it("票数を設定していない人には、基本の投票権（15票）が配られる", () => {
     const s = sessionWithUsers(["a", "b", "c"]);
-    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/startTurn" });
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/setTotalTurns", count: 9 }, { type: "game1/startTurn" });
     expect(playerGame(s, "a").ballots).toBe(15);
     expect(buildAdminView(s, new Set()).game1.rooms.flatMap((r) => r.members.map((m) => m.ballots))).toEqual([15, 15, 15]);
   });
@@ -152,7 +153,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     const s = sessionWithUsers(Array.from({ length: 10 }, (_, i) => `u${i}`));
     run(s, { type: "flow/setScreen", screen: "game1" });
     for (const [i, id] of s.state.userOrder.entries()) run(s, { type: "game1/assign", userId: id, room: i < 6 ? 0 : 1 });
-    run(s, { type: "game1/startTurn" });
+    run(s, { type: "game1/setTotalTurns", count: 9 }, { type: "game1/startTurn" });
     expect(playerGame(s, "u0").requireAllBallots).toBe(true);
     s.dispatch(player("u0"), { type: "game1/vote", votes: { u1: 5 } });
     run(s, { type: "game1/close" });
@@ -235,6 +236,7 @@ describe("ゲーム1：英雄ゲーム", () => {
       { type: "flow/setScreen", screen: "game1" },
       ...["a", "b", "c", "d"].map((id) => ({ type: "game1/assign" as const, userId: id, room: 0 as const })),
       { type: "game1/setRequireAllBallots", required: false },
+      { type: "game1/setTotalTurns", count: 9 },
       { type: "game1/startTurn" },
     );
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 5, c: 2, d: 2 } });
@@ -425,7 +427,7 @@ describe("ゲーム1：英雄ゲーム", () => {
           { type: "flow/setScreen", screen: "game3" },
           { type: "flow/setScreen", screen: "final" },
           { type: "game2/autoAssign" },
-          { type: "game3/setTotalTurns", count: 3 },
+          { type: "game3/setOwner", userId: null },
           { type: "final/freeze" },
         ] satisfies Command[]) {
           const s = settled();
@@ -491,9 +493,13 @@ describe("ゲーム1：英雄ゲーム", () => {
 });
 
 describe("英雄ゲーム：ターン数", () => {
-  it("開始前に決めたターン数を超えて投票を始められない", () => {
+  it("開始前に決めたターン数を超えて投票を始められない。ターン数を決めないと始められない", () => {
     const s = sessionWithUsers(["a", "b", "c"]);
-    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/setTotalTurns", count: 2 });
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" });
+    expect(() => run(s, { type: "game1/startTurn" })).toThrow("先にターン数を設定してください");
+    expect(() => run(s, { type: "game1/setTotalTurns", count: 0 })).toThrow("1以上");
+    expect(() => s.dispatch(player("a"), { type: "game1/setTotalTurns", count: 2 })).toThrow("管理者のみ");
+    run(s, { type: "game1/setTotalTurns", count: 2 });
     run(s, { type: "game1/startTurn" }, { type: "game1/close" }, { type: "game1/startTurn" }, { type: "game1/close" });
     expect(() => run(s, { type: "game1/startTurn" })).toThrow("ターン数（2）に達しています");
     run(s, { type: "game1/setTotalTurns", count: 3 }, { type: "game1/startTurn" });

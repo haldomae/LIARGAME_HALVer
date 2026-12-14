@@ -1199,7 +1199,6 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   const [rules, setRules] = useState({
     initialCash: formatYen(R.initialCash),
     maxSmuggle: formatYen(R.maxSmuggle),
-    regularBattles: String(R.regularBattles),
     penaltyRate: String(R.penaltyRate),
     penaltyTo: R.penaltyTo,
   });
@@ -1244,6 +1243,9 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
     setBattle(emptyBattle);
   };
   const even = b.counts[0] === b.counts[1];
+  const [g2Turns, setG2Turns] = useState(String(b.totalTurns || 12));
+  // 各チームがターン数ぶん密輸し終えたか
+  const turnsDone = b.totalTurns > 0 && b.counts[0] >= b.totalTurns && b.counts[1] >= b.totalTurns;
   const resultText = (r: (typeof b.recent)[number]) => {
     const att = g.groups[r.attacker]?.name;
     const ins = g.groups[1 - r.attacker]?.name;
@@ -1262,7 +1264,14 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
   };
   const noRole = g.people.filter((p) => p.smuggleCount + p.inspectCount === 0);
   return (
-    <Section title={`密輸ゲーム（${phaseLabel(g.phase)}）`}>
+    <Section title={`密輸ゲーム（ターン${b.turn}${b.totalTurns ? ` / ${b.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
+      <div>
+        ターン数（開始前に決める。1ターン＝両チームが1回ずつ密輸）：<input type="number" min={1} value={g2Turns} onChange={(e) => setG2Turns(e.target.value)} style={{ width: 60 }} />
+        <button onClick={() => send({ type: "game2/setTotalTurns", count: Number(g2Turns) })}>設定</button>
+        <span className={b.totalTurns > 0 ? "" : "invalid-text"}>
+          （現在：{b.totalTurns > 0 ? `${b.totalTurns} ターン＝各チーム ${b.totalTurns} 回・合計 ${b.totalTurns * 2} 戦` : "未設定。設定しないと始められません"}）
+        </span>
+      </div>
       <div>
         <button onClick={() => send({ type: "game2/autoAssign" })}>有効なユーザーを自動で振り分け</button>
       </div>
@@ -1273,13 +1282,12 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
       </div>
       <details>
         <summary>
-          ルール（初期資金 {formatYen(R.initialCash)}・トランクの上限 {formatYen(R.maxSmuggle)}・通常戦 {R.regularBattles} 戦・ダウトが外れたら宣言額の {R.penaltyRate}％を
+          ルール（初期資金 {formatYen(R.initialCash)}・トランクの上限 {formatYen(R.maxSmuggle)}・ダウトが外れたら宣言額の {R.penaltyRate}％を
           {R.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）
         </summary>
         <div>
           初期資金 <input value={rules.initialCash} onChange={(e) => setRules({ ...rules, initialCash: e.target.value })} style={{ width: 120 }} />
           ｜トランクの上限 <input value={rules.maxSmuggle} onChange={(e) => setRules({ ...rules, maxSmuggle: e.target.value })} style={{ width: 120 }} />
-          ｜通常戦 <input type="number" value={rules.regularBattles} onChange={(e) => setRules({ ...rules, regularBattles: e.target.value })} style={{ width: 60 }} />戦（両チーム合計・偶数）
         </div>
         <div>
           ダウトが外れたとき（宣言額 ＜ 中身・空のトランク）、検査した側が宣言額の
@@ -1296,7 +1304,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
             if (initialCash !== null && maxSmuggle !== null) {
               send({
                 type: "game2/setRules",
-                rules: { initialCash, maxSmuggle, regularBattles: Number(rules.regularBattles), penaltyRate: Number(rules.penaltyRate), penaltyTo: rules.penaltyTo },
+                rules: { initialCash, maxSmuggle, penaltyRate: Number(rules.penaltyRate), penaltyTo: rules.penaltyTo },
               });
             }
           }}
@@ -1309,11 +1317,12 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
       </details>
       <div className="subcard">
         <b>
-          対戦の記録：第{b.total + 1}戦{b.total + 1 > b.regularBattles && "（延長戦）"}
+          対戦の記録：第{b.total + 1}戦（{g.groups[attacker]?.name ?? ""}の {b.counts[attacker] + 1} 回目{b.totalTurns > 0 && ` / ${b.totalTurns} 回`}）
         </b>
         <span className={even ? "muted" : "invalid-text"}>
           {" "}
           A {b.counts[0]} 回・B {b.counts[1]} 回{even ? "（そろっています）" : "（回数がそろっていません）"}
+          {turnsDone && "。設定したターン数をすべて終えました。続ける場合はターン数を増やしてください"}
         </span>
         <div>
           密輸する側：
@@ -1367,7 +1376,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
             <ol reversed>
               {b.recent.map((r) => (
                 <li key={r.no}>
-                  {r.extra && "［延長戦］"}第{r.no}戦：{resultText(r)}
+                  第{r.no}戦（ターン{r.turn}）：{resultText(r)}
                 </li>
               ))}
             </ol>
@@ -1533,7 +1542,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   const tiedRooms = showTies ? g.rooms.filter((r) => r.tiedAtBoundary.length > 0) : [];
   const differsFromSuggestion = tiedRooms.length === 0 && (suggested.length !== selected.size || suggested.some((id) => !selected.has(id)));
   return (
-    <Section title={`英雄ゲーム（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
+    <Section title={`英雄ゲーム（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
       <div>
         投票権の使い切り：
         <label>
@@ -1581,9 +1590,9 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <span className={g.winnersPerRoom > 0 ? "" : "muted"}>（現在：{g.winnersPerRoom > 0 ? `各部屋 ${g.winnersPerRoom} 人` : "未設定"}）</span>
       </div>
       <div>
-        ターン数（開始前に決める）：<input type="number" value={g1Turns} onChange={(e) => setG1Turns(e.target.value)} style={{ width: 60 }} />
+        ターン数（開始前に決める）：<input type="number" min={1} value={g1Turns} onChange={(e) => setG1Turns(e.target.value)} style={{ width: 60 }} />
         <button onClick={() => send({ type: "game1/setTotalTurns", count: Number(g1Turns) })}>設定</button>
-        <span className={g.totalTurns > 0 ? "" : "muted"}>（現在：{g.totalTurns > 0 ? `${g.totalTurns} ターン` : "未設定"}）</span>
+        <span className={g.totalTurns > 0 ? "" : "invalid-text"}>（現在：{g.totalTurns > 0 ? `${g.totalTurns} ターン` : "未設定。設定しないと投票を始められません"}）</span>
       </div>
       <div className="grid3">
         {g.rooms.map((room) => (
@@ -1812,16 +1821,14 @@ function Game3Survivors({ view, send }: { view: AdminView; send: Send }) {
 
 function Game3Section({ view, send }: { view: AdminView; send: Send }) {
   const g = view.game3;
-  const [turns, setTurns] = useState(String(g.totalTurns || 3));
   const [question, setQuestion] = useState("");
   const label = (a: "yes" | "no" | null) => (a === "yes" ? "Yes" : a === "no" ? "No" : "-");
   return (
-    <Section title={`少数決（ターン${g.turn}${g.totalTurns ? ` / ${g.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
+    <Section title={`少数決（ターン${g.turn}・${phaseLabel(g.phase)}）`}>
       <div>
         オーナー：
         <UserSelect users={view.users} value={g.ownerId ?? ""} onChange={(id) => send({ type: "game3/setOwner", userId: id || null })} />
-        ｜ターン数 <input type="number" value={turns} onChange={(e) => setTurns(e.target.value)} style={{ width: 60 }} />
-        <button onClick={() => send({ type: "game3/setTotalTurns", count: Number(turns) })}>設定</button>
+        <span className="muted">（ターン数の制限はありません。勝ち残りの人数を見て、運営が終了を判断します）</span>
       </div>
       <div>
         <button onClick={() => send({ type: "game3/startTurn" })}>次のターンを開始</button>
