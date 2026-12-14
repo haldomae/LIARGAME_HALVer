@@ -15,7 +15,6 @@ function playedSession() {
     { type: "game1/autoAssign" },
     { type: "game1/setBallots", userIds: ["a"], count: 5 },
     { type: "game3/setOwner", userId: "a" },
-    { type: "game3/setTotalTurns", count: 3 },
     { type: "user/setStatus", userId: "b", status: "eliminated" },
     { type: "final/freeze" },
     { type: "flow/setScreen", screen: "game3" },

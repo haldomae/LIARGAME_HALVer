@@ -14,7 +14,6 @@ export type Game3Command =
   /** オーナー（質問を出す人。1名）を決める。null で解除 */
   | { type: "game3/setOwner"; userId: UserId | null }
   /** ターン数を決める */
-  | { type: "game3/setTotalTurns"; count: number }
   /** 次のターンを始める（質問と投票をリセットし、オーナーの質問入力を待つ） */
   | { type: "game3/startTurn" }
   /** 質問を入力する。オーナーは質問の入力中だけ、管理者はいつでも変更できる */
@@ -70,7 +69,6 @@ export interface Game3PlayerView {
   screen: "game3";
   phase: Game3Phase;
   turn: number;
-  totalTurns: number;
   /** 今の投票が再投票か */
   revote: boolean;
   /** 勝ち残り（有効）の人数。5人以下になったら終了の案内を出す */
@@ -97,7 +95,6 @@ export interface Game3ScreenView {
   screen: "game3";
   phase: Game3Phase;
   turn: number;
-  totalTurns: number;
   /** 今の投票が再投票か */
   revote: boolean;
   /** 勝ち残り（有効）の人数 */
@@ -123,7 +120,6 @@ export interface Game3AdminAnswerRow {
 export interface Game3AdminView {
   phase: Game3Phase;
   turn: number;
-  totalTurns: number;
   /** 今の投票が再投票か */
   revote: boolean;
   /** 再投票を始められるか（今のターンの結果が無効で、まだ再投票していない） */

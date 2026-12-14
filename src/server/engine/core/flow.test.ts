@@ -33,7 +33,7 @@ describe("タイマー", () => {
 
   it("0 になっても自動では何も締め切らない（タイマーは表示だけ）", () => {
     const s = sessionWithUsers(["a", "b", "c"]);
-    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/startTurn" }, { type: "flow/timerStart", seconds: 10, label: "締切" });
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/autoAssign" }, { type: "game1/setTotalTurns", count: 9 }, { type: "game1/startTurn" }, { type: "flow/timerStart", seconds: 10, label: "締切" });
     vi.advanceTimersByTime(60_000);
     expect(s.state.game1.phase).toBe("voting");
   });

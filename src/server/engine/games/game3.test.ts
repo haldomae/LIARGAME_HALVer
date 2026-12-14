@@ -7,7 +7,7 @@ import { buildPlayerView, buildScreenView } from "../views";
 /** o をオーナーにして、ターン1の質問を入れて投票中にする */
 function votingSession(ids = ["o", "a", "b", "c", "d"]): Session {
   const s = sessionWithUsers(ids);
-  run(s, { type: "flow/setScreen", screen: "game3" }, { type: "game3/setOwner", userId: "o" }, { type: "game3/setTotalTurns", count: 3 }, { type: "game3/startTurn" });
+  run(s, { type: "flow/setScreen", screen: "game3" }, { type: "game3/setOwner", userId: "o" }, { type: "game3/startTurn" });
   s.dispatch(player("o"), { type: "game3/setQuestion", text: "朝はパン派？" });
   run(s, { type: "game3/openVoting" });
   return s;
@@ -166,14 +166,17 @@ describe("ゲーム3：少数決", () => {
     expect(screenGame(s).result).toMatchObject({ yes: 0, no: 0, majority: null });
   });
 
-  it("設定したターン数を超えて始められない。次のターンは質問と投票がリセットされる", () => {
+  it("ターン数の制限はない。次のターンは質問と投票がリセットされる", () => {
     const s = votingSession();
     answer(s, "a", "yes");
-    run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/setTotalTurns", count: 2 }, { type: "game3/startTurn" });
+    run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/startTurn" });
     expect(s.state.game3).toMatchObject({ turn: 2, question: "", answers: {}, phase: "question" });
     expect(playerGame(s, "a").result).toBeNull();
-    run(s, { type: "game3/setQuestion", text: "q" }, { type: "game3/openVoting" }, { type: "game3/close" }, { type: "game3/reveal" });
-    expect(() => run(s, { type: "game3/startTurn" })).toThrow("ターン数（2）に達しています");
+    for (let i = 0; i < 5; i++) {
+      run(s, { type: "game3/setQuestion", text: "q" }, { type: "game3/openVoting" }, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/startTurn" });
+    }
+    expect(s.state.game3.turn).toBe(7);
+    expect(JSON.stringify(buildScreenView(s.state).game)).not.toContain("totalTurns");
   });
 
   it("進行の順番を守らないと操作できない", () => {

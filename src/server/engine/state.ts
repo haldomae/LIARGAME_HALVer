@@ -109,14 +109,32 @@ export function normalizeState(saved: unknown): RootState {
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない
       announcement: s.game1?.announcement ?? null,
     },
-    game2: { ...init.game2, ...s.game2, settings: { ...init.game2.settings, ...s.game2?.settings } },
+    game2: normalizeGame2(init.game2, s.game2),
     game3: {
       ...init.game3,
-      ...s.game3,
+      ...withoutKey(s.game3, "totalTurns"),
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
     // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
     final: { ...init.final, ...s.final },
   };
+}
+
+/** オブジェクトから1つの項目を除く（以前の形の保存データにだけある項目を消すため） */
+function withoutKey<T extends object | undefined>(o: T, key: string): T {
+  if (!o) return o;
+  const { [key]: _removed, ...rest } = o as Record<string, unknown>;
+  return rest as T;
+}
+
+/**
+ * 密輸ゲームの保存データをそろえる
+ * 以前は「通常戦の対戦数」（両チーム合計）で進めていた。対戦を記録済みのデータは、その半分をターン数として引き継ぐ
+ */
+function normalizeGame2(init: RootState["game2"], saved: Partial<RootState["game2"]> | undefined): RootState["game2"] {
+  const oldSettings = (saved?.settings ?? {}) as Partial<RootState["game2"]["settings"]> & { regularBattles?: number };
+  const { regularBattles, ...settings } = oldSettings;
+  const inherited = (saved?.battles?.length ?? 0) > 0 && regularBattles ? Math.ceil(regularBattles / 2) : 0;
+  return { ...init, ...saved, settings: { ...init.settings, ...settings }, totalTurns: saved?.totalTurns ?? inherited };
 }

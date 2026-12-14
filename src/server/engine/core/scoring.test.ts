@@ -17,6 +17,7 @@ function afterGame1(announce: boolean): Session {
     s,
     { type: "flow/setScreen", screen: "game1" },
     ...(["a", "b", "c", "d", "e", "f"] as const).map((id, i) => ({ type: "game1/assign" as const, userId: id, room: (i % 3) as 0 | 1 | 2 })),
+    { type: "game1/setTotalTurns", count: 9 },
     { type: "game1/startTurn" },
     { type: "game1/close" },
     { type: "game1/setWinnersPerRoom", count: 1 },

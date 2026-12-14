@@ -32,7 +32,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
 
   return (
     <div className="nr-game">
-      <ScreenTitle title="少数決" turn={game.turn} totalTurns={game.totalTurns} aside={eliminated ? <EliminatedTag /> : undefined} />
+      <ScreenTitle title="少数決" turn={game.turn} aside={eliminated ? <EliminatedTag /> : undefined} />
       <StatusRow
         label={game.revote && (game.phase === "voting" || game.phase === "closed") ? `再投票・${PHASE_LABEL[game.phase]}` : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}

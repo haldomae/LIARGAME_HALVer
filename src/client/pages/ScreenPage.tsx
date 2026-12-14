@@ -85,9 +85,10 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
           head={{
             eyebrow: "GAME 02",
             title: "密輸ゲーム",
-            badge: game.battles.extra && game.phase === "playing" ? "延長戦" : GAME2_LABEL[game.phase],
+            badge: GAME2_LABEL[game.phase],
             live: game.phase === "playing",
-            battle: game.battles.total > 0 || game.phase === "playing" ? { no: game.battles.total, total: game.battles.regularBattles } : undefined,
+            turn: game.battles.turn,
+            totalTurns: game.battles.totalTurns,
           }}
           body={<BcGame2 game={game} missions={view.missions} />}
         />
@@ -102,7 +103,6 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
             badge: (game.revote && (game.phase === "voting" || game.phase === "closed") ? "再投票・" : "") + GAME3_LABEL[game.phase],
             live: game.phase === "voting",
             turn: game.turn,
-            totalTurns: game.totalTurns,
           }}
           body={<BcGame3 game={game} missions={view.missions} />}
         />
@@ -139,8 +139,6 @@ interface BcHead {
   live?: boolean;
   turn?: number;
   totalTurns?: number;
-  /** 密輸ゲームの対戦数（ターンの代わりに出す） */
-  battle?: { no: number; total: number };
 }
 
 /**
@@ -170,13 +168,6 @@ function BcFrame(props: {
               <span className="bc-turn-label">ターン</span>
               <span className="bc-turn-no">{pad2(h.turn)}</span>
               {!!h.totalTurns && <span className="bc-turn-total">/ {pad2(h.totalTurns)}</span>}
-            </span>
-          )}
-          {h.battle && (
-            <span className="bc-turn">
-              <span className="bc-turn-label">対戦</span>
-              <span className="bc-turn-no">{pad2(h.battle.no)}</span>
-              {h.battle.no <= h.battle.total && <span className="bc-turn-total">/ {pad2(h.battle.total)}</span>}
             </span>
           )}
           <div className="bc-head-meta">
@@ -593,9 +584,10 @@ function BcGame2({ game, missions }: { game: Game2ScreenView; missions: Publishe
       <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} />
       <div className="bc-g2-battles">
         <div className="bc-g2-status">
-          <span className="bc-eyebrow">{b.extra ? "延長戦" : "通常戦"}</span>
+          <span className="bc-eyebrow">ターン</span>
           <p>
-            第 <b>{b.total}</b> 戦{b.total < b.regularBattles && <> / {b.regularBattles} 戦</>}
+            <b>{b.turn}</b>
+            {b.totalTurns > 0 && <> / {b.totalTurns}</>}（第 {b.total} 戦）
           </p>
           <p className="bc-g2-counts">
             密輸した回数 A <b>{b.counts[0]}</b> ・ B <b>{b.counts[1]}</b>
@@ -618,7 +610,7 @@ function BcGame2({ game, missions }: { game: Game2ScreenView; missions: Publishe
             <ol key={pager.page}>
               {rows.map((r, i) => (
                 <li key={r.no} className={r.result === "smuggled" ? "is-smuggled" : "is-caught"} style={{ "--i": i } as CSSProperties}>
-                  <span className="bc-g2-no">{r.extra ? "延長" : ""}第{r.no}戦</span>
+                  <span className="bc-g2-no">T{r.turn}・第{r.no}戦</span>
                   <span className="bc-g2-who">
                     {name(r.attacker)}
                     {r.smugglerName && `（${r.smugglerName}）`}

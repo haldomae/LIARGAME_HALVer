@@ -18,6 +18,19 @@ function oldShapeState(): unknown {
 }
 
 describe("保存データの互換", () => {
+  it("ターン数の変更：少数決のターン数は消し、密輸ゲームは対戦を記録済みなら通常戦の対戦数の半分を引き継ぐ", () => {
+    const saved = createInitialState() as unknown as Record<string, Record<string, unknown>>;
+    saved.game3 = { ...saved.game3, totalTurns: 3 };
+    saved.game2 = { ...saved.game2, settings: { ...(saved.game2!.settings as object), regularBattles: 24 } };
+    delete saved.game2!.totalTurns;
+    const before = normalizeState(structuredClone(saved));
+    expect(before.game3).not.toHaveProperty("totalTurns");
+    expect(before.game2.settings).not.toHaveProperty("regularBattles");
+    expect(before.game2.totalTurns).toBe(0);
+    saved.game2!.battles = [{ no: 1, attacker: 0, result: "empty", amount: 0, penalty: 0, extra: false }];
+    expect(normalizeState(saved).game2.totalTurns).toBe(12);
+  });
+
   it("古い形の保存データのままだと、管理画面のデータを作れない（不具合の再現）", () => {
     const data = createSessionData();
     data.state = oldShapeState() as typeof data.state;
@@ -28,7 +41,7 @@ describe("保存データの互換", () => {
     const state = normalizeState(oldShapeState());
     expect(state.game1.winnersPerRoom).toBe(0);
     expect(state.game2.lastSmuggle).toBeNull();
-    expect(state.game3).toMatchObject({ totalTurns: 0, ownerId: null, answers: {}, results: [] });
+    expect(state.game3).toMatchObject({ ownerId: null, answers: {}, results: [] });
     expect(state.users.u1?.name).toBe("一郎");
     expect(state.rules.game1).toEqual(DEFAULT_RULES.game1);
 
