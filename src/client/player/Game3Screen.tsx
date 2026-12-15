@@ -167,7 +167,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
   );
 }
 
-/** いま行うこと（少数決） */
+/** 操作すべき内容（少数決） */
 function Game3Action({ game }: { game: Game3PlayerView }) {
   if (game.phase === "question") {
     return game.isOwner ? (

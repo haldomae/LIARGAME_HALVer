@@ -185,7 +185,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
   );
 }
 
-/** いま行うこと（英雄ゲーム） */
+/** 操作すべき内容（英雄ゲーム） */
 function Game1Action({ game, remaining }: { game: Game1PlayerView; remaining: number }) {
   if (game.phase === "voting") {
     if (remaining > 0) {

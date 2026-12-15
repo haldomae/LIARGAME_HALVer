@@ -27,7 +27,7 @@ export function ScreenPage() {
   // 金額の表示形式（管理画面の設定）
   setMoneyFormat(view?.money);
   // 演出用の画像だけを映すモニター（/screen?mode=art。密輸ゲームの 331・332 教室など）
-  if (artMode()) return <ArtScreen view={view} />;
+  if (artMode()) return <ArtScreen />;
   return (
     <div className="noir bc">
       <NoiseLayer />
@@ -48,30 +48,18 @@ function artMode(): boolean {
   return new URLSearchParams(location.search).get("mode") === "art";
 }
 
-const ART_TITLES: Record<ScreenView["screen"], { en: string; ja: string }> = {
-  waiting: { en: "LIAR GAME", ja: "" },
-  game1: { en: "GAME 01", ja: "英雄ゲーム" },
-  game2: { en: "GAME 02", ja: "密輸ゲーム" },
-  game3: { en: "GAME 03", ja: "少数決" },
-  final: { en: "FINAL", ja: "最終結果" },
-};
-
 /**
- * 演出用の画像だけの表示（クリック・スクロール不要）。今のゲーム名とエンブレムだけを出し、
+ * 演出用の画像だけの表示（クリック・スクロール不要）。HGT のマークだけを縦横中央に出し、
  * 金額・対戦結果・投票などの情報は一切表示しない（その部屋で進行中の対戦に影響させないため）
  */
-function ArtScreen({ view }: { view: ScreenView | null }) {
-  const t = ART_TITLES[view?.screen ?? "waiting"];
+function ArtScreen() {
   return (
     <div className="noir bc bc-art">
       <NoiseLayer />
       <div className="bc-stage">
         <Corners />
         <div className="bc-art-body">
-          <Lotus className="bc-art-lotus" />
           <HgtEmblem />
-          <p className="bc-art-en">{t.en}</p>
-          {t.ja && <p className="bc-art-ja">{t.ja}</p>}
         </div>
       </div>
     </div>

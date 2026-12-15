@@ -166,11 +166,10 @@ export function BottomDock(props: { medals: MedalSummary; onMedals: () => void; 
   );
 }
 
-/** いま行うこと（画面の上の方に、操作すべき内容を最優先で出す） */
+/** 操作すべき内容（画面の上の方に最優先で出す。見出しの文言は付けない） */
 export function ActionCard({ tone = "do", title, sub }: { tone?: "do" | "done" | "wait"; title: string; sub?: ReactNode }) {
   return (
     <div className={`nr-action is-${tone}`} role="status" aria-live="polite">
-      <span className="nr-action-label">{tone === "do" ? "いま行うこと" : tone === "done" ? "完了" : "お待ちください"}</span>
       <p className="nr-action-title">{title}</p>
       {sub && <p className="nr-action-sub">{sub}</p>}
     </div>

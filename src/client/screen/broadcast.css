@@ -395,7 +395,8 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
 
 /* ---------- 演出用の画像だけの表示（/screen?mode=art） ---------- */
-.noir.bc-art .bc-art-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 16); text-align: center; }
-.noir.bc-art .bc-art-lotus { position: absolute; width: calc(var(--u) * 760); height: auto; opacity: .08; pointer-events: none; }
-.noir.bc-art .bc-art-en { font-family: var(--font-display); font-size: calc(var(--u) * 40); letter-spacing: .6em; color: var(--gold); }
-.noir.bc-art .bc-art-ja { font-family: var(--font-mincho); font-size: calc(var(--u) * 132); font-weight: 600; letter-spacing: .3em; line-height: 1.1; color: var(--ivory); text-shadow: 0 0 calc(var(--u) * 40) rgba(185, 160, 106, .35); }
+/* HGT のマークだけを、画面（1920×1080 の舞台）の縦横中央に大きく出す */
+.noir.bc-art .bc-art-body { position: absolute; inset: 0; display: grid; place-items: center; }
+.noir.bc-art .nr-emblem { width: calc(var(--u) * 760); }
+.noir.bc-art .nr-emblem-title { font-size: calc(var(--u) * 220); }
+.noir.bc-art .nr-emblem-sub { font-size: calc(var(--u) * 40); }

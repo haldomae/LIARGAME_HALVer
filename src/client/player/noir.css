@@ -609,12 +609,11 @@ html:has(.noir.has-dock) { scroll-padding-bottom: calc(64px + env(safe-area-inse
 .noir .nr-me-status-en { font-family: var(--font-display); font-size: 10.5px; letter-spacing: .18em; color: var(--gold); }
 .noir .nr-me-status-ja { font-family: var(--font-mincho); font-size: 18px; font-weight: 600; letter-spacing: .14em; color: var(--gold-bright); }
 
-/* ---------- いま行うこと ---------- */
+/* ---------- 操作すべき内容（ActionCard） ---------- */
 .noir .nr-action { margin: var(--space-4) 0 var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--gold); border-left-width: 4px; background: rgba(185, 160, 106, .08); }
 .noir .nr-action.is-done { border-color: var(--gold-dim); background: transparent; }
 .noir .nr-action.is-wait { border-color: var(--gold-faint); border-left-color: var(--gold-dim); background: transparent; }
-.noir .nr-action-label { display: block; font-size: 11px; letter-spacing: .2em; color: var(--gold); }
-.noir .nr-action-title { margin-top: 2px; font-size: 17px; font-weight: 600; line-height: 1.5; color: var(--ivory); }
+.noir .nr-action-title { font-size: 17px; font-weight: 600; line-height: 1.5; color: var(--ivory); }
 .noir .nr-action-sub { margin-top: 2px; font-size: 13px; line-height: 1.6; color: var(--ivory-dim); }
 
 /* 票の数（英雄ゲーム・投票中以外） */
