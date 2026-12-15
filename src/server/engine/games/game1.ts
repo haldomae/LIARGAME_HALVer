@@ -54,6 +54,8 @@ export interface Game1State {
   autoVotes: Record<UserId, number>;
   /** ターン数（開始前に決める。0 は未設定＝上限なし） */
   totalTurns: number;
+  /** 部屋の名前（使用教室。部屋0〜2の順） */
+  roomNames: string[];
 }
 
 export interface Game1Announcement {
@@ -77,6 +79,7 @@ export function createGame1State(): Game1State {
     requireAllBallots: true,
     autoVotes: {},
     totalTurns: 0,
+    roomNames: [...GAME1_DEFAULT_ROOM_NAMES],
   };
 }
 
@@ -86,7 +89,9 @@ function ballotsOf(state: RootState, id: UserId): number {
 }
 
 const ROOM_NOS = [0, 1, 2] as const;
-const ROOM_NAMES = ["部屋1", "部屋2", "部屋3"] as const;
+/** 部屋の名前の初期値（使用教室。2026-12-15 決定：331・332・334。管理画面で変更できる） */
+export const GAME1_DEFAULT_ROOM_NAMES = ["331教室", "332教室", "334教室"];
+const roomName = (state: RootState, no: number) => state.game1.roomNames[no] || `部屋${no + 1}`;
 
 function assertRoom(room: number): asserts room is Game1RoomNo {
   if (room !== 0 && room !== 1 && room !== 2) throw new GameError("部屋は0〜2で指定してください");
@@ -281,7 +286,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         const moved = before !== (cmd.room ?? undefined);
         const cleared = moved && g.phase === "voting";
         if (cleared) clearVotesOf(draft, cmd.userId);
-        const where = cmd.room === null ? "部屋から外した" : `${ROOM_NAMES[cmd.room]}に変更`;
+        const where = cmd.room === null ? "部屋から外した" : `${roomName(draft, cmd.room)}に変更`;
         return `${userName(draft, cmd.userId)} を${where}${cleared ? "（今のターンの投票を取り消し）" : ""}`;
       }
       case "game1/setBallots": {
@@ -335,6 +340,14 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         assertCount(cmd.count, "勝者の人数");
         g.winnersPerRoom = cmd.count;
         return `英雄ゲームの勝者の人数を、各部屋 ${cmd.count} 人に設定`;
+      case "game1/setRoomNames": {
+        if (!Array.isArray(cmd.names) || cmd.names.length !== ROOM_NOS.length) throw new GameError("3部屋ぶんの名前を指定してください");
+        const names = cmd.names.map((n) => (typeof n === "string" ? n.trim() : ""));
+        if (names.some((n) => !n || n.length > 20)) throw new GameError("部屋の名前は1〜20文字で入力してください");
+        if (new Set(names).size !== names.length) throw new GameError("部屋の名前が重複しています");
+        g.roomNames = names;
+        return `英雄ゲームの部屋の名前を「${names.join("・")}」に設定`;
+      }
       case "game1/setTotalTurns":
         if (!Number.isInteger(cmd.count) || cmd.count < 1) throw new GameError("ターン数は1以上の整数で指定してください");
         if (cmd.count < g.turn) throw new GameError(`すでにターン${g.turn}まで進んでいます。${g.turn} 以上を指定してください`);
@@ -423,7 +436,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
           if (members.length === 0) continue;
           const n = members.filter((id) => winners.has(id)).length;
           if (n !== g.winnersPerRoom) {
-            throw new GameError(`${ROOM_NAMES[room]}の勝者が ${n} 人です。各部屋 ${g.winnersPerRoom} 人ちょうどにしてください`);
+            throw new GameError(`${roomName(draft, room)}の勝者が ${n} 人です。各部屋 ${g.winnersPerRoom} 人ちょうどにしてください`);
           }
         }
         // 敗退の処理は発表のときに行う（発表前に参加者の画面へ「敗退」が出て、勝者が分かってしまわないように）
@@ -482,7 +495,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       turn: g.turn,
       totalTurns: g.totalTurns,
       myRoom: room,
-      myRoomName: room === null ? null : ROOM_NAMES[room],
+      myRoomName: room === null ? null : roomName(state, room),
       ballots: ballotsOf(state, userId),
       requireAllBallots: g.requireAllBallots,
       // 他人の投票内容は送らない。自分の投票も、投票先は送らず使った票数だけ
@@ -509,7 +522,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       totalTurns: g.totalTurns,
       winnersPerRoom: g.winnersPerRoom,
       announced: g.announced,
-      rooms: ROOM_NOS.map((no) => ({ no, name: ROOM_NAMES[no], ranking: ranking(state, no, winners), progress: progress(state, no) })),
+      rooms: ROOM_NOS.map((no) => ({ no, name: roomName(state, no), ranking: ranking(state, no, winners), progress: progress(state, no) })),
     };
   },
 
@@ -520,6 +533,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
       phase: g.phase,
       turn: g.turn,
       totalTurns: g.totalTurns,
+      roomNames: [...g.roomNames],
       winners: g.winners,
       announced: g.announced,
       cancelBlockedReason: g.announced ? cancelBlockedReason(state) : null,
@@ -529,7 +543,7 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         const ranked = ranking(state, no, winners);
         return {
           no,
-          name: ROOM_NAMES[no],
+          name: roomName(state, no),
           ...suggestWinners(ranked, g.winnersPerRoom),
           members: ranked.map((r): Game1AdminMember => {
             const votes = g.votes[r.id] ?? {};

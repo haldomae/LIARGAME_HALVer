@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Command, ResetCommand } from "../../shared/commands";
 import { GAME1_DEFAULT_BALLOTS, type Game1RoomNo } from "../../shared/games/game1";
 import { judgeBattle, type Game2AmountKind, type Game2GroupNo } from "../../shared/games/game2";
-import { formatYen, parseYen } from "../../shared/money";
+import { MONEY_UNIT_MAX, formatYen, parseYen, setMoneyFormat } from "../../shared/money";
 import { GRADE_LABELS, type BonusKind } from "../../shared/scoring";
 import { GAME3_END_THRESHOLD, voidReason } from "../../shared/games/game3";
 import type { ScreenId } from "../../shared/types";
@@ -109,8 +109,7 @@ const TABS = [
   { id: "game2", label: "密輸ゲーム", icon: "💰", group: "ゲーム" },
   { id: "game3", label: "少数決", icon: "⚖️", group: "ゲーム" },
   { id: "final", label: "最終結果", icon: "🏆", group: "ゲーム" },
-  { id: "missions", label: "ミッション", icon: "🎯", group: "ゲーム" },
-  { id: "scoring", label: "得点ルール", icon: "🧮", group: "設定" },
+  { id: "scoring", label: "得点・表示", icon: "🧮", group: "設定" },
   { id: "rules", label: "ルール", icon: "📖", group: "設定" },
   { id: "logs", label: "操作ログ", icon: "🕒", group: "設定" },
   { id: "reset", label: "リセット", icon: "⚠️", group: "設定" },
@@ -219,6 +218,8 @@ function AdminBody(props: {
   clockOffset: number;
 }) {
   const { view, status } = props;
+  // 金額の表示形式（設定を管理画面の表示にも反映する）
+  setMoneyFormat(view.display.money);
   // 二重処理の防止と、影響の大きい操作の確認は、すべての操作に共通してここで行う
   const guard = useRef(new DuplicateGuard());
   const [notice, setNotice] = useState<string | null>(null);
@@ -330,8 +331,12 @@ function AdminBody(props: {
       )}
       {tab === "rules" && <RulesSection view={view} send={send} />}
       {tab === "ops" && <OpsSection view={view} send={send} clockOffset={props.clockOffset} />}
-      {tab === "scoring" && <ScoringSection view={view} send={send} />}
-      {tab === "missions" && <MissionsSection view={view} send={send} />}
+      {tab === "scoring" && (
+        <>
+          <ScoringSection view={view} send={send} />
+          <MoneyFormatSection view={view} send={send} />
+        </>
+      )}
       {tab === "logs" && (
         <Section title="操作ログ（新しい順）">
           <table>
@@ -526,141 +531,6 @@ function AnnouncePanel(props: {
   );
 }
 
-/** シークレットミッション（任意機能。OFF のときは参加者・中継画面に何も出ない） */
-function MissionsSection({ view, send }: { view: AdminView; send: Send }) {
-  const m = view.missions;
-  const [edit, setEdit] = useState<{ id?: string; title: string; detail: string }>({ title: "", detail: "" });
-  const [filter, setFilter] = useState<"all" | "achieved" | "unpublished">("all");
-  const title = (id: string | null) => m.catalog.find((c) => c.id === id)?.title ?? "-";
-  const rows = m.rows.filter((r) => (filter === "achieved" ? r.achieved : filter === "unpublished" ? r.achieved && !r.published : true));
-  const assigned = m.rows.filter((r) => r.missionId).length;
-  const achieved = m.rows.filter((r) => r.achieved).length;
-  return (
-    <>
-      <Section title="シークレットミッション（任意機能）">
-        <div className={`announce ${m.enabled ? "is-done" : ""}`}>
-          <span className="announce-state">{m.enabled ? "ON（参加者に自分のミッションを表示中）" : "OFF（参加者・中継画面には何も出ません）"}</span>
-          <button
-            className={m.enabled ? "" : "primary announce-btn"}
-            onClick={() => confirm(m.enabled ? "シークレットミッションを OFF にしますか？（参加者・中継画面から消えます。記録は残ります）" : "シークレットミッションを ON にしますか？") && send({ type: "missions/setEnabled", enabled: !m.enabled })}
-          >
-            {m.enabled ? "OFF にする" : "ON にする"}
-          </button>
-          <span className="announce-note">
-            達成は運営が確認して記録します（自動判定はしません）。報酬は「得点ルール」で設定します（0点なら称号のみ。ポイント制のときだけ得点に足します）。割り当て {assigned} 人・達成 {achieved} 人
-          </span>
-        </div>
-        <div className="announce">
-          <span className="announce-state">未公開の達成：{m.unpublished} 人</span>
-          <button
-            className="primary announce-btn"
-            disabled={m.unpublished === 0}
-            onClick={() => confirm(`未公開の達成 ${m.unpublished} 人を公開しますか？\n中継画面に、今のゲーム・ターンの結果と一緒に表示されます。`) && send({ type: "missions/publish" })}
-          >
-            まとめて公開
-          </button>
-          <span className="announce-note">各ターンの結果発表と同じタイミングで公開すると、中継画面のランキングの下に表示されます。</span>
-        </div>
-      </Section>
-      <Section title="お題">
-        <table>
-          <tbody>
-            {m.catalog.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <b>{c.title}</b>
-                </td>
-                <td>{c.detail}</td>
-                <td className="nowrap">
-                  <button onClick={() => setEdit({ id: c.id, title: c.title, detail: c.detail })}>編集</button>
-                  <button onClick={() => confirm(`お題「${c.title}」を削除しますか？（割り当ても解除します）`) && send({ type: "missions/remove", id: c.id })}>削除</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div>
-          名前 <input value={edit.title} placeholder="例：ネゴシエーター" onChange={(e) => setEdit({ ...edit, title: e.target.value })} style={{ width: 160 }} />
-          内容 <input value={edit.detail} placeholder="例：3人以上と交渉する" onChange={(e) => setEdit({ ...edit, detail: e.target.value })} style={{ width: 280 }} />
-          <button
-            onClick={() => {
-              send({ type: "missions/upsert", ...(edit.id ? { id: edit.id } : {}), title: edit.title, detail: edit.detail });
-              setEdit({ title: "", detail: "" });
-            }}
-          >
-            {edit.id ? "編集を保存" : "お題を追加"}
-          </button>
-          {edit.id && <button onClick={() => setEdit({ title: "", detail: "" })}>やめる</button>}
-        </div>
-      </Section>
-      <Section title="割り当てと達成">
-        <div>
-          <button onClick={() => confirm("まだ割り当てていない人に、ランダムにミッションを割り当てますか？") && send({ type: "missions/assignRandom", overwrite: false })}>
-            未割り当ての人にランダムに割り当て
-          </button>
-          <button onClick={() => confirm("全員のミッションをランダムに割り当て直しますか？（達成済みの人は変わりません）") && send({ type: "missions/assignRandom", overwrite: true })}>
-            全員を割り当て直す
-          </button>
-          ｜表示：
-          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-            <option value="all">全員</option>
-            <option value="achieved">達成した人</option>
-            <option value="unpublished">未公開の達成</option>
-          </select>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>名前</th>
-              <th>ミッション</th>
-              <th>達成</th>
-              <th>公開</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.userId} className={r.active ? "" : "eliminated"}>
-                <td>{r.name}</td>
-                <td>
-                  <select value={r.missionId ?? ""} disabled={r.achieved} onChange={(e) => send({ type: "missions/assign", userId: r.userId, missionId: e.target.value || null })}>
-                    <option value="">（なし）</option>
-                    {m.catalog.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  {r.achieved ? (
-                    <button onClick={() => confirm(`${r.name} の達成を取り消しますか？`) && send({ type: "missions/achieve", userId: r.userId, achieved: false })}>✓ 達成（取り消す）</button>
-                  ) : (
-                    <button
-                      disabled={!r.missionId}
-                      onClick={() => confirm(`${r.name} のミッション「${title(r.missionId)}」の達成を記録しますか？`) && send({ type: "missions/achieve", userId: r.userId, achieved: true })}
-                    >
-                      達成を記録
-                    </button>
-                  )}
-                </td>
-                <td>
-                  {r.published ? (
-                    <button onClick={() => send({ type: "missions/unpublish", userId: r.userId })}>公開中（取り消す）</button>
-                  ) : r.achieved ? (
-                    <span className="muted">未公開</span>
-                  ) : (
-                    ""
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
-    </>
-  );
-}
-
 const BONUS_LABELS: Record<BonusKind, string> = {
   none: "ボーナスなし",
   fixed: "他人が発行したメダル1枚ごとに固定ポイントを足す",
@@ -673,9 +543,9 @@ function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
   const cur = view.scoring;
   const [form, setForm] = useState(() => ({
     mode: cur.mode,
+    pointsPerMedal: cur.pointsPerMedal,
     grades: { ...cur.grades },
     bonus: { ...cur.bonus },
-    missionPoints: cur.missionPoints,
   }));
   const num = (v: string) => (v === "" ? 0 : Number(v));
   const locked = cur.locked;
@@ -684,7 +554,7 @@ function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
     <Section title="得点ルール（最終順位の集計方式）">
       <div className={`announce ${locked ? "is-done" : "is-pending"}`}>
         <span className="announce-state">
-          現在：{cur.mode === "count" ? "有効メダル枚数制" : "メダル価値・ポイント制"}
+          現在：{cur.mode === "count" ? `有効メダル枚数制（1枚 ${cur.pointsPerMedal} ポイント）` : "メダル価値・ポイント制"}
           {cur.mode === "points" && `（ボーナス：${BONUS_LABELS[cur.bonus.kind]}）`}
           {locked ? "・本番用に固定中" : "・調整中"}
         </span>
@@ -698,7 +568,7 @@ function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
           {locked ? "固定を解除" : "本番用に固定"}
         </button>
         <span className="announce-note">
-          初期値は有効メダル枚数制（交換ボーナスなし）です。ポイント制をやめれば、従来どおり有効なメダルの枚数で順位が決まります。リハーサルで調整し、本番開始前に固定してください。
+          初期値は有効メダル枚数制（勝ち残った人名義のメダル1枚＝100ポイント、敗退者名義のメダルは無効）です。リハーサルで調整し、本番開始前に固定してください。初期メダルの枚数は「メダル」で変更できます。
         </span>
       </div>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
@@ -706,13 +576,20 @@ function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
           集計方式：
           <label>
             <input type="radio" name="scoring-mode" checked={form.mode === "count"} onChange={() => setForm({ ...form, mode: "count" })} />
-            有効メダル枚数制（有効なメダル1枚＝1点）
+            有効メダル枚数制
           </label>
           <label>
             <input type="radio" name="scoring-mode" checked={form.mode === "points"} onChange={() => setForm({ ...form, mode: "points" })} />
             メダル価値・ポイント制
           </label>
         </div>
+        {!points && (
+          <div>
+            有効なメダル1枚 ＝{" "}
+            <input type="number" min={1} value={form.pointsPerMedal} onChange={(e) => setForm({ ...form, pointsPerMedal: num(e.target.value) })} style={{ width: 90 }} /> ポイント
+            <span className="muted">（勝ち残った人名義のメダルだけを数えます）</span>
+          </div>
+        )}
         {points && (
           <>
             <p className="muted">グレードは、メダルの発行者の勝ち残り状況で決まります（今持っている人ではありません）。発行者が敗退したメダルは0点です。</p>
@@ -745,17 +622,61 @@ function ScoringSection({ view, send }: { view: AdminView; send: Send }) {
             <p className="muted">
               ボーナスは「今持っているメダル」から計算するので、同じメダルを何度交換しても増えません。無効なメダルにはボーナスを付けません。上限を設けると、交換だけで順位が決まるのを防げます。
             </p>
-            <div>
-              ミッション達成の報酬：
-              <input type="number" step="0.5" value={form.missionPoints} onChange={(e) => setForm({ ...form, missionPoints: num(e.target.value) })} style={{ width: 70 }} />
-              点（0 なら称号のみ。シークレットミッションが ON のときだけ）
-            </div>
           </>
         )}
         <button className="primary" onClick={() => confirm("この得点ルールに変更しますか？") && send({ type: "scoring/set", settings: form })}>
           この内容で設定
         </button>
       </fieldset>
+    </Section>
+  );
+}
+
+/** 金額の表示形式（単位・区切り方）。表示だけを変え、金額の値・計算は変えない */
+function MoneyFormatSection({ view, send }: { view: AdminView; send: Send }) {
+  const cur = view.display.money;
+  const preset = cur.unit === "円" ? "yen" : cur.unit === "" ? "none" : "custom";
+  const [kind, setKind] = useState<"yen" | "custom" | "none">(preset);
+  const [custom, setCustom] = useState(preset === "custom" ? cur.unit : "");
+  const [style, setStyle] = useState(cur.style);
+  const unit = kind === "yen" ? "円" : kind === "none" ? "" : custom.trim();
+  const sample = { unit, style };
+  return (
+    <Section title="金額の表示（密輸ゲーム）">
+      <p className="muted">参加者画面・中継画面・管理画面の金額の表示を切り替えます。保存している金額と計算は変わりません。</p>
+      <div>
+        単位：
+        <label>
+          <input type="radio" name="money-unit" checked={kind === "yen"} onChange={() => setKind("yen")} />円
+        </label>
+        <label>
+          <input type="radio" name="money-unit" checked={kind === "custom"} onChange={() => setKind("custom")} />
+          任意の単位
+        </label>
+        {kind === "custom" && <input value={custom} maxLength={MONEY_UNIT_MAX} onChange={(e) => setCustom(e.target.value)} placeholder="例：G、ドル" style={{ width: 100 }} />}
+        <label>
+          <input type="radio" name="money-unit" checked={kind === "none"} onChange={() => setKind("none")} />
+          単位なし
+        </label>
+      </div>
+      <div>
+        区切り方：
+        <label>
+          <input type="radio" name="money-style" checked={style === "oku"} onChange={() => setStyle("oku")} />
+          億・万（8億5,000万）
+        </label>
+        <label>
+          <input type="radio" name="money-style" checked={style === "comma"} onChange={() => setStyle("comma")} />
+          3桁区切り（850,000,000）
+        </label>
+      </div>
+      <p>
+        表示の例：<b>{formatYen(850_000_000, sample)}</b>・<b>{formatYen(10_000_000_000, sample)}</b>
+        <span className="muted">（現在：{formatYen(850_000_000, cur)}）</span>
+      </p>
+      <button className="primary" disabled={kind === "custom" && !unit} onClick={() => send({ type: "display/setMoney", format: sample })}>
+        この表示にする
+      </button>
     </Section>
   );
 }
@@ -1085,7 +1006,7 @@ function MedalsSection({ view, send }: { view: AdminView; send: Send }) {
         </span>
         <button
           className="primary announce-btn"
-          onClick={() => confirm("今のメダルランキングを、中継画面と観戦モードに公開しますか？\n（公開した時点の順位を出します。その後の移動は、次に公開するまで出ません）") && send({ type: "medal/publishRanking" })}
+          onClick={() => confirm("今のメダルランキングを、中継画面に公開しますか？\n（公開した時点の順位を出します。その後の移動は、次に公開するまで出ません）") && send({ type: "medal/publishRanking" })}
         >
           {view.medals.published ? "最新の順位で公開し直す" : "ランキングを公開"}
         </button>
@@ -1263,58 +1184,54 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
     }
   };
   const noRole = g.people.filter((p) => p.smuggleCount + p.inspectCount === 0);
+  // どちらのグループにも入っていない勝ち残りの人（敗退者は振り分けない）
+  const unassigned = view.users.filter((u) => u.status === "active" && !assigned.has(u.id));
   return (
     <Section title={`密輸ゲーム（ターン${b.turn}${b.totalTurns ? ` / ${b.totalTurns}` : ""}・${phaseLabel(g.phase)}）`}>
-      <div>
-        ターン数（開始前に決める。1ターン＝両チームが1回ずつ密輸）：<input type="number" min={1} value={g2Turns} onChange={(e) => setG2Turns(e.target.value)} style={{ width: 60 }} />
-        <button onClick={() => send({ type: "game2/setTotalTurns", count: Number(g2Turns) })}>設定</button>
-        <span className={b.totalTurns > 0 ? "" : "invalid-text"}>
-          （現在：{b.totalTurns > 0 ? `${b.totalTurns} ターン＝各チーム ${b.totalTurns} 回・合計 ${b.totalTurns * 2} 戦` : "未設定。設定しないと始められません"}）
-        </span>
-      </div>
-      <div>
-        <button onClick={() => send({ type: "game2/autoAssign" })}>有効なユーザーを自動で振り分け</button>
-      </div>
       {/* 密輸ゲームには開始・終了のコマンドがないため、フェーズの切り替えが通常の進行操作になる */}
       <div>
         進行：
         <PhaseSwitch phases={["setup", "playing", "finished"] as const} current={g.phase} onChange={(p) => send({ type: "game2/setPhase", phase: p })} />
       </div>
-      <details>
-        <summary>
-          ルール（初期資金 {formatYen(R.initialCash)}・トランクの上限 {formatYen(R.maxSmuggle)}・ダウトが外れたら宣言額の {R.penaltyRate}％を
-          {R.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）
-        </summary>
-        <div>
-          初期資金 <input value={rules.initialCash} onChange={(e) => setRules({ ...rules, initialCash: e.target.value })} style={{ width: 120 }} />
-          ｜トランクの上限 <input value={rules.maxSmuggle} onChange={(e) => setRules({ ...rules, maxSmuggle: e.target.value })} style={{ width: 120 }} />
-        </div>
-        <div>
-          ダウトが外れたとき（宣言額 ＜ 中身・空のトランク）、検査した側が宣言額の
-          <input type="number" min={0} max={100} value={rules.penaltyRate} onChange={(e) => setRules({ ...rules, penaltyRate: e.target.value })} style={{ width: 60 }} />％ を払う（原作は 50％・0 で払わない）。入れ先：
-          <select value={rules.penaltyTo} onChange={(e) => setRules({ ...rules, penaltyTo: e.target.value as "smuggled" | "cash" })}>
-            <option value="smuggled">密輸した側の密輸額</option>
-            <option value="cash">密輸した側の所持金</option>
-          </select>
-        </div>
-        <button
-          onClick={() => {
-            const initialCash = yen(rules.initialCash, "初期資金");
-            const maxSmuggle = initialCash === null ? null : yen(rules.maxSmuggle, "トランクの上限");
-            if (initialCash !== null && maxSmuggle !== null) {
-              send({
-                type: "game2/setRules",
-                rules: { initialCash, maxSmuggle, penaltyRate: Number(rules.penaltyRate), penaltyTo: rules.penaltyTo },
-              });
-            }
-          }}
-        >
-          ルールを設定
-        </button>
-        <button onClick={() => confirm(`両グループの所持金を ${formatYen(R.initialCash)} にし、密輸額と対戦の記録を消します。よろしいですか？`) && send({ type: "game2/resetCash" })}>
-          所持金を初期資金にする（対戦の記録も消去）
-        </button>
-      </details>
+      <div className="subcard">
+        <b>グループのメンバー（名前を押すと相手グループへ移動）</b>
+        <span className="muted"> 敗退者は振り分けの対象外です。所持金・密輸額は「中継画面」と同じ値です。</span>
+        {unassigned.length > 0 && (
+          <div>
+            <span className="invalid-text">どちらにも入っていない勝ち残り {unassigned.length} 人：</span>
+            {unassigned.map((u) => (
+              <span key={u.id} className="nowrap">
+                {u.name}
+                <button onClick={() => send({ type: "game2/assign", userId: u.id, group: 0 })}>Aへ</button>
+                <button onClick={() => send({ type: "game2/assign", userId: u.id, group: 1 })}>Bへ</button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="grid2">
+        {g.groups.map((gr) => (
+          <div key={gr.no} className="subcard">
+            <b>{gr.name}</b>
+            {g.winner === gr.no && " 🏆"} 所持金 {formatYen(gr.cash)} / 密輸額 {formatYen(gr.smuggled)}（合計 {formatYen(gr.cash + gr.smuggled)}）
+            <div className="muted">密輸した回数：{b.counts[gr.no]} 回</div>
+            <div>
+              {gr.members.map((m) => (
+                <button key={m.id} className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
+                  {m.name}
+                </button>
+              ))}
+            </div>
+            <button
+              disabled={!even}
+              title={even ? "" : "両チームの対戦回数がそろっていません"}
+              onClick={() => confirm(`${gr.name}の勝利を確定しますか？（相手グループは敗退）`) && send({ type: "game2/settle", winner: gr.no })}
+            >
+              このグループの勝利を確定
+            </button>
+          </div>
+        ))}
+      </div>
       <div className="subcard">
         <b>
           対戦の記録：第{b.total + 1}戦（{g.groups[attacker]?.name ?? ""}の {b.counts[attacker] + 1} 回目{b.totalTurns > 0 && ` / ${b.totalTurns} 回`}）
@@ -1383,29 +1300,54 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
           </details>
         )}
       </div>
-      <div className="grid2">
-        {g.groups.map((gr) => (
-          <div key={gr.no} className="subcard">
-            <b>{gr.name}</b>
-            {g.winner === gr.no && " 🏆"} 所持金 {formatYen(gr.cash)} / 密輸額 {formatYen(gr.smuggled)}（合計 {formatYen(gr.cash + gr.smuggled)}）
-            <div className="muted">密輸した回数：{b.counts[gr.no]} 回</div>
-            <div>
-              {gr.members.map((m) => (
-                <button key={m.id} className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
-                  {m.name}
-                </button>
-              ))}
-            </div>
-            <button
-              disabled={!even}
-              title={even ? "" : "両チームの対戦回数がそろっていません"}
-              onClick={() => confirm(`${gr.name}の勝利を確定しますか？（相手グループは敗退）`) && send({ type: "game2/settle", winner: gr.no })}
-            >
-              このグループの勝利を確定
-            </button>
-          </div>
-        ))}
+      <details open={g.phase === "setup"}>
+        <summary>準備（ターン数・ルール・自動振り分け）{b.totalTurns > 0 ? `：${b.totalTurns} ターン・トランクの上限 ${formatYen(R.maxSmuggle)}` : "：ターン数が未設定です"}</summary>
+      <div>
+        ターン数（開始前に決める。1ターン＝両チームが1回ずつ密輸）：<input type="number" min={1} value={g2Turns} onChange={(e) => setG2Turns(e.target.value)} style={{ width: 60 }} />
+        <button onClick={() => send({ type: "game2/setTotalTurns", count: Number(g2Turns) })}>設定</button>
+        <span className={b.totalTurns > 0 ? "" : "invalid-text"}>
+          （現在：{b.totalTurns > 0 ? `${b.totalTurns} ターン＝各チーム ${b.totalTurns} 回・合計 ${b.totalTurns * 2} 戦` : "未設定。設定しないと始められません"}）
+        </span>
       </div>
+      <div>
+        <button onClick={() => send({ type: "game2/autoAssign" })}>有効なユーザーを自動で振り分け</button>
+      </div>
+      <details>
+        <summary>
+          ルールの変更（初期資金 {formatYen(R.initialCash)}・トランクの上限 {formatYen(R.maxSmuggle)}・ダウトが外れたら宣言額の {R.penaltyRate}％を
+          {R.penaltyTo === "smuggled" ? "密輸額" : "所持金"}へ）
+        </summary>
+        <div>
+          初期資金 <input value={rules.initialCash} onChange={(e) => setRules({ ...rules, initialCash: e.target.value })} style={{ width: 120 }} />
+          ｜トランクの上限 <input value={rules.maxSmuggle} onChange={(e) => setRules({ ...rules, maxSmuggle: e.target.value })} style={{ width: 120 }} />
+        </div>
+        <div>
+          ダウトが外れたとき（宣言額 ＜ 中身・空のトランク）、検査した側が宣言額の
+          <input type="number" min={0} max={100} value={rules.penaltyRate} onChange={(e) => setRules({ ...rules, penaltyRate: e.target.value })} style={{ width: 60 }} />％ を払う（原作は 50％・0 で払わない）。入れ先：
+          <select value={rules.penaltyTo} onChange={(e) => setRules({ ...rules, penaltyTo: e.target.value as "smuggled" | "cash" })}>
+            <option value="smuggled">密輸した側の密輸額</option>
+            <option value="cash">密輸した側の所持金</option>
+          </select>
+        </div>
+        <button
+          onClick={() => {
+            const initialCash = yen(rules.initialCash, "初期資金");
+            const maxSmuggle = initialCash === null ? null : yen(rules.maxSmuggle, "トランクの上限");
+            if (initialCash !== null && maxSmuggle !== null) {
+              send({
+                type: "game2/setRules",
+                rules: { initialCash, maxSmuggle, penaltyRate: Number(rules.penaltyRate), penaltyTo: rules.penaltyTo },
+              });
+            }
+          }}
+        >
+          ルールを設定
+        </button>
+        <button onClick={() => confirm(`両グループの所持金を ${formatYen(R.initialCash)} にし、密輸額と対戦の記録を消します。よろしいですか？`) && send({ type: "game2/resetCash" })}>
+          所持金を初期資金にする（対戦の記録も消去）
+        </button>
+      </details>
+      </details>
       <details>
         <summary>
           個人の記録（{g.people.length} 人中 {g.people.length - noRole.length} 人が役割を担当済み）
@@ -1525,7 +1467,9 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
   // 譲渡先の候補（部屋に入っている全員。部屋の名前つき）
   const transferTargets = g.rooms.flatMap((r) => r.members.map((m) => ({ id: m.id, label: `${r.name}：${m.name}（累計 ${m.total}票）` })));
   const [winnersPerRoom, setWinnersPerRoom] = useState(String(g.winnersPerRoom || 15));
-  const [g1Turns, setG1Turns] = useState(String(g.totalTurns || 2));
+  // 英雄ゲームは 15分×7回戦の予定（2026-12-15）
+  const [g1Turns, setG1Turns] = useState(String(g.totalTurns || 7));
+  const [roomNames, setRoomNames] = useState(() => [...g.roomNames]);
   const assigned = new Set(g.rooms.flatMap((r) => r.members.map((m) => m.id)));
   // 勝者の確定ボタンは、人のいる全部屋で選択人数が設定どおりのときだけ押せる（最終判定はサーバー）
   const pickedPerRoom = g.rooms.map((r) => r.members.filter((m) => selected.has(m.id)).length);
@@ -1579,11 +1523,24 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <button onClick={() => send({ type: "game1/transferVotes", from: move.from, to: move.to, count: Number(move.count) })}>譲渡</button>
         <div className="muted">部屋が違う人へも譲渡できます（それぞれの部屋の順位に反映されます）。勝者の確定前だけ。下の表の各行の「譲渡」からも操作できます。</div>
       </div>
-      <details>
-        <summary>投票権の一括設定（基本は全員 {GAME1_DEFAULT_BALLOTS} 票。部屋にいる全員を同じ票数にそろえる。間違いの修正用）</summary>
-        票数 <input type="number" value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
-        <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>部屋にいる全員に設定</button>
-      </details>
+      <div>
+        <b>投票数（全員）</b>：
+        <button onClick={() => setBallots(String(Math.max(0, Number(ballots) - 1)))}>−</button>
+        <input type="number" min={0} value={ballots} onChange={(e) => setBallots(e.target.value)} style={{ width: 70 }} />
+        <button onClick={() => setBallots(String(Number(ballots) + 1))}>＋</button>票
+        <button onClick={() => send({ type: "game1/setBallots", userIds: [...assigned], count: Number(ballots) })}>
+          部屋にいる全員に設定
+        </button>
+        <span className="muted">（基本は1人 {GAME1_DEFAULT_BALLOTS} 票。1人ずつの調整は「投票権の譲渡」で行います）</span>
+      </div>
+      <div>
+        部屋の名前（使用教室）：
+        {roomNames.map((n, i) => (
+          <input key={i} value={n} onChange={(e) => setRoomNames(roomNames.map((x, j) => (j === i ? e.target.value : x)))} style={{ width: 90 }} aria-label={`部屋${i + 1}の名前`} />
+        ))}
+        <button onClick={() => send({ type: "game1/setRoomNames", names: roomNames })}>設定</button>
+        <span className="muted">（参加者画面・中継画面に出ます。現在：{g.roomNames.join("・")}）</span>
+      </div>
       <div>
         勝者の人数：各部屋 <input type="number" value={winnersPerRoom} onChange={(e) => setWinnersPerRoom(e.target.value)} style={{ width: 60 }} />人
         <button onClick={() => send({ type: "game1/setWinnersPerRoom", count: Number(winnersPerRoom) })}>設定</button>
@@ -1828,13 +1785,14 @@ function Game3Section({ view, send }: { view: AdminView; send: Send }) {
       <div>
         オーナー：
         <UserSelect users={view.users} value={g.ownerId ?? ""} onChange={(id) => send({ type: "game3/setOwner", userId: id || null })} />
-        <span className="muted">（ターン数の制限はありません。勝ち残りの人数を見て、運営が終了を判断します）</span>
+        <button onClick={() => send({ type: "game3/randomOwner" })}>勝ち残りからランダムに選ぶ</button>
+        <span className="muted">（ターン数の制限はありません。勝ち残りが1〜2人になるまで、運営が進行を判断します）</span>
       </div>
       <div>
         <button onClick={() => send({ type: "game3/startTurn" })}>次のターンを開始</button>
         <button onClick={() => send({ type: "game3/openVoting" })}>投票を開始</button>
         <button onClick={() => send({ type: "game3/close" })}>締め切る（投票完了）</button>
-        <button onClick={() => confirm("結果を発表しますか？（多数派の有効なユーザーは敗退）") && send({ type: "game3/reveal" })}>結果を発表</button>
+        <button onClick={() => confirm("結果を発表しますか？（勝ち残りのうち、多数派と投票しなかった人は敗退。無効なターンは敗退なし）") && send({ type: "game3/reveal" })}>結果を発表</button>
         <button disabled={!g.canRevote} title="無効になったターンで、同じ質問のまま1回だけ投票をやり直します（ターン数には数えません）" onClick={() => send({ type: "game3/revote" })}>
           再投票を開始
         </button>

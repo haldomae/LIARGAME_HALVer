@@ -301,8 +301,8 @@ describe("ゲーム1：英雄ゲーム", () => {
     run(s, { type: "game1/close" });
     expect(() => run(s, { type: "game1/settle", winners: ["a", "d"] })).toThrow("勝者の人数");
     run(s, { type: "game1/setWinnersPerRoom", count: 1 });
-    expect(() => run(s, { type: "game1/settle", winners: ["a"] })).toThrow("部屋2の勝者が 0 人です");
-    expect(() => run(s, { type: "game1/settle", winners: ["a", "b", "d"] })).toThrow("部屋1の勝者が 2 人です");
+    expect(() => run(s, { type: "game1/settle", winners: ["a"] })).toThrow("332教室の勝者が 0 人です");
+    expect(() => run(s, { type: "game1/settle", winners: ["a", "b", "d"] })).toThrow("331教室の勝者が 2 人です");
     expect(s.state.users.c?.status).toBe("active");
     expect(s.state.game1.phase).toBe("result");
   });

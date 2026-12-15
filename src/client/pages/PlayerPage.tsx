@@ -1,19 +1,19 @@
 // プレイヤー画面（デザイン：ANALOG NOIR / HAL GAMING TOMOE）
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Command } from "../../shared/commands";
 import { GRADE_LABELS } from "../../shared/scoring";
-import type { MedalEntry, PlayerView, ScreenView } from "../../shared/views";
+import { setMoneyFormat } from "../../shared/money";
+import type { MedalEntry, PlayerView } from "../../shared/views";
 import { useGameConnection } from "../lib/connection";
 import { load, save } from "../lib/storage";
 import { FinalScreen } from "../player/FinalScreen";
-import { Banner, FooterNav, Notice, NoirModal, NoirShell, ParticipantStrip, TopBar } from "../player/components";
+import { BottomDock, Notice, NoirModal, NoirShell, TopBar } from "../player/components";
 import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
 import { LoginScreen } from "../player/LoginScreen";
 import { MedalCoin, type CoinTone } from "../player/MedalCoin";
-import { SpectatorView } from "../player/SpectatorView";
 import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
 
@@ -23,17 +23,18 @@ export function PlayerPage() {
   const [userId, setUserId] = useState<string | null>(() => load(ID_KEY));
   const conn = useGameConnection<PlayerView>(userId ? { role: "player", id: userId } : null);
   const [panel, setPanel] = useState<"medals" | "rules" | null>(null);
-  // 観戦モード：開いている間だけ、中継画面と同じ公開データを受け取る接続を作る
-  const [spectating, setSpectating] = useState(false);
-  const live = useGameConnection<ScreenView>(userId && spectating ? { role: "spectator", id: userId } : null);
   const closePanel = useCallback(() => setPanel(null), []);
   useSafeAreaViewport();
+  const view = conn.view;
+  // 金額の表示形式（管理画面の設定）。描画の前に切り替える
+  setMoneyFormat(view?.money);
+  const eliminated = view?.me.status === "eliminated";
+  const flash = useEliminationFlash(view ? view.me.status : null);
 
   const logout = () => {
     save(ID_KEY, null);
     setUserId(null);
     setPanel(null);
-    setSpectating(false);
   };
 
   if (!userId || conn.rejected) {
@@ -49,54 +50,33 @@ export function PlayerPage() {
     );
   }
 
-  const view = conn.view;
   return (
     <NoirShell
+      out={eliminated}
       top={<TopBar status={conn.status} />}
-      footer={<FooterNav onMedals={() => setPanel("medals")} onRules={view && hasRules(view) ? () => setPanel("rules") : undefined} onLogout={logout} />}
+      // メダル確認・ルール確認は画面の下に固定する（スクロールせずに開ける）
+      dock={
+        view && (
+          <BottomDock
+            medals={view.medalSummary}
+            onMedals={() => setPanel("medals")}
+            onRules={hasRules(view) ? () => setPanel("rules") : undefined}
+          />
+        )
+      }
+      footer={
+        <button type="button" className="nr-logout" onClick={logout}>
+          ログアウト
+        </button>
+      }
       toast={conn.error}
     >
-      {view && spectating ? (
+      {flash && <EliminatedFlash />}
+      {view ? (
         <>
-          <button type="button" className="nr-live-btn" onClick={() => setSpectating(false)}>
-            ← 参加者画面に戻る
-          </button>
-          {/* 少数決の投票が始まったら、観戦中でも投票できることを知らせる */}
-          {view.game.screen === "game3" && view.game.phase === "voting" && view.game.myAnswer === null && (
-            <div className="nr-live-banner">
-              <Banner tone="win" title="少数決の投票が始まりました" sub={view.me.status === "eliminated" ? "敗退した人も投票できます" : "参加者画面に戻って投票してください"} />
-              <button type="button" className="nr-live-btn" onClick={() => setSpectating(false)}>
-                投票する
-              </button>
-            </div>
-          )}
-          <SpectatorView view={live.view} status={live.status} clockOffset={live.clockOffset} />
-        </>
-      ) : view ? (
-        <>
+          <ParticipantCard view={view} />
           {view.timer && <TimerStrip timer={view.timer} clockOffset={conn.clockOffset} />}
           <GameArea view={view} send={conn.send} />
-          {view.mission && (
-            // 自分のミッションは自分にだけ届く。他の人には見えない
-            <details className="nr-mission">
-              <summary>
-                <span className="nr-label">シークレットミッション</span>
-                <span className={`nr-mission-state ${view.mission.achieved ? "is-done" : ""}`}>{view.mission.achieved ? "達成" : "挑戦中"}</span>
-              </summary>
-              <p className="nr-mission-title">{view.mission.title}</p>
-              <p className="nr-text">{view.mission.detail}</p>
-              <p className="nr-hint">
-                {view.mission.achieved
-                  ? view.mission.published
-                    ? "達成が中継画面で発表されました"
-                    : "達成を確認しました。発表をお待ちください"
-                  : "達成したら運営に声をかけてください。他の人には内容を教えないでください"}
-              </p>
-            </details>
-          )}
-          <button type="button" className="nr-live-btn" onClick={() => setSpectating(true)}>
-            {view.me.status === "eliminated" ? "中継（HGT LIVE）を見る" : "観戦モード（HGT LIVE）"}
-          </button>
         </>
       ) : (
         <div className="nr-loading">
@@ -109,19 +89,23 @@ export function PlayerPage() {
           title="メダル保有状況"
           onClose={closePanel}
           head={
-            // 保有枚数は上に固定し、一覧だけをスクロールする
+            // 保有枚数は上に固定し、一覧だけをスクロールする。有効なメダルは敗退後もゴールドで表示する
             <div className="nr-medal-total">
               <MedalCoin tone="gold" size={52} label="メダルを回す" />
-              <span className="nr-label nr-medal-total-coin">{view.score ? "あなたの得点" : "有効なメダルの合計"}</span>
+              <span className="nr-label nr-medal-total-coin">{view.score ? "あなたの得点" : "有効なメダル"}</span>
               <span className="nr-medal-total-no">
-                {view.score ? view.score.total : view.medals.filter((m) => m.valid).reduce((a, m) => a + m.count, 0)}
+                {view.score ? view.score.total : view.medalSummary.validCount}
                 <small>{view.score ? "点" : "枚"}</small>
               </span>
-              {view.score && (
+              {view.score ? (
                 <span className="nr-medal-breakdown">
                   メダル {view.score.base}
                   {view.score.bonus > 0 && `＋交換ボーナス ${view.score.bonus}`}
-                  {view.score.mission > 0 && `＋ミッション ${view.score.mission}`}
+                </span>
+              ) : (
+                <span className="nr-medal-breakdown">
+                  {view.medalSummary.pointsPerMedal !== null && `${view.medalSummary.score.toLocaleString("ja-JP")} ポイント（1枚 ${view.medalSummary.pointsPerMedal} ポイント）`}
+                  {view.medalSummary.invalidCount > 0 && `・無効 ${view.medalSummary.invalidCount} 枚`}
                 </span>
               )}
             </div>
@@ -153,7 +137,9 @@ export function PlayerPage() {
               ))}
             </ul>
           )}
-          <p className="nr-modal-note">メダルの受け渡しは運営が行います。持ち主が敗退したメダルは無効になります。</p>
+          <p className="nr-modal-note">
+            メダルの受け渡しは、紙のチケットを運営に提出して行います。勝ち残った人名義のメダルが有効で、敗退した人名義のメダルは無効になります。
+          </p>
         </NoirModal>
       )}
       {view && panel === "rules" && hasRules(view) && (
@@ -162,6 +148,69 @@ export function PlayerPage() {
         </NoirModal>
       )}
     </NoirShell>
+  );
+}
+
+/**
+ * 敗退に変わった瞬間だけ true になる（数秒の演出用）。最初の表示（すでに敗退している）では出さない。
+ * 運営が敗退を取り消せば status が active に戻り、通常の画面に戻る
+ */
+function useEliminationFlash(status: PlayerView["me"]["status"] | null): boolean {
+  const prev = useRef(status);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = status;
+    if (before === "active" && status === "eliminated") {
+      setFlash(true);
+      const t = setTimeout(() => setFlash(false), 2600);
+      return () => clearTimeout(t);
+    }
+    if (status !== "eliminated") setFlash(false);
+  }, [status]);
+  return flash;
+}
+
+/** 参加者の情報：名前・勝ち残り／敗退・今のゲームでの所属 */
+function ParticipantCard({ view }: { view: PlayerView }) {
+  const out = view.me.status === "eliminated";
+  const where = affiliation(view);
+  return (
+    <section className={`nr-me ${out ? "is-out" : ""}`} aria-label="参加者情報">
+      <div className="nr-me-main">
+        <p className="nr-me-name">{view.me.name}</p>
+        <p className="nr-me-sub">
+          <span>ID {view.me.id}</span>
+          {where && (
+            <span>
+              {where.label} <b>{where.value}</b>
+            </span>
+          )}
+        </p>
+      </div>
+      <p className={`nr-me-status ${out ? "is-out" : "is-alive"}`} role="status">
+        <span className="nr-me-status-en">{out ? "ELIMINATED" : "SURVIVING"}</span>
+        <span className="nr-me-status-ja">{out ? "敗退" : "勝ち残り"}</span>
+      </p>
+    </section>
+  );
+}
+
+/** 今のゲームでの所属（部屋・グループ） */
+function affiliation(view: PlayerView): { label: string; value: string } | null {
+  const g = view.game;
+  if (g.screen === "game1") return g.myRoomName ? { label: "部屋", value: g.myRoomName } : null;
+  if (g.screen === "game2") return { label: "グループ", value: g.myGroup === null ? "なし" : (g.groups[g.myGroup]?.name ?? "-") };
+  return null;
+}
+
+/** 敗退が確定した瞬間の演出（短いフェード。操作は妨げない） */
+function EliminatedFlash() {
+  return (
+    <div className="nr-out-flash" aria-hidden="true">
+      <span className="nr-out-flash-en">ELIMINATED</span>
+      <span className="nr-out-flash-ja">敗退</span>
+    </div>
   );
 }
 
@@ -180,12 +229,7 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
   const game = view.game;
   switch (game.screen) {
     case "waiting":
-      return (
-        <>
-          <ParticipantStrip name={view.me.name} id={view.me.id} eliminated={view.me.status === "eliminated"} />
-          <WaitingScreen notice={view.notice} />
-        </>
-      );
+      return <WaitingScreen notice={view.notice} />;
     case "game1":
       // ターンが変わったら入力欄を作り直す
       return <Game1Screen key={game.turn} game={game} me={view.me} send={send} />;

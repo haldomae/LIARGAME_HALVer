@@ -387,27 +387,15 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-g2-status p { font-size: calc(var(--u) * 28); }
 .noir.bc .bc-g2-counts { white-space: nowrap; }
 
-/* シークレットミッションの達成（ランキングの直下） */
-.noir.bc .bc-missions { flex: none; margin-top: calc(var(--u) * 10); padding-top: calc(var(--u) * 8); border-top: 1px solid var(--gold-dim); }
-.noir.bc .bc-missions-head { display: flex; align-items: center; gap: calc(var(--u) * 12); font-size: calc(var(--u) * 20); letter-spacing: .14em; color: var(--gold); }
-.noir.bc .bc-missions ul { list-style: none; margin: calc(var(--u) * 4) 0 0; padding: 0; }
-.noir.bc .bc-missions li { display: flex; align-items: baseline; gap: calc(var(--u) * 14); padding: calc(var(--u) * 3) 0; font-size: calc(var(--u) * 24); white-space: nowrap; overflow: hidden; animation: bc-rise .5s ease-out both; }
-.noir.bc .bc-missions li b { font-weight: 500; color: var(--gold-bright); }
-.noir.bc .bc-missions li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ivory-dim); }
-.noir.bc .bc-missions li small { margin-left: auto; font-size: .75em; color: var(--ivory-faint); }
-.noir.bc .bc-g3 .bc-missions { margin-top: calc(var(--u) * 16); }
-.noir.bc .bc-final-missions { position: relative; width: calc(var(--u) * 1200); }
 /* 1位が同点で複数いるとき */
 .noir.bc .bc-champion-names { display: flex; flex-direction: column; align-items: center; }
 .noir.bc .bc-champion.is-n2 .bc-champion-name { font-size: calc(var(--u) * 104); }
 .noir.bc .bc-champion.is-n3 .bc-champion-name { font-size: calc(var(--u) * 76); }
 .noir.bc .bc-champion.is-n4 .bc-champion-names { flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: calc(var(--u) * 56); max-width: calc(var(--u) * 1600); }
 .noir.bc .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
-/* 最後にミッションの振り返りを出すときは、全体を少し詰めて画面に収める */
-.noir.bc .bc-final.has-recap { gap: calc(var(--u) * 16); }
-.noir.bc .bc-final.has-recap .bc-champion-name { font-size: calc(var(--u) * 120); }
-.noir.bc .bc-final.has-recap .bc-champion.is-n2 .bc-champion-name { font-size: calc(var(--u) * 84); }
-.noir.bc .bc-final.has-recap .bc-champion.is-n3 .bc-champion-name { font-size: calc(var(--u) * 62); }
-.noir.bc .bc-final.has-recap .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 56); }
-.noir.bc .bc-final.has-recap .bc-final-list.is-small li { padding: calc(var(--u) * 6) calc(var(--u) * 28); }
-.noir.bc .bc-final.has-recap .bc-final-list.is-small .bc-final-name { font-size: calc(var(--u) * 38); }
+
+/* ---------- 演出用の画像だけの表示（/screen?mode=art） ---------- */
+.noir.bc-art .bc-art-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 16); text-align: center; }
+.noir.bc-art .bc-art-lotus { position: absolute; width: calc(var(--u) * 760); height: auto; opacity: .08; pointer-events: none; }
+.noir.bc-art .bc-art-en { font-family: var(--font-display); font-size: calc(var(--u) * 40); letter-spacing: .6em; color: var(--gold); }
+.noir.bc-art .bc-art-ja { font-family: var(--font-mincho); font-size: calc(var(--u) * 132); font-weight: 600; letter-spacing: .3em; line-height: 1.1; color: var(--ivory); text-shadow: 0 0 calc(var(--u) * 40) rgba(185, 160, 106, .35); }

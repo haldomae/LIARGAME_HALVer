@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Command } from "../../shared/commands";
 import type { Game1Phase, Game1PlayerView, Game1RankEntry } from "../../shared/games/game1";
 import type { User } from "../../shared/types";
-import { Banner, EliminatedTag, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
+import { ActionCard, Banner, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
 
 const PHASE_LABEL: Record<Game1Phase, string> = {
   setup: "準備中",
@@ -47,7 +47,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
 
   return (
     <div className="nr-game">
-      <ScreenTitle title="英雄ゲーム" turn={game.turn} aside={me.status === "eliminated" ? <EliminatedTag /> : undefined} />
+      <ScreenTitle title="英雄ゲーム" turn={game.turn} totalTurns={game.totalTurns} />
       <StatusRow
         label={game.phase === "finished" && !game.announced ? "まもなく発表" : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}
@@ -58,11 +58,22 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
         <Notice title="あなたはどの部屋にも入っていません" sub="運営の案内をお待ちください" />
       ) : (
         <>
-          <p className="nr-meta">
-            <span className="nr-label">所属</span>
-            {game.myRoomName}
-            {game.winnersPerRoom > 0 && <span className="nr-meta-note">勝ち残り 各部屋 {game.winnersPerRoom} 名</span>}
-          </p>
+          <Game1Action game={game} remaining={remaining} />
+          {/* 配られた票・使った票・残りの票（投票中は下の投票欄に出す） */}
+          {game.phase !== "voting" && game.turn > 0 && (
+            <div className="nr-stats" aria-label="今のターンの票">
+              <span>
+                配られた票 <b>{game.ballots}</b>
+              </span>
+              <span>
+                使った票 <b>{game.used}</b>
+              </span>
+              <span>
+                残り <b>{Math.max(0, game.ballots - game.used)}</b>
+              </span>
+            </div>
+          )}
+          {game.winnersPerRoom > 0 && <p className="nr-hint">勝ち残りは各部屋 {game.winnersPerRoom} 名（累計得票の多い順）</p>}
 
           {game.myResult === "winner" && <Banner tone="win" title="あなたは勝ち残りました" />}
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
@@ -172,6 +183,24 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
       )}
     </div>
   );
+}
+
+/** いま行うこと（英雄ゲーム） */
+function Game1Action({ game, remaining }: { game: Game1PlayerView; remaining: number }) {
+  if (game.phase === "voting") {
+    if (remaining > 0) {
+      return (
+        <ActionCard
+          title={`同じ部屋の人に投票してください（残り ${remaining} 票）`}
+          sub={game.used > 0 ? `${game.used} 票は投票済み。残りを追加で投票できます` : `${game.ballots} 票を、勝ち残らせたい人に振り分けます`}
+        />
+      );
+    }
+    return <ActionCard tone="done" title={`${game.ballots} 票すべて投票しました`} sub="締切までお待ちください" />;
+  }
+  if (game.phase === "setup") return <ActionCard tone="wait" title="まもなく投票が始まります" />;
+  if (game.phase === "result") return <ActionCard tone="wait" title="このターンの投票は締め切りました" sub="次のターンをお待ちください" />;
+  return null;
 }
 
 function Ranking({ ranking, meId, phase }: { ranking: Game1RankEntry[]; meId: string; phase: Game1Phase }) {

@@ -34,10 +34,13 @@ interface Meta {
 
 /** 画面への一斉送信をまとめる間隔（ms）。投票が集中しても送信回数を抑える */
 const BROADCAST_DELAY = 50;
-/** 観戦モードへの送信の最短間隔（ms）。投票のたびに全員の観戦画面へ送らないよう、最大1秒に1回にまとめる */
-const SPECTATOR_INTERVAL = 1000;
 
 const histKey = (id: number) => `hist:${id}`;
+
+/** 今使っている役割か（廃止した観戦モード spectator の古い接続を見分ける） */
+function isKnownRole(role: unknown): role is Role {
+  return role === "player" || role === "admin" || role === "screen";
+}
 
 export class GameRoom extends DurableObject<Env> {
   private session = new Session();
@@ -45,8 +48,6 @@ export class GameRoom extends DurableObject<Env> {
   /** 最後に保存した操作ログの番号（変わっていなければ、操作ログは書き直さない） */
   private savedLogSeq = -1;
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null;
-  private spectatorTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastSpectatorSend = 0;
   /** 接続ごとに最後に送った画面データ（内容が同じなら送らない） */
   private lastSent = new WeakMap<WebSocket, string>();
   /** 直前に処理した管理者の操作（別の管理者が同じ操作をほぼ同時に送ったときの二重処理を防ぐ） */
@@ -131,7 +132,7 @@ export class GameRoom extends DurableObject<Env> {
     };
 
     let attachment: Attachment;
-    if (role === "player" || role === "spectator") {
+    if (role === "player") {
       const userId = url.searchParams.get("id") ?? "";
       if (!this.session.state.users[userId]) return reject("unknown_user");
       attachment = { role, userId };
@@ -167,8 +168,8 @@ export class GameRoom extends DurableObject<Env> {
     if (msg.type !== "command") return;
 
     const att = ws.deserializeAttachment() as Attachment;
-    // 観戦モードは見るだけ
-    if (att.role === "spectator") return this.send(ws, { type: "error", message: "観戦モードでは操作できません", requestId: msg.requestId });
+    // 廃止した観戦モードなど、知らない役割の接続からは何も受け付けない
+    if (!isKnownRole(att.role)) return this.send(ws, { type: "error", message: "この画面からは操作できません", requestId: msg.requestId });
     const actor: Actor =
       att.role === "player"
         ? { role: "player", userId: att.userId! }
@@ -325,13 +326,14 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private buildView(att: Attachment, cache: Map<string, View | null>): View | null {
-    // 観戦モードは中継画面と同じデータ（新しい画面データは作らない）
-    const key = att.role === "player" ? `player:${att.userId}` : att.role === "spectator" ? "screen" : att.role;
+    const key = att.role === "player" ? `player:${att.userId}` : att.role;
     if (cache.has(key)) return cache.get(key)!;
     let view: View | null;
     if (att.role === "player") view = buildPlayerView(this.session.state, att.userId!);
-    else if (att.role === "screen" || att.role === "spectator") view = buildScreenView(this.session.state);
-    else view = buildAdminView(this.session, this.onlineUserIds(), this.onlineOperators());
+    else if (att.role === "screen") view = buildScreenView(this.session.state);
+    else if (att.role === "admin") view = buildAdminView(this.session, this.onlineUserIds(), this.onlineOperators());
+    // 知らない役割（廃止した観戦モードの古い接続など）には何も送らない
+    else view = null;
     cache.set(key, view);
     return view;
   }
@@ -351,7 +353,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (!view) return;
-    const key = att.role === "player" ? `player:${att.userId}` : att.role === "spectator" ? "screen" : att.role;
+    const key = att.role === "player" ? `player:${att.userId}` : att.role;
     let text = json.get(key);
     if (text === undefined) {
       text = JSON.stringify(view);
@@ -375,43 +377,25 @@ export class GameRoom extends DurableObject<Env> {
     }, BROADCAST_DELAY);
   }
 
-  /**
-   * 全接続に、それぞれの役割に合わせた最新データを送る（内容が変わった接続にだけ）
-   * 観戦モードは最大1秒に1回にまとめる（間に合わなかった分は、少し後にまとめて送る）
-   */
+  /** 全接続に、それぞれの役割に合わせた最新データを送る（内容が変わった接続にだけ） */
   private broadcast(): void {
     const cache = new Map<string, View | null>();
     const json = new Map<string, string>();
-    const now = Date.now();
-    const spectatorsDue = now - this.lastSpectatorSend >= SPECTATOR_INTERVAL;
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() as Attachment | null;
       if (!att) continue;
-      if (att.role === "spectator" && !spectatorsDue) continue;
+      // 廃止した観戦モード（role=spectator）の接続が更新前から残っていたら切る（管理画面のデータを送らないように）
+      if (!isKnownRole(att.role)) {
+        ws.close(4000, "bad_role");
+        continue;
+      }
       this.sendView(ws, att, cache, json, true);
     }
-    if (spectatorsDue) this.lastSpectatorSend = now;
-    else if (!this.spectatorTimer) {
-      this.spectatorTimer = setTimeout(() => {
-        this.spectatorTimer = null;
-        this.broadcastSpectators();
-      }, SPECTATOR_INTERVAL - (now - this.lastSpectatorSend));
-    }
-  }
-
-  private broadcastSpectators(): void {
-    const cache = new Map<string, View | null>();
-    const json = new Map<string, string>();
-    for (const ws of this.ctx.getWebSockets("spectator")) {
-      const att = ws.deserializeAttachment() as Attachment | null;
-      if (att) this.sendView(ws, att, cache, json, true);
-    }
-    this.lastSpectatorSend = Date.now();
   }
 
   /** 削除されたユーザーの接続を切る */
   private closeDeletedUsers(): void {
-    for (const ws of [...this.ctx.getWebSockets("player"), ...this.ctx.getWebSockets("spectator")]) {
+    for (const ws of this.ctx.getWebSockets("player")) {
       const att = ws.deserializeAttachment() as Attachment | null;
       if (att?.userId && !this.session.state.users[att.userId]) {
         this.send(ws, { type: "rejected", reason: "deleted" });

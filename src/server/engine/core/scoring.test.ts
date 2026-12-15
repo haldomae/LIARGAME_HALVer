@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCORING, type ScoringSettings } from "../../../shared/scoring";
-import type { Session } from "../session";
+import { Session } from "../session";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView } from "../views";
 import { gradeOf, scoreBreakdown, scoreOf } from "./scoring";
 
 const points = (over: Partial<Omit<ScoringSettings, "locked">> = {}) => ({
   type: "scoring/set" as const,
-  settings: { mode: "points" as const, grades: { ...DEFAULT_SCORING.grades }, bonus: { kind: "none" as const, value: 1, cap: 0 }, missionPoints: 0, ...over },
+  settings: { mode: "points" as const, pointsPerMedal: 100, grades: { ...DEFAULT_SCORING.grades }, bonus: { kind: "none" as const, value: 1, cap: 0 }, ...over },
 });
 
 /** a〜f の6人。英雄ゲームで a・b・c が勝ち残り（発表は別）、d・e・f は負け */
@@ -28,13 +28,24 @@ function afterGame1(announce: boolean): Session {
 }
 
 describe("有効メダル枚数制（初期値）", () => {
-  it("得点は有効なメダルの枚数のまま。グレードや内訳は送らない", () => {
+  it("得点は 有効なメダルの枚数 × 1枚のポイント（初期値100）。グレードや内訳は送らない", () => {
     const s = afterGame1(true);
     expect(s.state.scoring.mode).toBe("count");
-    expect(scoreOf(s.state, "a")).toBe(10);
+    expect(scoreOf(s.state, "a")).toBe(1000);
+    run(s, { type: "medal/transfer", from: "d", to: "a", owner: "d", count: 4 });
     const v = buildPlayerView(s.state, "a")!;
     expect(v.score).toBeNull();
     expect(v.medals[0]?.grade).toBeUndefined();
+    // 敗退者（d）名義のメダルは無効
+    expect(v.medalSummary).toEqual({ validCount: 10, invalidCount: 4, score: 1000, pointsPerMedal: 100 });
+  });
+
+  it("1枚のポイントは管理画面で変えられる。新しく作る人の初期メダルは100枚", () => {
+    const s = afterGame1(true);
+    run(s, { type: "scoring/set", settings: { ...DEFAULT_SCORING, pointsPerMedal: 50 } });
+    expect(scoreOf(s.state, "a")).toBe(500);
+    expect(() => run(s, { type: "scoring/set", settings: { ...DEFAULT_SCORING, pointsPerMedal: 0 } })).toThrow("1〜100000");
+    expect(new Session().state.medals.initialCount).toBe(100);
   });
 });
 

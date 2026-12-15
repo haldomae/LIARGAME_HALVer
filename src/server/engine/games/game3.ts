@@ -1,6 +1,8 @@
 // ゲーム3：少数決
 // 参加者は敗退した人も含めた全ユーザー（オーナーも投票する）。オーナー（1名）が出す Yes / No の質問に答え、少数派が勝ち。
-// 有効なユーザーが多数派になると、その場で敗退する。敗退者の票も多数・少数の判定に数える
+// 勝ち残り（有効なユーザー）は投票が必須：多数派になるか、投票しなかったら、発表の時点で敗退する。
+// 敗退者の投票は任意。敗退者の票も多数・少数の判定に数えるが、敗退者は復活しない。
+// 同数・片方が0票のターンは無効で、誰も敗退しない（投票しなかった人も）
 import type {
   Game3AdminView,
   Game3Answer,
@@ -30,6 +32,8 @@ export interface Game3TurnResult {
   majority: Game3Answer | null;
   /** このターンで敗退にしたユーザー */
   eliminated: UserId[];
+  /** そのうち、投票しなかったために敗退にしたユーザー（以前の保存データにはない） */
+  noAnswer?: UserId[];
   /** 発表時点の投票（自分の結果を出すために残す） */
   answers: Record<UserId, Game3Answer>;
 }
@@ -77,7 +81,9 @@ function progress(state: RootState): Game3Progress | null {
   const g = state.game3;
   if (g.phase !== "voting" && g.phase !== "closed") return null;
   const ids = voterIds(state);
-  return { answered: ids.filter((id) => g.answers[id]).length, total: ids.length };
+  const active = ids.filter((id) => state.users[id]?.status === "active");
+  const others = ids.filter((id) => state.users[id]?.status !== "active");
+  return { answered: active.filter((id) => g.answers[id]).length, total: active.length, optional: others.filter((id) => g.answers[id]).length };
 }
 
 /** 質問を見せてよいか（投票が始まるまではオーナーと管理者だけが知っている） */
@@ -94,6 +100,7 @@ function resultView(state: RootState, r: Game3TurnResult): Game3ResultView {
     no: r.no,
     majority: r.majority,
     eliminatedNames: r.eliminated.map((id) => userName(state, id)),
+    noAnswerNames: (r.noAnswer ?? []).map((id) => userName(state, id)),
   };
 }
 
@@ -166,6 +173,14 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         g.ownerId = cmd.userId;
         return cmd.userId === null ? "少数決のオーナーを解除" : `少数決のオーナーを ${userName(draft, cmd.userId)} に設定`;
       }
+      case "game3/randomOwner": {
+        // 勝ち残りの人から選ぶ（いなければ全員から）。続けて同じ人にならないよう、今のオーナーは除く
+        const active = draft.userOrder.filter((id) => draft.users[id]?.status === "active");
+        const pool = (active.length > 0 ? active : draft.userOrder).filter((id) => id !== g.ownerId);
+        if (pool.length === 0) throw new GameError("オーナーに選べる人がいません");
+        g.ownerId = pool[Math.floor(Math.random() * pool.length)]!;
+        return `少数決のオーナーをランダムに ${userName(draft, g.ownerId)} に決定`;
+      }
       case "game3/startTurn": {
         if (g.phase === "voting" || g.phase === "closed") throw new GameError("投票中のターンがあります。先に締め切って結果を発表してください");
         if (g.ownerId === null) throw new GameError("先にオーナーを選んでください");
@@ -191,22 +206,28 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         // 同数、または片方が0票（少数派がいない）なら、そのターンは無効で誰も敗退しない
         const majority: Game3Answer | null = isVoidTally(yes, no) ? null : yes > no ? "yes" : "no";
         const eliminated: UserId[] = [];
+        const noAnswer: UserId[] = [];
+        // 無効なターンでは誰も敗退しない（投票しなかった人も）
         if (majority !== null) {
           for (const id of voterIds(draft)) {
             const user = draft.users[id]!;
-            // 敗退者が多数派でも結果は変わらない（復活もしない）
-            if (g.answers[id] === majority && user.status === "active") {
+            // 敗退者は多数派でも投票しなくても結果は変わらない（復活もしない）
+            if (user.status !== "active") continue;
+            const answer = g.answers[id];
+            if (answer === majority || !answer) {
               user.status = "eliminated";
               user.eliminatedIn = "game3";
               eliminated.push(id);
+              if (!answer) noAnswer.push(id);
             }
           }
         }
-        g.results.push({ turn: g.turn, revote: g.revote, question: g.question, yes, no, majority, eliminated, answers: { ...g.answers } });
+        g.results.push({ turn: g.turn, revote: g.revote, question: g.question, yes, no, majority, eliminated, noAnswer, answers: { ...g.answers } });
         g.phase = "result";
+        const noAnswerText = noAnswer.length > 0 ? `（うち投票しなかった ${noAnswer.length} 人）` : "";
         return majority === null
           ? `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。${voidReason({ yes, no })}のため無効`
-          : `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。多数派（${ANSWER_LABEL[majority]}）の ${eliminated.length} 人が敗退`;
+          : `少数決 ターン${g.turn} の結果：Yes ${yes} / No ${no}。多数派（${ANSWER_LABEL[majority]}）と投票しなかった人の ${eliminated.length} 人が敗退${noAnswerText}`;
       }
       case "game3/revote": {
         const last = g.results.at(-1);
@@ -264,6 +285,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       isOwner,
       revote: g.revote,
       activeCount: activeCount(state),
+      mustAnswer: state.users[userId]?.status === "active",
       question: questionIsPublic(g.phase) || isOwner ? g.question || null : null,
       myAnswer: g.answers[userId] ?? null,
       canAnswer: g.phase === "voting",

@@ -3,7 +3,6 @@
 // 接続URL: /ws?role=player&id=<ユーザーID>
 //          /ws?role=admin&key=<ADMIN_KEY>&operator=<操作者の名前>
 //          /ws?role=screen                    … 中継画面（キーなし。公開情報だけ）
-//          /ws?role=spectator&id=<ユーザーID>   … 参加者の観戦モード（中継画面と同じデータ。最大1秒に1回）
 import type { Command } from "./commands";
 import type { View } from "./views";
 

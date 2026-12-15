@@ -1,11 +1,11 @@
 // 少数決：投票 → 投票完了（自分がどちらに入れたか） → 投票結果
 // 表示する内容と条件は、デバッグ用画面（旧 PlayerPage の Game3Area）と同じ。見た目だけを変えている
-// 敗退した人も投票に参加できる（敗退した人の票も判定に数える。結果は変わらない）
+// 勝ち残りの人は投票が必須（投票しないと敗退）。敗退した人の投票は任意（票は判定に数えるが、復活はしない）
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
 import { GAME3_END_THRESHOLD, voidReason, type Game3Answer, type Game3Phase, type Game3PlayerView } from "../../shared/games/game3";
 import type { User } from "../../shared/types";
-import { Banner, ChoiceButton, EliminatedTag, FramedCard, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
+import { ActionCard, Banner, ChoiceButton, FramedCard, GoldButton, Notice, ScreenTitle, StatusRow, pad2 } from "./components";
 
 const ANSWER_LABEL = { yes: "YES", no: "NO" } as const;
 const ANSWER_JA = { yes: "はい", no: "いいえ" } as const;
@@ -32,21 +32,21 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
 
   return (
     <div className="nr-game">
-      <ScreenTitle title="少数決" turn={game.turn} aside={eliminated ? <EliminatedTag /> : undefined} />
+      <ScreenTitle title="少数決" turn={game.turn} />
       <StatusRow
         label={game.revote && (game.phase === "voting" || game.phase === "closed") ? `再投票・${PHASE_LABEL[game.phase]}` : PHASE_LABEL[game.phase]}
         live={game.phase === "voting"}
-        right={game.progress ? `${game.progress.answered} / ${game.progress.total} 名 投票済み` : undefined}
+        right={game.progress ? `勝ち残り ${game.progress.answered} / ${game.progress.total} 名 投票済み` : `勝ち残り ${game.activeCount} 名`}
       />
       <p className="nr-meta">
         <span className="nr-label">オーナー</span>
         {game.ownerName ?? "未定"}
         {game.isOwner && <span className="nr-meta-note">あなたがオーナーです</span>}
       </p>
-      {/* 敗退した人にも、投票できることをはっきり伝える */}
-      {eliminated && game.phase === "voting" && <Banner tone="neutral" title="あなたも投票できます" sub="敗退後も、あなたの票は多数派・少数派の判定に数えられます" />}
+      <Game3Action game={game} />
+      {/* 敗退した人には、投票が任意であることをはっきり伝える */}
       {eliminated && game.phase !== "finished" && game.phase !== "voting" && (
-        <p className="nr-elim-note">敗退後も投票に参加できます。あなたの票も多数派・少数派の判定に数えられます。</p>
+        <p className="nr-elim-note">敗退後も投票できます（任意）。あなたの票も多数派・少数派の判定に数えますが、復活はしません。</p>
       )}
       {game.revote && game.phase === "voting" && <p className="nr-hint">前回が無効だったため、同じ質問で再投票します（ターン数には数えません）</p>}
 
@@ -136,7 +136,12 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
               {game.myOutcome === "void" && <Banner tone="neutral" title={`${voidReason(r)}のため無効です`} />}
             </>
           )}
-          {game.myOutcome === "no_answer" && <p className="nr-hint">あなたは投票しませんでした</p>}
+          {game.myOutcome === "no_answer" &&
+            (r.noAnswerNames.includes(me.name) ? (
+              <Banner tone="lose" title="投票しなかったため敗退しました" />
+            ) : (
+              <p className="nr-hint">あなたは投票しませんでした</p>
+            ))}
           {r.eliminatedNames.length > 0 && (
             <p className="nr-names">
               <span className="nr-label">このターンの敗退者</span>
@@ -160,4 +165,27 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
       )}
     </div>
   );
+}
+
+/** いま行うこと（少数決） */
+function Game3Action({ game }: { game: Game3PlayerView }) {
+  if (game.phase === "question") {
+    return game.isOwner ? (
+      <ActionCard title="質問を入力してください" sub="Yes / No で答えられる質問にします" />
+    ) : (
+      <ActionCard tone="wait" title="オーナーが質問を考えています" />
+    );
+  }
+  if (game.phase === "voting") {
+    if (game.myAnswer !== null) {
+      return <ActionCard tone="done" title={`${ANSWER_LABEL[game.myAnswer]} に投票しました`} sub="締切までは、もう一方を選ぶと変更できます" />;
+    }
+    return game.mustAnswer ? (
+      <ActionCard title="YES か NO を選んでください" sub="勝ち残っている人は投票が必須です。投票しないと敗退します" />
+    ) : (
+      <ActionCard title="投票できます（任意）" sub="敗退後の投票は任意です。票は判定に数えますが、復活はしません" />
+    );
+  }
+  if (game.phase === "setup") return <ActionCard tone="wait" title="まもなく少数決が始まります" />;
+  return null;
 }

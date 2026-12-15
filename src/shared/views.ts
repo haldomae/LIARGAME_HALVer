@@ -2,7 +2,7 @@
 // 画面（フロント）はこのデータを描画するだけにする。ゲームの判定はサーバーで行う
 import type { FinalAdminView, FinalPlayerView, FinalScreenView } from "./final";
 import type { RuleText } from "./rules";
-import type { MissionAdminView, MyMissionView, PublishedMission } from "./missions";
+import type { MoneyFormat } from "./money";
 import type { MedalGrade, ScoreBreakdown, ScoringSettings } from "./scoring";
 import type { LogEntry, ScreenId, User, UserId } from "./types";
 import type { Game1AdminView, Game1PlayerView, Game1ScreenView } from "./games/game1";
@@ -65,6 +65,18 @@ export interface NoticeView {
 export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView | FinalPlayerView;
 export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView | FinalScreenView;
 
+/** 自分の保有メダルのまとめ */
+export interface MedalSummary {
+  /** 有効なメダル（勝ち残っている人名義）の枚数 */
+  validCount: number;
+  /** 無効なメダル（敗退者名義）の枚数 */
+  invalidCount: number;
+  /** 今の得点（有効メダル枚数制では 有効な枚数 × 1枚のポイント） */
+  score: number;
+  /** 有効メダル枚数制のときの1枚のポイント（ポイント制では null） */
+  pointsPerMedal: number | null;
+}
+
 export interface PlayerView {
   role: "player";
   me: User;
@@ -73,8 +85,10 @@ export interface PlayerView {
   medals: MedalEntry[];
   /** 自分の得点の内訳（ポイント制のときだけ。枚数制では null） */
   score: ScoreBreakdown | null;
-  /** 自分のシークレットミッション（機能が OFF・未割り当てなら null。他人のミッションは送らない） */
-  mission: MyMissionView | null;
+  /** 保有メダルのまとめ（固定メニューのメダル表示に使う） */
+  medalSummary: MedalSummary;
+  /** 金額の表示形式 */
+  money: MoneyFormat;
   /** 右上ボタンで見る、今の画面のルール */
   rule: RuleText;
   game: PlayerGameView;
@@ -105,8 +119,8 @@ export interface ScreenView {
   screen: ScreenId;
   game: ScreenGameView;
   rule: RuleText;
-  /** 公開したシークレットミッションの達成（機能が OFF なら空。未公開の達成・割り当ては送らない） */
-  missions: PublishedMission[];
+  /** 金額の表示形式 */
+  money: MoneyFormat;
   /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開、または待機画面以外では null（通信量を減らすため） */
   medalRanking: PublishedRanking | null;
   timer: TimerView | null;
@@ -141,7 +155,8 @@ export interface AdminView {
   canUndo: boolean;
   /** 得点のルール */
   scoring: ScoringSettings;
-  missions: MissionAdminView;
+  /** 表示の設定（金額の単位・区切り方） */
+  display: { money: MoneyFormat };
   /** 「取り消す」で戻る操作（確認ダイアログに出す）。取り消せないときは null */
   undoTarget: LogEntry | null;
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */

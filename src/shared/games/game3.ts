@@ -13,7 +13,8 @@ export type Game3Phase = "setup" | "question" | "voting" | "closed" | "result" |
 export type Game3Command =
   /** オーナー（質問を出す人。1名）を決める。null で解除 */
   | { type: "game3/setOwner"; userId: UserId | null }
-  /** ターン数を決める */
+  /** オーナーを勝ち残りの人からランダムに選ぶ（今のオーナー以外から） */
+  | { type: "game3/randomOwner" }
   /** 次のターンを始める（質問と投票をリセットし、オーナーの質問入力を待つ） */
   | { type: "game3/startTurn" }
   /** 質問を入力する。オーナーは質問の入力中だけ、管理者はいつでも変更できる */
@@ -24,7 +25,11 @@ export type Game3Command =
   | { type: "game3/answer"; answer: Game3Answer }
   /** 投票を締め切る（投票完了。結果はまだ見せない） */
   | { type: "game3/close" }
-  /** 投票結果を発表する。有効なユーザーのうち多数派に入れた人を敗退にする。同数・片方が0票ならそのターンは無効 */
+  /**
+   * 投票結果を発表する。勝ち残り（有効）のうち、多数派に入れた人と投票しなかった人を敗退にする
+   * 同数・片方が0票ならそのターンは無効で、誰も敗退しない（投票しなかった人も）
+   * 敗退者の投票は任意。票は判定に数えるが、敗退者は復活しない
+   */
   | { type: "game3/reveal" }
   /**
    * 無効になったターンの再投票を始める（同じ質問で投票をやり直す。ターン数には数えない）
@@ -39,9 +44,14 @@ export type Game3Command =
    */
   | { type: "game3/settle"; survivors: UserId[] };
 
+/** 投票の進み具合（誰が投票したかは含めない） */
 export interface Game3Progress {
+  /** 勝ち残り（投票が必須）のうち投票した人数 */
   answered: number;
+  /** 勝ち残り（投票が必須）の人数 */
   total: number;
+  /** 敗退者（投票は任意）のうち投票した人数 */
+  optional: number;
 }
 
 /** 1ターンの結果（発表後は全員に見せてよい情報） */
@@ -54,8 +64,10 @@ export interface Game3ResultView {
   no: number;
   /** 多数派。同数、または片方が0票でそのターンが無効なら null */
   majority: Game3Answer | null;
-  /** このターンで敗退した人の名前 */
+  /** このターンで敗退した人の名前（多数派・投票しなかった人の両方） */
   eliminatedNames: string[];
+  /** そのうち、投票しなかったために敗退した人の名前 */
+  noAnswerNames: string[];
 }
 
 /**
@@ -71,8 +83,10 @@ export interface Game3PlayerView {
   turn: number;
   /** 今の投票が再投票か */
   revote: boolean;
-  /** 勝ち残り（有効）の人数。5人以下になったら終了の案内を出す */
+  /** 勝ち残り（有効）の人数。2人以下になったら終了の案内を出す */
   activeCount: number;
+  /** 自分の投票が必須か（勝ち残りは必須。敗退者は任意） */
+  mustAnswer: boolean;
   ownerName: string | null;
   isOwner: boolean;
   /** 質問。投票が始まるまではオーナーにだけ送る */
@@ -146,7 +160,7 @@ export function isVoidTally(yes: number, no: number): boolean {
 }
 
 /** 勝ち残りがこの人数以下になったら、少数決の終了を案内する */
-export const GAME3_END_THRESHOLD = 5;
+export const GAME3_END_THRESHOLD = 2;
 
 /** 無効になった理由（画面表示用） */
 export function voidReason(r: { yes: number; no: number }): string {

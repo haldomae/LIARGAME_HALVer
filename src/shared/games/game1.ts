@@ -35,6 +35,8 @@ export type Game1Command =
   | { type: "game1/setWinnersPerRoom"; count: number }
   /** ターン数を設定する（1以上。開始前に決める）。未設定（0）では投票を始められず、設定したターン数を超えても始められない */
   | { type: "game1/setTotalTurns"; count: number }
+  /** 部屋の名前（使用教室）を変える。部屋0〜2の順に3つ */
+  | { type: "game1/setRoomNames"; names: string[] }
   /** 次のターンの投票を始める */
   | { type: "game1/startTurn" }
   /** 投票を締め切り、このターンの得票を確定して結果発表にする */
@@ -178,6 +180,8 @@ export interface Game1AdminView {
   turn: number;
   /** ターン数（0 は未設定） */
   totalTurns: number;
+  /** 部屋の名前（使用教室。部屋0〜2の順） */
+  roomNames: string[];
   rooms: Game1AdminRoom[];
   /** 確定した勝者（発表前を含む） */
   winners: UserId[];

@@ -1,6 +1,6 @@
 // サーバーへ送る操作（コマンド）の一覧
 // type は「分類/操作名」。分類ごとにサーバー側の担当モジュールへ振り分けられる
-import type { MissionCommand } from "./missions";
+import type { MoneyFormat } from "./money";
 import type { ScoringSettings } from "./scoring";
 import type { FinalCommand } from "./final";
 import type { GameId, ScreenId, UserId, UserStatus } from "./types";
@@ -32,10 +32,14 @@ export type MedalCommand =
     }
   /** 保有枚数を直接書き換える */
   | { type: "medal/set"; holder: UserId; owner: UserId; count: number }
-  /** 今のメダルランキングを公開する（中継画面・観戦モードには、公開した時点の順位だけを出す） */
+  /** 今のメダルランキングを公開する（中継画面には、公開した時点の順位だけを出す） */
   | { type: "medal/publishRanking" }
   /** 公開したランキングを非公開に戻す */
   | { type: "medal/unpublishRanking" };
+
+export type DisplayCommand =
+  /** 金額の表示形式（単位・区切り方）を変える。金額の値と計算は変えない */
+  { type: "display/setMoney"; format: MoneyFormat };
 
 export type ScoringCommand =
   /** 得点のルールを変える（固定中は変更できない） */
@@ -111,7 +115,7 @@ export type Command =
   | FlowCommand
   | RuleCommand
   | ScoringCommand
-  | MissionCommand
+  | DisplayCommand
   | FinalCommand
   | ResetCommand
   | AdminCommand

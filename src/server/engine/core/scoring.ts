@@ -1,6 +1,6 @@
 // 最終順位の得点
-// - 有効メダル枚数制（初期値）：持っている有効なメダルの枚数がそのまま得点
-// - メダル価値・ポイント制：メダルごとに発行者のグレードの価値を数え、交換ボーナス・ミッション報酬を足す
+// - 有効メダル枚数制（初期値）：持っている有効なメダルの枚数 × 1枚のポイント（初期値100）
+// - メダル価値・ポイント制：メダルごとに発行者のグレードの価値を数え、交換ボーナスを足す
 // グレードは保存せず、発行者の今の状態（発表済みの結果）から毎回決める。
 // そのため、フェーズの切り替え・発表の取り消し・バックアップの復元のあとも自動で正しい値になり、
 // 発表前の勝敗がグレードから漏れることもない
@@ -74,20 +74,12 @@ export function scoreBreakdown(state: RootState, holder: UserId): ScoreBreakdown
   }
   bonus = Math.max(0, bonus);
   if (s.bonus.cap > 0) bonus = Math.min(bonus, s.bonus.cap);
-  const mission = missionReward(state, holder);
-  return { base: round1(base), bonus: round1(bonus), mission, total: round1(base + bonus + mission) };
-}
-
-/** ミッション達成の報酬（ポイント制で、ミッションが有効なときだけ） */
-function missionReward(state: RootState, holder: UserId): number {
-  const m = state.missions;
-  if (!m.enabled || state.scoring.missionPoints <= 0) return 0;
-  return m.achievements[holder] ? state.scoring.missionPoints : 0;
+  return { base: round1(base), bonus: round1(bonus), total: round1(base + bonus) };
 }
 
 /** 1人の得点 */
 export function scoreOf(state: RootState, userId: UserId): number {
-  return state.scoring.mode === "points" ? scoreBreakdown(state, userId).total : validMedalCount(state, userId);
+  return state.scoring.mode === "points" ? scoreBreakdown(state, userId).total : validMedalCount(state, userId) * state.scoring.pointsPerMedal;
 }
 
 export interface RankedRow {
@@ -133,6 +125,7 @@ export function handleScoringCommand(draft: RootState, actor: Actor, cmd: Scorin
       if (!["none", "fixed", "multiplier", "collection"].includes(s.bonus?.kind)) throw new GameError("交換ボーナスの種類を選んでください");
       draft.scoring = {
         mode: s.mode,
+        pointsPerMedal: Math.round(assertNumber(s.pointsPerMedal ?? 1, "メダル1枚のポイント", 1, 100000)),
         grades: {
           standard: assertNumber(s.grades?.standard, "STANDARD の価値", 0, 100),
           bronze: assertNumber(s.grades?.bronze, "BRONZE の価値", 0, 100),
@@ -144,11 +137,10 @@ export function handleScoringCommand(draft: RootState, actor: Actor, cmd: Scorin
           value: assertNumber(s.bonus.value, "ボーナスの数値", s.bonus.kind === "multiplier" ? 1 : 0, 100),
           cap: assertNumber(s.bonus.cap, "ボーナスの上限", 0, 10000),
         },
-        missionPoints: assertNumber(s.missionPoints, "ミッションの報酬", 0, 100),
         locked: false,
       };
       return s.mode === "count"
-        ? "得点のルールを「有効メダル枚数制」に設定"
+        ? `得点のルールを「有効メダル枚数制（1枚 ${draft.scoring.pointsPerMedal} ポイント）」に設定`
         : `得点のルールを「ポイント制」に設定（STANDARD ${draft.scoring.grades.standard}・BRONZE ${draft.scoring.grades.bronze}・SILVER ${draft.scoring.grades.silver}・GOLD ${draft.scoring.grades.gold}、ボーナス ${s.bonus.kind}）`;
     }
     case "scoring/lock":
