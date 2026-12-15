@@ -28,6 +28,25 @@ describe("ゲーム2：密輸ゲーム", () => {
     expect(game.groups[1]?.smuggled).toBe(30);
   });
 
+  it("管理者はメンバーをグループから外せる（外した人は勝敗の確定で敗退しない）", () => {
+    const s = sessionWithUsers(["a", "b", "c"]);
+    run(s, { type: "flow/setScreen", screen: "game2" }, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "b", group: 1 }, { type: "game2/assign", userId: "c", group: 1 });
+    run(s, { type: "game2/assign", userId: "c", group: null });
+    expect(s.state.game2.groups.c).toBeUndefined();
+    const game = buildPlayerView(s.state, "c")!.game;
+    if (game.screen !== "game2") throw new Error("game2 のはず");
+    expect(game.myGroup).toBeNull();
+    run(s, { type: "game2/settle", winner: 0 });
+    expect(s.state.users.b?.status).toBe("eliminated");
+    expect(s.state.users.c?.status).toBe("active");
+  });
+
+  it("プレイヤーはメンバーを外せない", () => {
+    const s = sessionWithUsers(["a"]);
+    run(s, { type: "game2/assign", userId: "a", group: 0 });
+    expect(() => s.dispatch(player("a"), { type: "game2/assign", userId: "a", group: null })).toThrow("管理者のみ");
+  });
+
   it("勝利グループを確定すると、負けたグループが敗退する", () => {
     const s = sessionWithUsers(["a", "b"]);
     run(s, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "b", group: 1 }, { type: "game2/settle", winner: 0 });

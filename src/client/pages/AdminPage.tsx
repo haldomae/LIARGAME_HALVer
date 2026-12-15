@@ -1194,7 +1194,7 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
         <PhaseSwitch phases={["setup", "playing", "finished"] as const} current={g.phase} onChange={(p) => send({ type: "game2/setPhase", phase: p })} />
       </div>
       <div className="subcard">
-        <b>グループのメンバー（名前を押すと相手グループへ移動）</b>
+        <b>グループのメンバー（名前を押すと相手グループへ移動、× でグループから外す）</b>
         <span className="muted"> 敗退者は振り分けの対象外です。所持金・密輸額は「中継画面」と同じ値です。</span>
         {unassigned.length > 0 && (
           <div>
@@ -1217,9 +1217,18 @@ function Game2Section({ view, send }: { view: AdminView; send: Send }) {
             <div className="muted">密輸した回数：{b.counts[gr.no]} 回</div>
             <div>
               {gr.members.map((m) => (
-                <button key={m.id} className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
-                  {m.name}
-                </button>
+                <span key={m.id} className="nowrap">
+                  <button className={elimClass(view, m.id)} title="クリックで相手グループへ" onClick={() => send({ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo })}>
+                    {m.name}
+                  </button>
+                  <button
+                    title="グループから外す"
+                    aria-label={`${m.name} を${gr.name}から外す`}
+                    onClick={() => confirm(`${m.name} を${gr.name}から外しますか？`) && send({ type: "game2/assign", userId: m.id, group: null })}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
             </div>
             <button
