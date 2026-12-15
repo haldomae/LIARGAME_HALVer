@@ -1,6 +1,7 @@
 // 参加者画面（ANALOG NOIR）の再利用部品
 // 見た目だけを担当する。表示するデータはサーバーから届いたものだけで、判定や計算はしない
 import { useEffect, type ReactNode } from "react";
+import type { MedalSummary } from "../../shared/views";
 import type { ConnectionStatus } from "../lib/connection";
 import { NoiseLayer } from "./NoiseLayer";
 import { Corners, HgtLogo, Lotus } from "./Ornament";
@@ -9,17 +10,21 @@ import "./noir.css";
 /** 2桁の番号（例：3 → "03"） */
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** 全体の枠：ノイズ・角飾り・上部バー・本文・フッター・エラー表示 */
-export function NoirShell(props: { top: ReactNode; footer?: ReactNode; toast?: string | null; children: ReactNode }) {
+/**
+ * 全体の枠：ノイズ・角飾り・上部バー・本文・フッター・下部の固定メニュー・エラー表示
+ * out（敗退）のときは、画面全体をモノクロ基調に切り替える（有効なメダルはゴールドのまま）
+ */
+export function NoirShell(props: { top: ReactNode; footer?: ReactNode; dock?: ReactNode; out?: boolean; toast?: string | null; children: ReactNode }) {
   return (
-    <div className="noir">
+    <div className={`noir ${props.out ? "is-out" : ""} ${props.dock ? "has-dock" : ""}`}>
       <NoiseLayer />
       <div className="nr-frame">
         <Corners />
         {props.top}
         <div className="nr-content">{props.children}</div>
-        {props.footer}
+        {props.footer && <div className="nr-footer">{props.footer}</div>}
       </div>
+      {props.dock}
       <NoirToast message={props.toast ?? null} />
     </div>
   );
@@ -46,26 +51,6 @@ export function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
       <span>{STATUS_LABEL[status]}</span>
     </div>
   );
-}
-
-/** 参加者名・ID・敗退表示 */
-export function ParticipantStrip({ name, id, eliminated }: { name: string; id: string; eliminated: boolean }) {
-  return (
-    <div className="nr-participant">
-      <div>
-        <p className="nr-label">参加者</p>
-        <p className="nr-participant-name">{name}</p>
-      </div>
-      <div className="nr-participant-side">
-        {eliminated && <EliminatedTag />}
-        <span className="nr-participant-id">ID {id}</span>
-      </div>
-    </div>
-  );
-}
-
-export function EliminatedTag() {
-  return <span className="nr-elim-tag">敗退</span>;
 }
 
 /** 画面の見出し（和文見出し＋ターン番号） */
@@ -156,26 +141,37 @@ export function Banner({ tone, title, sub }: { tone: "win" | "lose" | "neutral";
   );
 }
 
-/** 下部ナビ：メダル確認・ルール確認・ログアウト。ルール確認が不要な画面では onRules を渡さない（メダル確認だけを中央に置く） */
-export function FooterNav(props: { onMedals: () => void; onRules?: () => void; onLogout: () => void }) {
+/**
+ * 画面の下に固定するメニュー：メダル確認（有効メダルの枚数つき）・ルール確認
+ * ルール確認が不要な画面では onRules を渡さない
+ */
+export function BottomDock(props: { medals: MedalSummary; onMedals: () => void; onRules?: () => void }) {
   return (
-    <div className="nr-footer">
-      <div className={`nr-footer-nav ${props.onRules ? "" : "is-single"}`}>
-        <button type="button" className="nr-footer-btn" onClick={props.onMedals}>
-          メダル確認
+    <nav className="nr-dock" aria-label="メニュー">
+      <div className={`nr-dock-inner ${props.onRules ? "" : "is-single"}`}>
+        <button type="button" className="nr-dock-btn is-medal" onClick={props.onMedals}>
+          <span className="nr-dock-label">メダル確認</span>
+          <span className="nr-dock-value">
+            有効 <b>{props.medals.validCount}</b>枚{props.medals.invalidCount > 0 && <small>（無効 {props.medals.invalidCount}）</small>}
+          </span>
         </button>
         {props.onRules && (
-          <>
-            <span className="nr-footer-divider" aria-hidden="true" />
-            <button type="button" className="nr-footer-btn" onClick={props.onRules}>
-              ルール確認
-            </button>
-          </>
+          <button type="button" className="nr-dock-btn" onClick={props.onRules}>
+            <span className="nr-dock-label">ルール確認</span>
+            <span className="nr-dock-value">遊び方</span>
+          </button>
         )}
       </div>
-      <button type="button" className="nr-logout" onClick={props.onLogout}>
-        ログアウト
-      </button>
+    </nav>
+  );
+}
+
+/** 操作すべき内容（画面の上の方に最優先で出す。見出しの文言は付けない） */
+export function ActionCard({ tone = "do", title, sub }: { tone?: "do" | "done" | "wait"; title: string; sub?: ReactNode }) {
+  return (
+    <div className={`nr-action is-${tone}`} role="status" aria-live="polite">
+      <p className="nr-action-title">{title}</p>
+      {sub && <p className="nr-action-sub">{sub}</p>}
     </div>
   );
 }

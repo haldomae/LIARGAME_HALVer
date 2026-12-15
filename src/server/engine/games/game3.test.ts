@@ -62,7 +62,7 @@ describe("ゲーム3：少数決", () => {
     answer(s, "b", "yes");
     expect(playerGame(s, "a").myAnswer).toBe("no");
     const viewB = playerGame(s, "b");
-    expect(viewB.progress).toEqual({ answered: 3, total: 5 });
+    expect(viewB.progress).toEqual({ answered: 3, total: 5, optional: 0 });
     expect(viewB.result).toBeNull();
     expect(JSON.stringify(viewB)).not.toContain('"no"');
     expect(screenGame(s).result).toBeNull();
@@ -90,12 +90,55 @@ describe("ゲーム3：少数決", () => {
     expect(s.state.users.c).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
     expect(s.state.users.b?.status).toBe("active");
     expect(s.state.users.d).toMatchObject({ status: "eliminated", eliminatedIn: "manual" });
-    expect(s.state.users.o?.status).toBe("active");
+    // 勝ち残りのオーナー（o）は投票しなかったので敗退
+    expect(s.state.users.o).toMatchObject({ status: "eliminated", eliminatedIn: "game3" });
 
-    expect(screenGame(s).result).toMatchObject({ yes: 3, no: 1, majority: "yes", eliminatedNames: ["名前a", "名前c"] });
+    expect(screenGame(s).result).toMatchObject({ yes: 3, no: 1, majority: "yes", eliminatedNames: ["名前o", "名前a", "名前c"], noAnswerNames: ["名前o"] });
     expect(playerGame(s, "a").myOutcome).toBe("majority");
     expect(playerGame(s, "b").myOutcome).toBe("minority");
     expect(playerGame(s, "o").myOutcome).toBe("no_answer");
+  });
+
+  it("勝ち残りの投票は必須（投票しなければ敗退）。敗退者の投票は任意で、投票しなくても変わらない", () => {
+    const s = votingSession();
+    run(s, { type: "user/setStatus", userId: "d", status: "eliminated" });
+    expect(playerGame(s, "a").mustAnswer).toBe(true);
+    expect(playerGame(s, "d").mustAnswer).toBe(false);
+    answer(s, "o", "no");
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    // c（勝ち残り）は投票しない。d（敗退）も投票しない
+    expect(playerGame(s, "a").progress).toEqual({ answered: 3, total: 4, optional: 0 });
+    answer(s, "d", "no");
+    expect(playerGame(s, "a").progress).toEqual({ answered: 3, total: 4, optional: 1 });
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    // yes 1 / no 3 → 少数派は yes（a）。多数派の o・b と、投票しなかった c が敗退
+    expect(s.state.users.a?.status).toBe("active");
+    expect(["o", "b", "c"].map((id) => s.state.users[id]?.status)).toEqual(["eliminated", "eliminated", "eliminated"]);
+    // 敗退者 d は少数派でも多数派でも復活しない
+    expect(s.state.users.d).toMatchObject({ status: "eliminated", eliminatedIn: "manual" });
+    expect(screenGame(s).result?.noAnswerNames).toEqual(["名前c"]);
+    expect(s.data.logs.at(-1)?.summary).toContain("うち投票しなかった 1 人");
+  });
+
+  it("無効なターン（同数・片方が0票）では、投票しなかった勝ち残りも敗退しない", () => {
+    const s = votingSession();
+    answer(s, "a", "yes");
+    answer(s, "b", "no");
+    run(s, { type: "game3/close" }, { type: "game3/reveal" });
+    expect(screenGame(s).result).toMatchObject({ majority: null, eliminatedNames: [], noAnswerNames: [] });
+    expect(["o", "a", "b", "c", "d"].every((id) => s.state.users[id]?.status === "active")).toBe(true);
+  });
+
+  it("オーナーは管理画面で選ぶほか、勝ち残りの人からランダムにも選べる", () => {
+    const s = sessionWithUsers(["o", "a", "b"]);
+    run(s, { type: "user/setStatus", userId: "b", status: "eliminated" }, { type: "game3/setOwner", userId: "o" });
+    for (let i = 0; i < 10; i++) {
+      run(s, { type: "game3/setOwner", userId: "o" }, { type: "game3/randomOwner" });
+      // 敗退者（b）と今のオーナー（o）は選ばない
+      expect(s.state.game3.ownerId).toBe("a");
+    }
+    expect(() => s.dispatch(player("a"), { type: "game3/randomOwner" })).toThrow("管理者のみ");
   });
 
   it("オーナーの票も多数派・少数派の判定に数え、多数派ならオーナーも敗退する", () => {

@@ -18,9 +18,8 @@ export interface User {
   eliminatedIn: GameId | "manual" | null;
 }
 
-/** 接続している相手の役割 */
-/** spectator = 参加者の観戦モード（中継画面と同じ公開データだけを受け取る。操作はできない） */
-export type Role = "player" | "admin" | "screen" | "spectator";
+/** 接続している相手の役割（参加者の観戦モード spectator は 2026-12-15 に廃止） */
+export type Role = "player" | "admin" | "screen";
 
 /** 管理者の操作ログ1件 */
 export interface LogEntry {

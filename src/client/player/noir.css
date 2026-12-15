@@ -255,12 +255,7 @@ body:has(.noir) { background: #050a18; }
 .noir .nr-gold-btn:disabled { opacity: .4; }
 
 /* ---------- 下部ナビ ---------- */
-.noir .nr-footer { margin-top: var(--space-6); border-top: var(--rule-faint); }
-.noir .nr-footer-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; }
-.noir .nr-footer-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; justify-content: center; padding: var(--space-3) var(--space-2); font-size: 14.5px; letter-spacing: .1em; }
-.noir .nr-footer-btn:active { background: rgba(185, 160, 106, .08); }
-.noir .nr-footer-nav.is-single { grid-template-columns: 1fr; }
-.noir .nr-footer-divider { width: 1px; margin: var(--space-3) 0; background: var(--gold-faint); }
+.noir .nr-footer { margin-top: var(--space-6); padding-top: var(--space-3); border-top: var(--rule-faint); }
 .noir .nr-logout {
   display: block; margin: var(--space-1) auto 0; padding: var(--space-2) var(--space-5);
   font-size: 12px; letter-spacing: .3em; color: var(--ivory-faint);
@@ -545,22 +540,6 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-notice-next { margin-top: var(--space-3); font-size: 13px; color: var(--ivory-dim); }
 .noir .nr-notice-next b { color: var(--ivory); }
 
-/* 観戦モード */
-.noir .nr-live { display: flex; flex-direction: column; gap: var(--space-4); }
-.noir .nr-live-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-2); border-bottom: var(--rule-faint); }
-.noir .nr-live-title { margin: 0; font-family: var(--font-mincho); font-size: 24px; letter-spacing: .12em; }
-.noir .nr-live-turn { margin-left: auto; font-size: 13px; color: var(--ivory-dim); }
-.noir .nr-live-turn b { font-family: var(--font-display); font-size: 26px; color: var(--gold-bright); font-weight: 500; }
-.noir .nr-live-progress { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--ivory-dim); margin-bottom: var(--space-2); }
-.noir .nr-live-progress b { font-family: var(--font-display); font-size: 22px; color: var(--ivory); font-weight: 500; }
-.noir .nr-live-bar { flex-basis: 100%; height: 4px; background: var(--gold-faint); }
-.noir .nr-live-bar span { display: block; height: 100%; background: var(--gold); transition: width .6s; }
-.noir .nr-live-groups { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.noir .nr-live-group { padding: var(--space-3); border: var(--rule-faint); }
-.noir .nr-live-group.is-winner { border-color: var(--gold); }
-.noir .nr-live-money { font-family: var(--font-display); font-size: 24px; color: var(--gold-bright); }
-.noir .nr-live-banner { margin-bottom: var(--space-3); }
-.noir .nr-live-btn { display: block; width: 100%; margin-bottom: var(--space-4); padding: var(--space-3); border: var(--rule); font-size: 14px; letter-spacing: .12em; color: var(--gold-bright); background: rgba(185, 160, 106, .06); }
 
 /* メダル（金貨）。タップで1回だけ回転する（transform だけを動かすので軽い） */
 .noir .nr-coin { flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; background: none; perspective: 600px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -591,12 +570,101 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-grade.is-silver { color: #d6dbe1; }
 .noir .nr-grade.is-gold { color: var(--gold-bright); }
 
-/* シークレットミッション（自分だけに見える） */
-.noir .nr-mission { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border: var(--rule); background: rgba(185, 160, 106, .05); }
-.noir .nr-mission summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
-.noir .nr-mission summary::-webkit-details-marker { display: none; }
-.noir .nr-mission-state { font-size: 12px; padding: 0 8px; border: var(--rule-faint); color: var(--ivory-dim); }
-.noir .nr-mission-state.is-done { border-color: var(--gold); color: var(--gold-bright); }
-.noir .nr-mission-title { margin-top: var(--space-3); font-family: var(--font-mincho); font-size: 20px; letter-spacing: .1em; color: var(--gold-bright); }
-.noir .nr-live-missions li { font-size: 13px; padding: 4px 0; border-bottom: var(--rule-faint); }
-.noir .nr-live-missions b { color: var(--gold-bright); font-weight: 500; }
+
+
+/* ---------- 下部の固定メニュー（メダル確認・ルール確認） ---------- */
+/* メニューの高さ（セーフエリアを含む）。本文・投票欄がメニューの後ろに隠れないよう、この分だけ空ける */
+.noir.has-dock { --dock-h: calc(65px + env(safe-area-inset-bottom, 0px)); }
+.noir.has-dock .nr-frame { padding-bottom: calc(var(--dock-h) + var(--space-4)); }
+.noir .nr-dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  padding: 0 var(--gutter) env(safe-area-inset-bottom, 0px);
+  border-top: var(--rule);
+  background: linear-gradient(180deg, rgba(9, 18, 42, .97), rgba(5, 10, 24, .99));
+  box-shadow: 0 -10px 24px rgba(3, 6, 15, .5);
+}
+.noir .nr-dock-inner { display: grid; grid-template-columns: 1.4fr 1fr; max-width: var(--frame-max); margin: 0 auto; }
+.noir .nr-dock-inner.is-single { grid-template-columns: 1fr; }
+/* 高さは固定（--dock-h と合わせる。中身で伸びると投票欄と重なるため） */
+.noir .nr-dock-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 64px; padding: 0 var(--space-2); line-height: 1.3; }
+.noir .nr-dock-btn + .nr-dock-btn { border-left: var(--rule-faint); }
+.noir .nr-dock-btn:active { background: rgba(185, 160, 106, .1); }
+.noir .nr-dock-label { font-size: 14px; letter-spacing: .12em; color: var(--ivory); }
+.noir .nr-dock-value { font-size: 11.5px; letter-spacing: .06em; color: var(--ivory-dim); }
+.noir .nr-dock-value small { font-size: 10.5px; color: var(--ivory-faint); }
+/* 有効なメダルは、敗退後もゴールドで出す */
+.noir .nr-dock-btn.is-medal b { font-family: var(--font-display); font-size: 20px; line-height: 1; font-weight: 500; color: #d8c08a; margin: 0 2px; }
+/* 投票欄（英雄ゲーム）は、固定メニューのすぐ上に固定する */
+.noir.has-dock .nr-ballot-dock { bottom: var(--dock-h); padding-bottom: var(--space-3); }
+html:has(.noir.has-dock .nr-ballot-dock) { scroll-padding-bottom: calc(170px + 64px + env(safe-area-inset-bottom, 0px)); }
+html:has(.noir.has-dock) { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 16px); }
+
+/* ---------- 参加者情報 ---------- */
+.noir .nr-me { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: var(--rule); background: var(--surface); }
+.noir .nr-me-main { min-width: 0; }
+.noir .nr-me-name { font-family: var(--font-mincho); font-size: 22px; font-weight: 600; letter-spacing: .08em; line-height: 1.3; overflow-wrap: anywhere; }
+.noir .nr-me-sub { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin-top: 2px; font-size: 12px; color: var(--ivory-dim); }
+.noir .nr-me-sub b { font-weight: 500; color: var(--ivory); }
+.noir .nr-me-status { flex: none; display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: var(--space-1) var(--space-3); border: 1px solid var(--gold); text-align: center; line-height: 1.25; }
+.noir .nr-me-status-en { font-family: var(--font-display); font-size: 10.5px; letter-spacing: .18em; color: var(--gold); }
+.noir .nr-me-status-ja { font-family: var(--font-mincho); font-size: 18px; font-weight: 600; letter-spacing: .14em; color: var(--gold-bright); }
+
+/* ---------- 操作すべき内容（ActionCard） ---------- */
+.noir .nr-action { margin: var(--space-4) 0 var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--gold); border-left-width: 4px; background: rgba(185, 160, 106, .08); }
+.noir .nr-action.is-done { border-color: var(--gold-dim); background: transparent; }
+.noir .nr-action.is-wait { border-color: var(--gold-faint); border-left-color: var(--gold-dim); background: transparent; }
+.noir .nr-action-title { font-size: 17px; font-weight: 600; line-height: 1.5; color: var(--ivory); }
+.noir .nr-action-sub { margin-top: 2px; font-size: 13px; line-height: 1.6; color: var(--ivory-dim); }
+
+/* 票の数（英雄ゲーム・投票中以外） */
+.noir .nr-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--space-3) 0; padding: var(--space-2) 0; border-top: var(--rule-faint); border-bottom: var(--rule-faint); text-align: center; font-size: 12px; color: var(--ivory-dim); }
+.noir .nr-stats > span + span { border-left: var(--rule-faint); }
+.noir .nr-stats b { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 500; line-height: 1.1; color: var(--ivory); }
+
+/* ---------- 敗退後の画面 ----------
+ * 画面全体をモノクロ基調にする（背景・カード・罫線・装飾の色を、彩度のない灰色に置き換える）。
+ * 文字（アイボリー）は明るいまま残し、読みやすさは落とさない。有効なメダル（コイン・枚数）はゴールドのまま
+ */
+body:has(.noir.is-out) { background: #0b0b0c; }
+.noir.is-out {
+  --navy-950: #0a0a0b;
+  --navy-900: #151516;
+  --navy-800: #212123;
+  --navy-glow: rgba(150, 150, 150, .12);
+  --gold: #a9a9a9;
+  --gold-bright: #dcdcdc;
+  --gold-dim: rgba(175, 175, 175, .42);
+  --gold-faint: rgba(175, 175, 175, .16);
+  --surface: rgba(34, 34, 36, .7);
+  --ivory: #f0f0ee;
+  --ivory-dim: rgba(240, 240, 238, .74);
+  --ivory-faint: rgba(240, 240, 238, .5);
+  transition: background .8s ease;
+}
+.noir.is-out .nr-dock { background: linear-gradient(180deg, rgba(22, 22, 23, .97), rgba(10, 10, 11, .99)); }
+.noir.is-out .nr-ballot-dock { background: linear-gradient(180deg, #19191a, #0d0d0e); }
+.noir.is-out .nr-me { border-color: #d6d6d6; background: rgba(255, 255, 255, .04); }
+.noir.is-out .nr-me-status { border: 2px solid var(--danger); background: rgba(199, 105, 95, .12); min-width: 104px; padding: var(--space-2) var(--space-3); }
+.noir.is-out .nr-me-status-en { color: var(--danger); font-size: 11px; }
+.noir.is-out .nr-me-status-ja { color: #fff; font-size: 26px; letter-spacing: .2em; }
+.noir.is-out .nr-action { background: rgba(255, 255, 255, .04); }
+/* 紺色を直接指定しているカード（質問・投票結果・密輸ゲームの比較など）も灰色にする。
+   メダル（コイン）はモーダルの中にあり、ここには含まれないのでゴールドのまま */
+.noir.is-out .nr-game, .noir.is-out .nr-waiting { filter: grayscale(1); }
+/* 有効なメダルはゴールドのまま */
+.noir.is-out .nr-medal-total-no { color: #d8c08a; }
+.noir.is-out .nr-medal-row:not(.is-invalid) .nr-medal-count { color: #d8c08a; }
+
+/* 敗退が確定した瞬間の演出：一度暗くし、「敗退」を大きく出してからフェードアウトする（操作は妨げない） */
+.noir .nr-out-flash {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2);
+  background: rgba(0, 0, 0, .82);
+  animation: nr-out-flash 2.6s ease both;
+}
+.noir .nr-out-flash-en { font-family: var(--font-display); font-size: 16px; letter-spacing: .5em; color: var(--danger); }
+.noir .nr-out-flash-ja { font-family: var(--font-mincho); font-size: 64px; font-weight: 600; letter-spacing: .3em; color: #fff; }
+@keyframes nr-out-flash { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .noir .nr-out-flash { animation: none; }
+}

@@ -4,8 +4,7 @@ import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, MedalEntry, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
 import { medalEntries, validMedalCount } from "./core/medals";
-import { missionAdminView, myMission, publishedMissions } from "./core/missions";
-import { gradeOf, gradeValue, scoreBreakdown } from "./core/scoring";
+import { gradeOf, gradeValue, scoreBreakdown, scoreOf } from "./core/scoring";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
 import { game3 } from "./games/game3";
@@ -72,6 +71,17 @@ function playerMedals(state: RootState, userId: UserId): MedalEntry[] {
   });
 }
 
+function medalSummary(state: RootState, userId: UserId): PlayerView["medalSummary"] {
+  const entries = medalEntries(state, userId);
+  const sum = (valid: boolean) => entries.filter((m) => m.valid === valid).reduce((a, m) => a + m.count, 0);
+  return {
+    validCount: sum(true),
+    invalidCount: sum(false),
+    score: scoreOf(state, userId),
+    pointsPerMedal: state.scoring.mode === "count" ? state.scoring.pointsPerMedal : null,
+  };
+}
+
 /** ユーザーが存在しなければ null */
 export function buildPlayerView(state: RootState, userId: UserId): PlayerView | null {
   const me = state.users[userId];
@@ -82,7 +92,8 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     screen: state.screen,
     medals: playerMedals(state, userId),
     score: state.scoring.mode === "points" ? scoreBreakdown(state, userId) : null,
-    mission: myMission(state, userId),
+    medalSummary: medalSummary(state, userId),
+    money: state.display.money,
     rule: state.rules[state.screen],
     game: playerGameView(state, userId),
     timer: state.timer,
@@ -91,7 +102,7 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, missions: publishedMissions(state), timer: state.timer, notice: state.notice };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, money: state.display.money, timer: state.timer, notice: state.notice };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {
@@ -120,7 +131,7 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
     canUndo: session.canUndo,
     undoTarget: session.undoTarget,
     scoring: state.scoring,
-    missions: missionAdminView(state),
+    display: state.display,
     timer: state.timer,
     notice: state.notice,
     operators: [...operators],

@@ -38,15 +38,15 @@ function endgame(): Session {
 }
 
 describe("最終結果（TOP5）", () => {
-  it("有効なメダルの枚数で順位を決める。発行者が敗退したメダルは数えない。0点の人は対象外", () => {
+  it("有効なメダルの枚数 × 100ポイントで順位を決める。発行者が敗退したメダルは数えない。0点の人は対象外", () => {
     const s = endgame();
-    expect(admin(s).preview.map((r) => [r.id, r.rank, r.score])).toEqual([
-      ["a", 1, 16],
-      ["b", 2, 13],
-      ["c", 3, 10],
-      ["d", 3, 10],
-      ["e", 5, 7],
-      ["f", 6, 4],
+    expect(admin(s).preview.map((r) => [r.id, r.rank, r.validCount, r.score])).toEqual([
+      ["a", 1, 16, 1600],
+      ["b", 2, 13, 1300],
+      ["c", 3, 10, 1000],
+      ["d", 3, 10, 1000],
+      ["e", 5, 7, 700],
+      ["f", 6, 4, 400],
     ]);
   });
 
@@ -55,7 +55,7 @@ describe("最終結果（TOP5）", () => {
     run(s, { type: "user/setStatus", userId: "a", status: "eliminated" });
     // a が敗退すると a のメダルは無効になるが、a が持っている他人のメダルは有効
     expect(admin(s).preview[0]).toMatchObject({ id: "b", active: true });
-    expect(admin(s).preview.find((r) => r.id === "a")).toMatchObject({ score: 6, active: false });
+    expect(admin(s).preview.find((r) => r.id === "a")).toMatchObject({ score: 600, active: false });
     run(s, { type: "final/setIncludeEliminated", include: false });
     expect(admin(s).preview.some((r) => r.id === "a")).toBe(false);
   });
@@ -64,7 +64,7 @@ describe("最終結果（TOP5）", () => {
     const s = endgame();
     run(s, { type: "final/freeze" });
     run(s, { type: "medal/transfer", from: "c", to: "e", owner: "c", count: 10 });
-    expect(admin(s).frozen!.find((r) => r.id === "e")?.score).toBe(7);
+    expect(admin(s).frozen!.find((r) => r.id === "e")?.score).toBe(700);
     expect(() => run(s, { type: "final/freeze" })).toThrow("すでに最終集計");
     expect(() => run(s, { type: "final/setIncludeEliminated", include: false })).toThrow("最終集計の後");
   });

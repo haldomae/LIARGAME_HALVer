@@ -3,7 +3,7 @@ import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shar
 import type { ScreenId, User, UserId } from "../../shared/types";
 import type { NoticeView, PublishedRanking, TimerView } from "../../shared/views";
 import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
-import { createMissionState, type MissionState } from "./core/missions";
+import { DEFAULT_MONEY_FORMAT, type MoneyFormat } from "../../shared/money";
 import { createFinalState, type FinalState } from "./core/final";
 import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
@@ -14,7 +14,7 @@ export interface MedalState {
   initialCount: number;
   /** holder → owner → 枚数（0枚のものは持たない） */
   holdings: Record<UserId, Record<UserId, number>>;
-  /** 管理者が公開した時点のメダルランキング（中継画面・観戦モードにはこれだけを出す）。未公開なら null */
+  /** 管理者が公開した時点のメダルランキング（中継画面にはこれだけを出す）。未公開なら null */
   published: PublishedRanking | null;
 }
 
@@ -27,8 +27,8 @@ export interface RootState {
   medals: MedalState;
   /** 得点のルール（有効メダル枚数制／ポイント制） */
   scoring: ScoringSettings;
-  /** シークレットミッション（任意機能。初期値は OFF） */
-  missions: MissionState;
+  /** 表示の設定（金額の単位・区切り方） */
+  display: { money: MoneyFormat };
   /** タイマー（なければ null） */
   timer: TimerView | null;
   /** 待機・休憩・移動の案内（なければ null） */
@@ -47,9 +47,10 @@ export function createInitialState(): RootState {
     schemaVersion: 1,
     users: {},
     userOrder: [],
-    medals: { initialCount: 10, holdings: {}, published: null },
+    // 初期メダルは1人100枚（2026-12-15 決定。管理画面で変更できる）
+    medals: { initialCount: 100, holdings: {}, published: null },
     scoring: structuredClone(DEFAULT_SCORING),
-    missions: createMissionState(),
+    display: { money: { ...DEFAULT_MONEY_FORMAT } },
     timer: null,
     notice: null,
     screen: "waiting",
@@ -92,18 +93,20 @@ function migrateRules(rules: Record<ScreenId, RuleText>): Record<ScreenId, RuleT
  */
 export function normalizeState(saved: unknown): RootState {
   const init = createInitialState();
-  const s = (saved ?? {}) as Partial<RootState>;
+  // シークレットミッション（missions）は 2026-12-15 に廃止。以前の保存データにあっても読み捨てる
+  const s = withoutKey((saved ?? {}) as Partial<RootState>, "missions");
   return {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
-    scoring: { ...init.scoring, ...s.scoring, grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
-    missions: { ...init.missions, ...s.missions },
+    display: { money: { ...init.display.money, ...s.display?.money } },
+    scoring: { ...init.scoring, ...withoutKey(s.scoring, "missionPoints"), grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
     rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: {
       ...init.game1,
       ...s.game1,
       autoVotes: s.game1?.autoVotes ?? {},
+      roomNames: s.game1?.roomNames ?? init.game1.roomNames,
       // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
       announced: s.game1?.announced ?? s.game1?.phase === "finished",
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない
