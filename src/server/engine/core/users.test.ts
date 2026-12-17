@@ -61,9 +61,42 @@ describe("参加者の登録・表示名・ログインに使う ID", () => {
     }
   });
 
+  it("まとめて追加：新しい人は登録し、登録済みの表示名の人は ID を設定・変更する", () => {
+    const s = new Session();
+    run(s, { type: "user/create", users: [{ id: "a", name: "山田" }, { id: "b", name: "佐藤", loginId: "sato-old-1" }] });
+    run(s, {
+      type: "user/import",
+      rows: [
+        { name: "山田", loginId: "yamada-x1" },
+        { name: "佐藤", loginId: "sato-new-2" },
+        { name: "鈴木", loginId: "suzuki-z3" },
+      ],
+    });
+    expect(s.state.auth.credentials.a?.password).toBe("yamada-x1");
+    expect(s.state.auth.credentials.b).toMatchObject({ password: "sato-new-2", version: 2 });
+    const suzuki = Object.values(s.state.users).find((u) => u.name === "鈴木")!;
+    expect(s.state.auth.credentials[suzuki.id]?.password).toBe("suzuki-z3");
+    expect(s.state.medals.holdings[suzuki.id]?.[suzuki.id]).toBe(100);
+    expect(s.data.logs.at(-1)?.summary).toBe("まとめて追加：新しく 1 人を登録・2 人の ID を設定（変更なし 0 人）");
+  });
+
+  it("まとめて追加：1行でも問題があれば何も反映しない（行番号を示す）", () => {
+    const s = sessionWithUsers(["a"]);
+    const before = JSON.stringify(s.state);
+    expect(() => run(s, { type: "user/import", rows: [{ name: "新人1", loginId: "new-one-1" }, { name: "新人2", loginId: "LOGIN-A" }] })).toThrow("2行目：その ID はほかの参加者");
+    expect(() => run(s, { type: "user/import", rows: [{ name: "新人1", loginId: "same-id-1" }, { name: "新人2", loginId: "SAME_ID_1" }] })).toThrow("2行目");
+    expect(() => run(s, { type: "user/import", rows: [{ name: "新人1", loginId: "abcd-1" }, { name: "新人1", loginId: "abcd-2" }] })).toThrow("一覧の中で重複");
+    expect(() => run(s, { type: "user/import", rows: [{ name: "", loginId: "abcd-1" }] })).toThrow("1行目：表示名を入力してください");
+    expect(JSON.stringify(s.state)).toBe(before);
+    // 入れ替え（a と新しい人で ID を交換するような変更）も、一覧の中で重ならなければ通る
+    run(s, { type: "user/import", rows: [{ name: "名前a", loginId: "swap-aaaa" }, { name: "新人", loginId: "login-a" }] });
+    expect(s.state.auth.credentials.a?.password).toBe("swap-aaaa");
+  });
+
   it("参加者は ID の操作をできない", () => {
     const s = sessionWithUsers(["a"]);
     expect(() => s.dispatch(player("a"), { type: "user/setLoginId", userId: "a", loginId: "hack-1234" })).toThrow("管理者のみ");
+    expect(() => s.dispatch(player("a"), { type: "user/import", rows: [{ name: "x", loginId: "hack-1234" }] })).toThrow("管理者のみ");
   });
 
   it("ID は大文字・全角・空白・記号の違いを区別せずに照合する", () => {

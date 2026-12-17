@@ -102,6 +102,53 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       for (const r of draft.medals.published?.entries ?? []) if (r.userId === user.id) r.name = name;
       return `表示名を「${before}」から「${name}」に変更`;
     }
+    case "user/import": {
+      if (!Array.isArray(cmd.rows) || cmd.rows.length === 0) throw new GameError("追加する行がありません");
+      if (cmd.rows.length > 500) throw new GameError("一度に追加できるのは500行までです");
+      const byName = new Map(Object.values(draft.users).map((u) => [u.name, u.id]));
+      const seenNames = new Set<string>();
+      // ID の重複は、この一覧で ID を変える人の今の ID を除いて確かめる
+      const changing = new Set(cmd.rows.map((r) => byName.get(typeof r?.name === "string" ? r.name.trim() : "")).filter((x): x is UserId => !!x));
+      const others = Object.fromEntries(Object.entries(draft.auth.credentials).filter(([id]) => !changing.has(id)));
+      const seenLogins = new Set(Object.values(others).map((c) => canonicalPassword(c.password)));
+      const plan = cmd.rows.map((r, i) => {
+        const at = `${i + 1}行目：`;
+        let name: string;
+        try {
+          name = cleanName(r?.name);
+        } catch (e) {
+          throw new GameError(at + (e as Error).message);
+        }
+        if (seenNames.has(name)) throw new GameError(`${at}表示名「${name}」が一覧の中で重複しています`);
+        seenNames.add(name);
+        let loginId: string;
+        try {
+          loginId = checkLoginId({ ...draft, auth: { credentials: {} } } as RootState, r?.loginId, null, seenLogins);
+        } catch (e) {
+          throw new GameError(at + (e as Error).message.replace("ほかの参加者が使っています", "ほかの参加者（またはこの一覧の別の行）が使っています"));
+        }
+        return { name, loginId, existing: byName.get(name) ?? null };
+      });
+      let created = 0;
+      let updated = 0;
+      for (const p of plan) {
+        if (p.existing) {
+          if (draft.auth.credentials[p.existing]?.password !== p.loginId) {
+            setLoginId(draft, p.existing, p.loginId);
+            updated++;
+          }
+          continue;
+        }
+        const id = nextId(draft, new Set());
+        draft.users[id] = { id, name: p.name, status: "active", eliminatedIn: null, left: false };
+        draft.userOrder.push(id);
+        setCount(draft, id, id, draft.medals.initialCount);
+        setLoginId(draft, id, p.loginId);
+        created++;
+      }
+      // ID は操作ログに残さない
+      return `まとめて追加：新しく ${created} 人を登録・${updated} 人の ID を設定（変更なし ${plan.length - created - updated} 人）`;
+    }
     case "user/setLoginId": {
       const user = requireUser(draft, cmd.userId);
       const loginId = checkLoginId(draft, cmd.loginId, user.id, new Set());

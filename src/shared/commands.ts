@@ -19,6 +19,11 @@ export type UserCommand =
   | { type: "user/delete"; userId: UserId }
   /** 表示名を変える */
   | { type: "user/rename"; userId: UserId; name: string }
+  /**
+   * まとめて追加（表示名と ID の一覧）。表示名が登録済みの人は ID を設定・変更し、それ以外は新しく登録する。
+   * 1行でも問題があれば何も反映しない
+   */
+  | { type: "user/import"; rows: { name: string; loginId: string }[] }
   /** ログインに使う ID を設定・変更する。変更すると、その人のログイン状態はすべて無効になる */
   | { type: "user/setLoginId"; userId: UserId; loginId: string }
   /** その人のログイン状態をすべて無効にする（ID は変えない） */
