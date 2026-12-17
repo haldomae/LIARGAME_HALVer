@@ -1,12 +1,23 @@
-// ログイン画面（1つの入力欄だけでログインする）。参加者画面（参加者ID）と投影用画面（管理キー）で使う
+// ログイン画面（1つの入力欄だけでログインする）。参加者画面（パスワード）で使う
 import { useState } from "react";
 import { GoldButton, NoirShell, TopBar } from "./components";
 import { HgtEmblem } from "./Ornament";
 
 type LoginField = { label: string; placeholder: string; submit: string; secret?: boolean };
-const PLAYER_FIELD: LoginField = { label: "参加者ID", placeholder: "運営から受け取ったIDを入力", submit: "入室する" };
+const PLAYER_FIELD: LoginField = { label: "パスワード", placeholder: "封筒のパスワード（例：maple-river-4821）", submit: "入室する" };
 
-export function LoginScreen({ error, onSubmit, field = PLAYER_FIELD }: { error: string | null; onSubmit: (id: string) => void; field?: LoginField }) {
+export function LoginScreen({
+  error,
+  onSubmit,
+  busy = false,
+  field = PLAYER_FIELD,
+}: {
+  error: string | null;
+  onSubmit: (value: string) => void;
+  /** 確認中（ボタンを押せなくする） */
+  busy?: boolean;
+  field?: LoginField;
+}) {
   const [value, setValue] = useState("");
   return (
     <NoirShell top={<TopBar status={null} />}>
@@ -16,7 +27,7 @@ export function LoginScreen({ error, onSubmit, field = PLAYER_FIELD }: { error: 
           className="nr-login-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (value.trim()) onSubmit(value.trim());
+            if (value.trim() && !busy) onSubmit(value.trim());
           }}
         >
           <label className="nr-field">
@@ -28,7 +39,7 @@ export function LoginScreen({ error, onSubmit, field = PLAYER_FIELD }: { error: 
               placeholder={field.placeholder}
               autoFocus
               type={field.secret ? "password" : "text"}
-              autoComplete={field.secret ? "off" : "username"}
+              autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
@@ -40,8 +51,8 @@ export function LoginScreen({ error, onSubmit, field = PLAYER_FIELD }: { error: 
               {error}
             </p>
           )}
-          <GoldButton type="submit" disabled={!value.trim()}>
-            {field.submit}
+          <GoldButton type="submit" disabled={!value.trim() || busy}>
+            {busy ? "確認しています…" : field.submit}
           </GoldButton>
         </form>
       </div>

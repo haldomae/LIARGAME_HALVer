@@ -4,11 +4,12 @@
 //       node scripts/loadtest.mjs https://liargame-halver.xxx.workers.dev 100 本番のキー
 // 行うこと:
 //   1. 管理者として接続し、テスト用ユーザー（lt001〜）がいなければ作成する
-//   2. 全員をプレイヤーとして同時に接続する
+//   2. 全員がパスワードでログインし、プレイヤーとして同時に接続する
 //   3. 管理者が画面を切り替え、全員に届くまでの時間を測る（数回）
 import WebSocket from "ws";
 
-const base = (process.argv[2] ?? "http://localhost:5173").replace(/^http/, "ws");
+const httpBase = (process.argv[2] ?? "http://localhost:5173").replace(/\/$/, "");
+const base = httpBase.replace(/^http/, "ws");
 const count = Number(process.argv[3] ?? 100);
 const key = process.argv[4] ?? "admin";
 const ids = Array.from({ length: count }, (_, i) => `lt${String(i + 1).padStart(3, "0")}`);
@@ -57,8 +58,18 @@ if (missing.length) {
   console.log(`テスト用ユーザーを ${missing.length} 人作成しました`);
 }
 
+// 管理画面のデータからパスワードを受け取り、全員ログインする（パスワードは表示しない）
+const passwords = new Map(admin.latest.users.map((u) => [u.id, u.password]));
+const tokens = await Promise.all(
+  ids.map(async (id) => {
+    const res = await fetch(`${httpBase}/api/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: passwords.get(id) }) });
+    const body = await res.json();
+    if (!body.ok) throw new Error(`${id} のログインに失敗: ${body.error}`);
+    return body.token;
+  }),
+);
 let t0 = Date.now();
-const players = await Promise.all(ids.map((id) => open({ role: "player", id })));
+const players = await Promise.all(tokens.map((token) => open({ role: "player", token })));
 await Promise.all(players.map((p) => waitFor(p, () => true)));
 console.log(`${count} 人の接続: ${Date.now() - t0} ms`);
 

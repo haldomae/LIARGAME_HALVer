@@ -110,17 +110,17 @@ describe("進行と取り消し", () => {
     const s = sessionWithUsers(["a", "b"]);
     const view = buildAdminView(s, new Set(["a"]));
     expect(view.users.map((u) => u.online)).toEqual([true, false]);
-    expect(view.logs[0]?.summary).toContain("作成");
+    expect(view.logs[0]?.summary).toContain("登録");
     expect(view.canUndo).toBe(true);
   });
 });
 
 describe("名前の重複とメダルの並び順", () => {
-  it("名前が他のユーザーと重複するユーザーは作成できない（名前を省略した場合はIDが名前になる）", () => {
+  it("表示名が他の参加者と重複する参加者・表示名が空の参加者は登録できない", () => {
     const s = sessionWithUsers(["a"]);
-    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "名前a" }] })).toThrow("名前「名前a」はすでに使われています");
-    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "山田" }, { id: "y", name: "山田" }] })).toThrow("名前「山田」");
-    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "" }, { id: "y", name: "x" }] })).toThrow("名前「x」");
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "名前a" }] })).toThrow("表示名「名前a」はすでに使われています");
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: "山田" }, { id: "y", name: "山田" }] })).toThrow("表示名「山田」");
+    expect(() => run(s, { type: "user/create", users: [{ id: "x", name: " " }] })).toThrow("表示名を入力してください");
     expect(s.state.userOrder).toEqual(["a"]);
   });
 

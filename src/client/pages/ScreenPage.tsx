@@ -137,7 +137,7 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
       return (
         <BcFrame
           {...common}
-          head={{ eyebrow: "FINAL", title: "最終結果", badge: game.done ? "発表完了" : game.revealed.length > 0 ? "発表中" : "まもなく発表", live: game.revealed.length > 0 && !game.done }}
+          head={{ eyebrow: "FINAL", title: "総合ランキング", badge: game.published ? `${game.standings.length}名` : "まもなく発表", live: game.published }}
           body={<BcFinal game={game} />}
         />
       );
@@ -234,6 +234,7 @@ function BcTimer({ timer, clockOffset, large }: { timer: TimerView; clockOffset:
       <span className="bc-timer-label">{timer.label}</span>
       <span className="bc-timer-value">{formatRemaining(remaining)}</span>
       {timer.endsAt === null && <span className="bc-timer-label">一時停止中</span>}
+      {timer.endsAt !== null && remaining === 0 && <span className="bc-timer-label">時間です</span>}
     </span>
   );
 }
@@ -737,47 +738,68 @@ function BcEliminatedNames({ names }: { names: string[] }) {
 
 // ---------- 最終結果 ----------
 
-/** 最終結果：5位から1位へ。1位が発表されたら、特別な演出で大きく出す */
+/** 1ページに出す人数（2列×6行）。収まらないときは自動でページを送る */
+const FINAL_PAGE_SIZE = 12;
+const FINAL_PAGE_MS = 8000;
+
+/**
+ * 総合ランキング：総合1位を CHAMPION として大きく出し、有効メダルを持つ全員の順位を下に並べる。
+ * 1画面に収まらないときは自動でページを送る（クリック・スクロールは不要）
+ */
 function BcFinal({ game }: { game: FinalScreenView }) {
-  const unit = game.scoring === "points" ? "点" : "枚";
-  const label = game.scoring === "points" ? "得点" : "有効なメダル";
-  if (!game.frozen) return <BcCenterNotice title="まもなく最終結果を発表します" />;
-  if (game.revealed.length === 0) return <BcCenterNotice title={game.nextRank ? `まもなく ${game.nextRank}位を発表` : "まもなく発表します"} sub="上位5名を、5位から順に発表します" />;
-  const champions = game.revealed.filter((w) => w.rank === 1);
-  const others = game.revealed.filter((w) => w.rank !== 1).sort((a, b) => a.rank - b.rank);
-  const latestRank = game.revealed.at(-1)!.rank;
+  const unit = game.scoring === "points" ? "点" : "pt";
+  const pages = Math.max(1, Math.ceil(game.standings.length / FINAL_PAGE_SIZE));
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    setPage(0);
+    if (pages <= 1) return;
+    const t = setInterval(() => setPage((p) => (p + 1) % pages), FINAL_PAGE_MS);
+    return () => clearInterval(t);
+  }, [pages, game.standings.length]);
+  if (!game.published) {
+    return (
+      <BcCenterNotice
+        title="まもなく総合ランキングを発表します"
+        sub={game.lastSurvivors.length > 0 ? `少数決の最終勝者：${game.lastSurvivors.join("、")}` : "有効メダルのポイントで順位を決めます"}
+      />
+    );
+  }
+  const champions = game.champions;
+  const rows = game.standings.slice(page * FINAL_PAGE_SIZE, (page + 1) * FINAL_PAGE_SIZE);
   return (
-    <div className={`bc-final ${champions.length > 0 ? "has-champion" : ""}`}>
+    <div className="bc-final has-champion">
       <Lotus className="bc-final-lotus" />
-      {champions.length > 0 && (
-        // 1位が同点で複数いるときは、人数に合わせて文字を小さくし、2位以下が画面に収まるようにする
-        <div className={`bc-champion is-n${Math.min(champions.length, 4)}`} key={champions.map((c) => c.id).join(",")}>
-          <span className="bc-champion-label">CHAMPION</span>
-          <div className="bc-champion-names">
-            {champions.map((c) => (
-              <p key={c.id} className="bc-champion-name">
-                {c.name}
-              </p>
-            ))}
-          </div>
-          <p className="bc-final-medal">
-            {label} <b>{champions[0]!.score}</b> {unit}
-          </p>
+      <div className={`bc-champion is-n${Math.min(champions.length, 4)}`} key={champions.map((c) => c.id).join(",")}>
+        <span className="bc-champion-label">CHAMPION{champions.length > 1 ? `（同率1位 ${champions.length}名）` : ""}</span>
+        <div className="bc-champion-names">
+          {champions.map((c) => (
+            <p key={c.id} className="bc-champion-name">
+              {c.name}
+            </p>
+          ))}
         </div>
-      )}
-      {champions.length === 0 && <p className="bc-final-title">TOP 5</p>}
-      <ol className={`bc-final-list ${champions.length > 0 ? "is-small" : ""}`}>
-        {others.map((w, i) => (
-          <li key={w.id} className={w.rank === latestRank ? "is-latest" : ""} style={{ "--i": i } as CSSProperties}>
-            <span className="bc-final-rank">{w.rank}位</span>
-            <span className="bc-final-name">{w.name}</span>
-            <span className="bc-final-medal">
-              {label} <b>{w.score}</b> {unit}
+        <p className="bc-final-medal">
+          有効メダル <b>{champions[0]!.validCount}</b> 枚 ・ <b>{champions[0]!.score.toLocaleString("ja-JP")}</b> {unit}
+        </p>
+      </div>
+      <ol className="bc-rank-table" key={page}>
+        {rows.map((r) => (
+          <li key={r.id} className={r.rank === 1 ? "is-champion" : ""}>
+            <span className="bc-rank-no">{r.rank}位</span>
+            <span className="bc-rank-name">{r.name}</span>
+            <span className="bc-rank-medal">{r.validCount}枚</span>
+            <span className="bc-rank-pt">
+              {r.score.toLocaleString("ja-JP")}
+              <small>{unit}</small>
             </span>
           </li>
         ))}
       </ol>
-      {!game.done && game.nextRank && <p className="bc-final-next">次は {game.nextRank}位の発表です</p>}
+      {pages > 1 && (
+        <p className="bc-final-next">
+          {page + 1} / {pages} ページ（自動で切り替わります）
+        </p>
+      )}
     </div>
   );
 }

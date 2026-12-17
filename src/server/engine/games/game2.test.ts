@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
+describe("密輸ゲーム：振り分けと人数", () => {
+  it("自動の振り分けは勝ち残りで在室している人だけ。開始後はできない", () => {
+    const s = sessionWithUsers(["a", "b", "c", "d", "e"]);
+    run(s, { type: "user/setStatus", userId: "a", status: "eliminated" }, { type: "user/setLeft", userId: "b", left: true }, { type: "game2/setTeamSize", count: 2 });
+    run(s, { type: "game2/autoAssign" });
+    expect(Object.keys(s.state.game2.groups).sort()).toEqual(["c", "d", "e"]);
+    expect(s.data.logs.at(-1)?.summary).toContain("目安の 2 人ずつと違います");
+    run(s, { type: "user/setLeft", userId: "c", left: true });
+    expect(buildAdminView(s, new Set()).game2.inactiveMembers).toEqual(["c"]);
+    run(s, { type: "game2/setPhase", phase: "playing" });
+    expect(() => run(s, { type: "game2/autoAssign" })).toThrow("準備中");
+  });
+});
+
 describe("ゲーム2：密輸ゲーム", () => {
   it("有効なユーザーだけを2グループに均等に振り分ける", () => {
     const s = sessionWithUsers(["a", "b", "c", "d", "e"]);
@@ -115,10 +129,33 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   });
   const money = (s: ReturnType<typeof setup>) => s.state.game2.amounts.map((x) => [x.cash / OKU, x.smuggled / OKU]);
 
-  it("初期資金100億円・上限10億円・ダウトが外れたら宣言額の50％を密輸額へ、が基本。ターン数は未設定", () => {
+  it("初期資金100億円・上限10億円・ダウトが外れたら宣言額の50％を密輸額へ、全24回戦（各チーム12回）・1チーム24人が基本", () => {
     const s = sessionWithUsers(["a"]);
     expect(s.state.game2.settings).toEqual({ initialCash: 100 * OKU, maxSmuggle: 10 * OKU, penaltyRate: 50, penaltyTo: "smuggled" });
-    expect(s.state.game2.totalTurns).toBe(0);
+    expect(s.state.game2).toMatchObject({ totalTurns: 12, teamSize: 24 });
+  });
+
+  it("準備中から開始すると、両チームの所持金が初期資金になる", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "b", group: 1 }, { type: "game2/setPhase", phase: "playing" });
+    expect(money(s)).toEqual([
+      [100, 0],
+      [100, 0],
+    ]);
+  });
+
+  it("全体の回戦番号（第N回戦 / 全M回戦）と延長戦", () => {
+    const s = setup();
+    run(s, { type: "game2/setTotalTurns", count: 1 });
+    const progress = () => buildAdminView(s, new Set()).game2.battles;
+    expect(progress()).toMatchObject({ nextBattle: 1, totalBattles: 2 });
+    run(s, battle(0, "pass"));
+    expect(s.data.logs.at(-1)?.summary).toContain("第1回戦 / 全2回戦");
+    expect(() => run(s, { type: "game2/addOvertime" })).toThrow("まだ設定した回数を終えていません");
+    run(s, battle(0, "pass", 0, 1));
+    run(s, { type: "game2/addOvertime" });
+    expect(progress()).toMatchObject({ nextBattle: 3, totalBattles: 4, overtime: 1 });
+    expect(s.data.logs.at(-1)?.summary).toContain("延長戦");
   });
 
   it("パス：中身があれば密輸成功（相手の所持金 → 密輸した側の密輸額）。空ならお金は動かない", () => {
@@ -139,7 +176,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
       [95, 0],
       [105, 0],
     ]);
-    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億円 を没収）");
+    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億 を没収）");
   });
 
   it("ダウトで宣言額 ＜ 中身：密輸成功し、検査した側が宣言額の半額を払う", () => {
@@ -177,7 +214,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
 
   it("トランクは上限まで。ダウトには宣言額が必要。役割は正しいグループの人だけ", () => {
     const s = setup();
-    expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億円 まで");
+    expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億 まで");
     expect(() => run(s, battle(OKU, "doubt", 0))).toThrow("宣言額");
     expect(() => run(s, { type: "game2/recordBattle", battle: { attacker: 0, smuggler: "c", inspector: null, trunk: OKU, decision: "pass", declared: 0 } })).toThrow(
       "密輸役はAグループ",
@@ -230,10 +267,9 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
     expect(progress()).toMatchObject({ turn: 4, totalTurns: 4 });
   });
 
-  it("ターン数を決めないと始められない。ターン数の設定は管理者だけ", () => {
+  it("ターン数の設定は1以上・管理者だけ", () => {
     const s = sessionWithUsers(["a", "c"]);
     run(s, { type: "flow/setScreen", screen: "game2" }, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "c", group: 1 });
-    expect(() => run(s, { type: "game2/setPhase", phase: "playing" })).toThrow("先にターン数を設定してください");
     expect(() => run(s, { type: "game2/setTotalTurns", count: 0 })).toThrow("1以上");
     expect(() => s.dispatch(player("a"), { type: "game2/setTotalTurns", count: 3 })).toThrow("管理者のみ");
     run(s, { type: "game2/setTotalTurns", count: 3 }, { type: "game2/setPhase", phase: "playing" });

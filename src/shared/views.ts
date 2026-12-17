@@ -131,6 +131,40 @@ export interface AdminUserRow extends User {
   online: boolean;
   /** 保有している有効なメダルの合計 */
   validMedalCount: number;
+  /** 保有している無効なメダルの合計 */
+  invalidMedalCount: number;
+  /** ログイン用のパスワード（管理画面にだけ送る。未発行なら null） */
+  password: string | null;
+}
+
+/** メダル1名義ぶんの移動（取引・消費の明細） */
+export interface MedalItem {
+  owner: UserId;
+  count: number;
+}
+
+/**
+ * メダルの取引・消費の記録（管理画面だけに送る）
+ * trade：a → b に aGives、b → a に bGives を同時に移動（片方だけなら譲渡、両方なら交換）
+ * consume：a の保有メダルから aGives を消費（公式アイテムとの交換など。消費したメダルは得点の対象外になる）
+ */
+export interface MedalTradeRecord {
+  id: number;
+  at: number;
+  kind: "trade" | "consume";
+  a: UserId;
+  b: UserId | null;
+  aGives: MedalItem[];
+  bGives: MedalItem[];
+  /** メモ（チケットの番号・アイテム名など） */
+  note: string;
+  operator: string | null;
+  /** 密輸ゲーム中などの制限を、運営の判断で例外として通したか */
+  exception: boolean;
+  /** この記録を取り消した記録の番号（取り消していなければ null） */
+  revertedBy: number | null;
+  /** 取り消しの記録なら、取り消した元の記録の番号 */
+  revertOf: number | null;
 }
 
 export interface AdminView {
@@ -143,6 +177,11 @@ export interface AdminView {
     holdings: Record<UserId, Record<UserId, number>>;
     /** 公開中のメダルランキング（非公開なら null） */
     published: PublishedRanking | null;
+    /** 取引・消費の記録（古い順） */
+    trades: MedalTradeRecord[];
+    nextTradeId: number;
+    /** メダル取引を締め切ったか */
+    tradingClosed: boolean;
   };
   game1: Game1AdminView;
   game2: Game2AdminView;

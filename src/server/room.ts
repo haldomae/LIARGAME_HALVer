@@ -10,12 +10,16 @@ import { keyMatches, normalizeOperator, type Actor } from "./engine/actor";
 import { GameError } from "./engine/errors";
 import { Session, type HistoryEntry, type SessionData } from "./engine/session";
 import { normalizeState } from "./engine/state";
+import { findUserByPassword } from "./engine/core/passwords";
+import type { LoginResponse } from "../shared/protocol";
 import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views";
 
 /** 各接続に付けておく情報（休止から復帰しても残る） */
 interface Attachment {
   role: Role;
   userId?: UserId;
+  /** ログインしたときのパスワードの版（再発行・無効化で版が変わったら切断する） */
+  version?: number;
   /** 管理画面で入力した操作者の名前（操作ログに残す） */
   operator?: string;
 }
@@ -37,6 +41,34 @@ const BROADCAST_DELAY = 50;
 
 const histKey = (id: number) => `hist:${id}`;
 
+/** ログイン（セッション）。トークンそのものは保存せず、ハッシュを鍵にする */
+interface StoredSession {
+  userId: UserId;
+  version: number;
+  at: number;
+}
+/** 保存するセッションの上限（古いものから消す） */
+const MAX_SESSIONS = 3000;
+/**
+ * ログインの失敗の制限：同じ接続元から LOGIN_WINDOW の間に LOGIN_MAX_FAILURES 回まで。
+ * 会場の Wi-Fi では全員が同じ接続元になりうるので、打ち間違いで全員が締め出されないよう、短い時間で区切る
+ */
+const LOGIN_WINDOW = 60 * 1000;
+const LOGIN_MAX_FAILURES = 20;
+/** 全体の失敗の制限（接続元を変えた総当たりを止める）：1分間に LOGIN_GLOBAL_MAX 回まで */
+const LOGIN_GLOBAL_MAX = 200;
+
+async function sha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomToken(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 /** 今使っている役割か（廃止した観戦モード spectator の古い接続を見分ける） */
 function isKnownRole(role: unknown): role is Role {
   return role === "player" || role === "admin" || role === "screen";
@@ -52,6 +84,11 @@ export class GameRoom extends DurableObject<Env> {
   private lastSent = new WeakMap<WebSocket, string>();
   /** 直前に処理した管理者の操作（別の管理者が同じ操作をほぼ同時に送ったときの二重処理を防ぐ） */
   private lastAdminCommand: { key: string; at: number; operator?: string } | null = null;
+  /** ログイン中のセッション（トークンのハッシュ → 参加者） */
+  private sessions: Record<string, StoredSession> = {};
+  /** ログインの失敗の記録（接続元 → 回数と数え始めた時刻）。保存しない（再起動で消えてよい） */
+  private loginFailures = new Map<string, { count: number; since: number }>();
+  private globalFailures: number[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -63,6 +100,7 @@ export class GameRoom extends DurableObject<Env> {
   // ---------- 保存と読み込み ----------
 
   private async load(): Promise<void> {
+    this.sessions = (await this.ctx.storage.get<Record<string, StoredSession>>("sessions")) ?? {};
     const meta = await this.ctx.storage.get<Meta>("meta");
     if (!meta) return; // 初回起動
     const state = await this.ctx.storage.get<SessionData["state"]>("state");
@@ -117,6 +155,8 @@ export class GameRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/backup") return this.handleBackup(request);
+    if (url.pathname === "/api/login") return this.handleLogin(request);
+    if (url.pathname === "/api/logout") return this.handleLogout(request);
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("WebSocket で接続してください", { status: 426 });
     }
@@ -133,9 +173,11 @@ export class GameRoom extends DurableObject<Env> {
 
     let attachment: Attachment;
     if (role === "player") {
-      const userId = url.searchParams.get("id") ?? "";
-      if (!this.session.state.users[userId]) return reject("unknown_user");
-      attachment = { role, userId };
+      // パスワードでログインしたときのトークンだけで入れる（ID だけで入る以前の方法は廃止）
+      const token = url.searchParams.get("token") ?? "";
+      const found = token ? this.sessions[await sha256(token)] : undefined;
+      if (!found || !this.sessionValid(found)) return reject("bad_session");
+      attachment = { role, userId: found.userId, version: found.version };
     } else if (role === "admin") {
       // ADMIN_KEY が未設定なら管理画面には入れない
       if (!this.isAdminKey(url.searchParams.get("key"))) return reject("bad_key");
@@ -207,6 +249,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     // 成功した操作だけを覚える（失敗した操作は、直してすぐ送り直せるように）
     if (actor.role === "admin") this.lastAdminCommand = { key: JSON.stringify(msg.command), at: Date.now(), operator: actor.operator };
+    if (msg.requestId) this.send(ws, { type: "ack", requestId: msg.requestId });
     this.closeDeletedUsers();
     this.scheduleBroadcast();
   }
@@ -235,6 +278,9 @@ export class GameRoom extends DurableObject<Env> {
         await this.ctx.storage.deleteAll();
         this.storedHistoryIds = [];
         this.savedLogSeq = -1;
+        // 使えるログインだけを保存し直す（参加者を消すリセットでは、すべて無効になる）
+        this.sessions = Object.fromEntries(Object.entries(this.sessions).filter(([, v]) => this.sessionValid(v)));
+        await this.ctx.storage.put("sessions", this.sessions);
       }
       await this.save();
       return true;
@@ -393,14 +439,95 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
-  /** 削除されたユーザーの接続を切る */
+  /** 削除された参加者・ログインが無効になった参加者（パスワードの再発行など）の接続を切る */
   private closeDeletedUsers(): void {
+    const state = this.session.state;
     for (const ws of this.ctx.getWebSockets("player")) {
       const att = ws.deserializeAttachment() as Attachment | null;
-      if (att?.userId && !this.session.state.users[att.userId]) {
+      if (!att?.userId) continue;
+      if (!state.users[att.userId]) {
         this.send(ws, { type: "rejected", reason: "deleted" });
         ws.close(4001, "deleted");
+      } else if (state.auth.credentials[att.userId]?.version !== att.version) {
+        this.send(ws, { type: "rejected", reason: "bad_session" });
+        ws.close(4002, "bad_session");
       }
     }
+  }
+
+  // ---------- ログイン ----------
+
+  /** セッションが今も使えるか（参加者が存在し、パスワードの版が同じ） */
+  private sessionValid(s: StoredSession): boolean {
+    const state = this.session.state;
+    return !!state.users[s.userId] && state.auth.credentials[s.userId]?.version === s.version;
+  }
+
+  /**
+   * POST /api/login … 本文 {"password": "..."}。合っていればトークンを返す
+   * 同じ接続元からの失敗が続いたら、しばらく受け付けない（総当たりの防止）
+   */
+  private async handleLogin(request: Request): Promise<Response> {
+    const json = (status: number, body: LoginResponse) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    if (request.method !== "POST") return json(405, { ok: false, error: "この操作には対応していません" });
+    const now = Date.now();
+    const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+    const f = this.loginFailures.get(ip);
+    if (f && now - f.since > LOGIN_WINDOW) this.loginFailures.delete(ip);
+    this.globalFailures = this.globalFailures.filter((t) => now - t < 60_000);
+    const fails = this.loginFailures.get(ip);
+    if ((fails && fails.count >= LOGIN_MAX_FAILURES) || this.globalFailures.length >= LOGIN_GLOBAL_MAX) {
+      return json(429, { ok: false, error: "パスワードの入力に続けて失敗したため、ログインを一時的に止めています。1分ほど待ってから、もう一度お試しください" });
+    }
+    let password = "";
+    try {
+      const text = await request.text();
+      if (text.length > 500) throw new Error("too long");
+      const body = JSON.parse(text) as { password?: unknown };
+      password = typeof body.password === "string" ? body.password : "";
+    } catch {
+      return json(400, { ok: false, error: "入力を読み取れませんでした" });
+    }
+    const state = this.session.state;
+    const userId = findUserByPassword(state.auth.credentials, password);
+    if (!userId || !state.users[userId]) {
+      const cur = this.loginFailures.get(ip) ?? { count: 0, since: now };
+      cur.count += 1;
+      this.loginFailures.set(ip, cur);
+      this.globalFailures.push(now);
+      return json(401, { ok: false, error: "パスワードが違います。封筒のパスワードを確認してください" });
+    }
+    this.loginFailures.delete(ip);
+    const token = randomToken();
+    // 無効になったセッションを掃除し、上限を超えたら古いものから消す
+    const kept = Object.entries(this.sessions).filter(([, v]) => this.sessionValid(v)).sort((a, b) => a[1].at - b[1].at);
+    this.sessions = Object.fromEntries(kept.slice(-MAX_SESSIONS + 1));
+    this.sessions[await sha256(token)] = { userId, version: state.auth.credentials[userId]!.version, at: now };
+    try {
+      await this.ctx.storage.put("sessions", this.sessions);
+    } catch (e) {
+      console.error("セッションの保存に失敗しました", e);
+      return json(500, { ok: false, error: "ログインを保存できませんでした。もう一度お試しください" });
+    }
+    return json(200, { ok: true, token });
+  }
+
+  /** POST /api/logout … 本文 {"token": "..."}。そのトークンを使えなくする */
+  private async handleLogout(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    try {
+      const body = JSON.parse((await request.text()).slice(0, 500)) as { token?: unknown };
+      if (typeof body.token === "string") {
+        const key = await sha256(body.token);
+        if (this.sessions[key]) {
+          delete this.sessions[key];
+          await this.ctx.storage.put("sessions", this.sessions);
+        }
+      }
+    } catch {
+      // 読み取れなくても、ログアウトは画面側で完了している
+    }
+    return new Response(null, { status: 204 });
   }
 }

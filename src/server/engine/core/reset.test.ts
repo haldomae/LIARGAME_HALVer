@@ -16,6 +16,7 @@ function playedSession() {
     { type: "game1/setBallots", userIds: ["a"], count: 5 },
     { type: "game3/setOwner", userId: "a" },
     { type: "user/setStatus", userId: "b", status: "eliminated" },
+    { type: "medal/setTradingClosed", closed: true },
     { type: "final/freeze" },
     { type: "flow/setScreen", screen: "game3" },
   );
@@ -40,7 +41,8 @@ describe("リセット", () => {
     const init = createInitialState();
     expect(s.state.users).toEqual({});
     expect(s.state.userOrder).toEqual([]);
-    expect(s.state.medals).toEqual({ initialCount: 10, holdings: {}, published: null });
+    expect(s.state.medals).toMatchObject({ initialCount: 10, holdings: {}, published: null, trades: [] });
+    expect(s.state.auth.credentials).toEqual({});
     expect([s.state.game1, s.state.game2, s.state.game3, s.state.final]).toEqual([init.game1, init.game2, init.game3, init.final]);
     expect(s.state.rules.game1.title).toBe("変えた");
     expect(s.state.screen).toBe("game3");

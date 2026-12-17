@@ -17,10 +17,15 @@ export type Game3Command =
   | { type: "game3/randomOwner" }
   /** 次のターンを始める（質問と投票をリセットし、オーナーの質問入力を待つ） */
   | { type: "game3/startTurn" }
-  /** 質問を入力する。オーナーは質問の入力中だけ、管理者はいつでも変更できる */
+  /**
+   * 質問を入力する。オーナーは質問の入力中だけ（送ると運営の確認待ちになる）、管理者はいつでも修正できる。
+   * 承認（投票の開始）までは、質問を他の参加者・中継画面に送らない
+   */
   | { type: "game3/setQuestion"; text: string }
-  /** 投票を始める */
+  /** 質問を承認して投票を始める */
   | { type: "game3/openVoting" }
+  /** 1ターンに再投票できる回数を設定する（0 = 無制限。初期値は無制限で、最後の1人まで続ける） */
+  | { type: "game3/setMaxRevotes"; count: number }
   /** プレイヤーの投票（オーナーも投票できる。締切までは変更できる） */
   | { type: "game3/answer"; answer: Game3Answer }
   /** 投票を締め切る（投票完了。結果はまだ見せない） */
@@ -33,7 +38,7 @@ export type Game3Command =
   | { type: "game3/reveal" }
   /**
    * 無効になったターンの再投票を始める（同じ質問で投票をやり直す。ターン数には数えない）
-   * 1ターンにつき1回まで。再投票も無効なら、そのターンは敗退者なしで終わる
+   * 1ターンにつき設定した回数まで。それでも無効なら、そのターンは敗退者なしで終わる（次のターンで新しい質問にする）
    */
   | { type: "game3/revote" }
   /** フェーズを直接変更する（操作を間違えたときの修正用） */
@@ -83,10 +88,14 @@ export interface Game3PlayerView {
   turn: number;
   /** 今の投票が再投票か */
   revote: boolean;
-  /** 勝ち残り（有効）の人数。2人以下になったら終了の案内を出す */
+  /** 勝ち残り（有効）の人数 */
   activeCount: number;
-  /** 自分の投票が必須か（勝ち残りは必須。敗退者は任意） */
+  /** 自分の投票が必須か（勝ち残りは必須。敗退者は任意。途中退室中は対象外） */
   mustAnswer: boolean;
+  /** 途中退室中で投票の対象外か */
+  excluded: boolean;
+  /** オーナーが送った質問が、運営の確認待ちか（オーナー本人にだけ true になりうる） */
+  questionPending: boolean;
   ownerName: string | null;
   isOwner: boolean;
   /** 質問。投票が始まるまではオーナーにだけ送る */
@@ -128,7 +137,24 @@ export interface Game3AdminAnswerRow {
   id: UserId;
   name: string;
   active: boolean;
+  /** 途中退室 */
+  left: boolean;
   answer: Game3Answer | null;
+}
+
+/** 締切後・発表前の自動判定（管理者だけに見せる） */
+export interface Game3Preview {
+  yes: number;
+  no: number;
+  majority: Game3Answer | null;
+  /** 無効になる理由（有効なら null） */
+  voidReason: string | null;
+  /** 発表すると敗退する人（多数派・投票しなかった勝ち残り） */
+  eliminatedIds: UserId[];
+  /** そのうち投票しなかった人 */
+  noAnswerIds: UserId[];
+  /** 発表した後の勝ち残りの人数 */
+  survivorsAfter: number;
 }
 
 export interface Game3AdminView {
@@ -136,8 +162,18 @@ export interface Game3AdminView {
   turn: number;
   /** 今の投票が再投票か */
   revote: boolean;
-  /** 再投票を始められるか（今のターンの結果が無効で、まだ再投票していない） */
+  /** 再投票を始められるか（今のターンの結果が無効で、再投票の回数が残っている） */
   canRevote: boolean;
+  /** このターンで行った再投票の回数 */
+  revotesUsed: number;
+  /** 1ターンに再投票できる回数（0 = 無制限） */
+  maxRevotes: number;
+  /** オーナーが質問を送ったか（運営の確認待ち） */
+  questionSubmitted: boolean;
+  /** 締切後・発表前の自動判定（締切のときだけ） */
+  preview: Game3Preview | null;
+  /** 新しいターンを始められない理由（始められるなら null） */
+  startBlockedReason: string | null;
   /** 勝ち残り（有効）の人数 */
   activeCount: number;
   ownerId: UserId | null;
@@ -149,20 +185,24 @@ export interface Game3AdminView {
   history: Game3ResultView[];
   /** 確定した勝ち残りの人（未確定なら空） */
   survivors: UserId[];
+  /** 勝ち残りを確定したか（少数決の終了） */
+  settled: boolean;
 }
 
 /**
- * そのターンが無効か（同数、または片方が0票。少数派がいないため）
- * サーバーの判定と、画面に出す理由の両方で使う
+ * 票数だけで無効か（同数、または片方が0票。少数派がいないため）
+ * サーバーの判定と、画面に出す理由の両方で使う。勝ち残りが0人になる場合の無効は、サーバーが別に判定する
  */
 export function isVoidTally(yes: number, no: number): boolean {
   return yes === no || yes === 0 || no === 0;
 }
 
-/** 勝ち残りがこの人数以下になったら、少数決の終了を案内する */
-export const GAME3_END_THRESHOLD = 2;
+/** 勝ち残りがこの人数になったら、少数決を自動で終了する（最後の1人） */
+export const GAME3_END_THRESHOLD = 1;
 
-/** 無効になった理由（画面表示用） */
-export function voidReason(r: { yes: number; no: number }): string {
-  return r.yes === r.no ? "同数" : "片方が0票";
+/** 無効になった理由（画面表示用）。票数では有効でも、勝ち残りが0人になるなら「勝ち残りが0人」 */
+export function voidReason(r: { yes: number; no: number; majority?: Game3Answer | null }): string {
+  if (r.yes === r.no) return "同数";
+  if (r.yes === 0 || r.no === 0) return "片方が0票";
+  return "勝ち残りが0人";
 }

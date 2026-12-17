@@ -128,7 +128,7 @@ describe("ポイント制", () => {
   it("最終結果・公開ランキングもポイント制の得点で並ぶ", () => {
     const s = afterGame1(true);
     run(s, points({ grades: { standard: 1, bronze: 5, silver: 6, gold: 7 } }), { type: "medal/transfer", from: "a", to: "e", owner: "a", count: 10 });
-    run(s, { type: "flow/setScreen", screen: "final" }, { type: "final/freeze" });
+    run(s, { type: "flow/setScreen", screen: "final" }, { type: "medal/setTradingClosed", closed: true }, { type: "final/freeze" });
     expect(buildAdminView(s, new Set()).final.frozen!.find((r) => r.id === "e")).toMatchObject({ score: 50, validCount: 10 });
   });
 });

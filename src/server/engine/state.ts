@@ -1,7 +1,7 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
-import type { NoticeView, PublishedRanking, TimerView } from "../../shared/views";
+import type { MedalTradeRecord, NoticeView, PublishedRanking, TimerView } from "../../shared/views";
 import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
 import { DEFAULT_MONEY_FORMAT, type MoneyFormat } from "../../shared/money";
 import { createFinalState, type FinalState } from "./core/final";
@@ -16,6 +16,20 @@ export interface MedalState {
   holdings: Record<UserId, Record<UserId, number>>;
   /** 管理者が公開した時点のメダルランキング（中継画面にはこれだけを出す）。未公開なら null */
   published: PublishedRanking | null;
+  /** 取引・消費の記録（古い順。上限を超えたら古いものから消す） */
+  trades: MedalTradeRecord[];
+  nextTradeId: number;
+  /** メダル取引を締め切ったか（最終集計の前に締め切る。締切後・集計後の取引は例外としてだけ反映できる） */
+  tradingClosed: boolean;
+}
+
+/** ログイン用の情報（管理画面にだけ送る。参加者・中継画面・操作ログには出さない） */
+export interface AuthState {
+  /**
+   * 参加者ID → パスワードと版。版はパスワードの再発行・ログインの無効化で上がり、
+   * 古い版で発行したログイン（セッション）は使えなくなる
+   */
+  credentials: Record<UserId, { password: string; version: number }>;
 }
 
 export interface RootState {
@@ -25,6 +39,7 @@ export interface RootState {
   /** 表示順（作成順） */
   userOrder: UserId[];
   medals: MedalState;
+  auth: AuthState;
   /** 得点のルール（有効メダル枚数制／ポイント制） */
   scoring: ScoringSettings;
   /** 表示の設定（金額の単位・区切り方） */
@@ -48,7 +63,8 @@ export function createInitialState(): RootState {
     users: {},
     userOrder: [],
     // 初期メダルは1人100枚（2026-12-15 決定。管理画面で変更できる）
-    medals: { initialCount: 100, holdings: {}, published: null },
+    medals: { initialCount: 100, holdings: {}, published: null, trades: [], nextTradeId: 1, tradingClosed: false },
+    auth: { credentials: {} },
     scoring: structuredClone(DEFAULT_SCORING),
     display: { money: { ...DEFAULT_MONEY_FORMAT } },
     timer: null,
@@ -99,13 +115,16 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
+    auth: { credentials: { ...s.auth?.credentials } },
+    // 途中退室（left）がなかった頃のデータは、全員在室
+    users: Object.fromEntries(Object.entries(s.users ?? {}).map(([id, u]) => [id, { ...u, left: u.left ?? false }])),
     display: { money: { ...init.display.money, ...s.display?.money } },
     scoring: { ...init.scoring, ...withoutKey(s.scoring, "missionPoints"), grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
     rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: {
       ...init.game1,
-      ...s.game1,
-      autoVotes: s.game1?.autoVotes ?? {},
+      // 使い切り（自動で均等に配る）は 2026-12-17 に廃止。以前の設定は読み捨て、使わなかった票の扱いは初期値（消滅）にする
+      ...withoutKeys(s.game1, ["autoVotes", "requireAllBallots"]),
       roomNames: s.game1?.roomNames ?? init.game1.roomNames,
       // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
       announced: s.game1?.announced ?? s.game1?.phase === "finished",
@@ -116,12 +135,20 @@ export function normalizeState(saved: unknown): RootState {
     game3: {
       ...init.game3,
       ...withoutKey(s.game3, "totalTurns"),
+      // 再投票の回数の項目がなかった頃は、再投票中なら1回使ったことにする
+      revotesUsed: s.game3?.revotesUsed ?? (s.game3?.revote ? 1 : 0),
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
-    // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
-    final: { ...init.final, ...s.final },
+    // 最終結果は総合ランキング方式（2026-12-17）。以前の TOP5 方式で保存したデータ（published がない）だけを読み捨て、
+    // 集計は取り消した状態にする（集計し直してもらう）。今の形のデータはそのまま残す
+    final: s.final && "published" in s.final ? { frozen: s.final.frozen ?? null, frozenAt: s.final.frozenAt ?? null, published: !!s.final.published } : init.final,
   };
+}
+
+/** オブジェクトから複数の項目を除く */
+function withoutKeys<T extends object | undefined>(o: T, keys: string[]): T {
+  return keys.reduce((acc, k) => withoutKey(acc, k), o);
 }
 
 /** オブジェクトから1つの項目を除く（以前の形の保存データにだけある項目を消すため） */

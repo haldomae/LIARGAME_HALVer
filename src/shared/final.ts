@@ -1,28 +1,20 @@
-// 最終結果（TOP5）の共有型（コマンドと画面データ）
-// 順位はゲーム終了時に持っている有効なメダルの枚数（ポイント制のときは得点）で決める。
-// 勝ち残ったゲームやターンによる優先はしない。0点の人は表彰の対象外。
-// 管理者が「最終集計」で順位を固定し、5位から1位に向けて1つずつ発表する。発表前の順位は参加者・中継画面に送らない
+// 最終結果（総合ランキング）の共有型（コマンドと画面データ）
+// 2026-12-17 確定：最終勝者名義の有効メダルを1枚でも持っている人全員（敗退者も含む）を、ポイント（有効メダル1枚＝100ポイント）の
+// 多い順に並べる。同点は同順位で、抽選はしない。有効メダル0枚の人は載せない。表彰は総合1位のみ（同点なら同率1位）。
+// 少数決の最終勝者（勝ち残り）と、メダルのポイントによる総合優勝者は別のもの。
+// 進行：少数決の終了 → 約束済みの取引を運営が履行 → メダル取引の締切 → 最終集計（順位を固定）→ 結果公開。
+// 公開前の順位は参加者・中継画面に送らない
 import type { UserId } from "./types";
 
-/** 表彰する人数 */
-export const FINAL_AWARD_SLOTS = 5;
-
 export type FinalCommand =
-  /** 敗退者を表彰の対象に含めるか（最終集計の前だけ変更できる） */
-  | { type: "final/setIncludeEliminated"; include: boolean }
-  /** 最終集計：今の得点で順位を固定する */
+  /** 最終集計：今のメダルで順位を固定する（メダル取引を締め切った後だけ） */
   | { type: "final/freeze" }
-  /** 最終集計を取り消す（発表もすべて取り消す） */
+  /** 最終集計を取り消す（公開も取り消す。例外的な修正・再集計のとき） */
   | { type: "final/unfreeze" }
-  /**
-   * 表彰枠を超える同点のとき、運営の抽選で表彰する人を決めて入力する
-   * userIds：境界の同点の人の中から、表彰する人（ちょうど残りの枠の人数）
-   */
-  | { type: "final/setTieBreak"; userIds: UserId[] }
-  /** 次の順位を発表する（5位から1位に向けて。同順位の人は一緒に発表する） */
-  | { type: "final/revealNext" }
-  /** 発表を最初からやり直す（すべて未発表に戻す。順位の固定はそのまま） */
-  | { type: "final/revealReset" };
+  /** 固定した総合ランキングを公開する（全員の画面に一斉に出る） */
+  | { type: "final/publish" }
+  /** 公開を取り消す（順位の固定はそのまま） */
+  | { type: "final/unpublish" };
 
 /** 順位表の1行 */
 export interface FinalStanding {
@@ -30,32 +22,34 @@ export interface FinalStanding {
   name: string;
   /** 順位（同点は同順位） */
   rank: number;
-  /** 得点（有効メダル枚数制では有効なメダルの枚数） */
+  /** ポイント（有効メダル枚数制では 有効なメダルの枚数 × 1枚のポイント） */
   score: number;
   /** 持っている有効なメダルの枚数 */
   validCount: number;
-  /** 最終集計の時点で勝ち残っていたか */
+  /** 最終集計の時点で勝ち残っていたか（少数決の最終勝者か） */
   active: boolean;
 }
 
-/** 発表の進み具合（参加者・中継画面に送ってよい情報だけ） */
+/** 発表の状態（参加者・中継画面に送ってよい情報だけ） */
 export interface FinalRevealView {
   /** 最終集計で順位を固定したか */
   frozen: boolean;
-  /** 発表済みの表彰者（順位の低い順＝発表した順） */
-  revealed: FinalStanding[];
-  /** 次に発表する順位（すべて発表済み・未集計なら null） */
-  nextRank: number | null;
-  /** すべて発表したか */
-  done: boolean;
+  /** 公開したか */
+  published: boolean;
+  /** 総合ランキング（公開した後だけ。それまでは空） */
+  standings: FinalStanding[];
+  /** 総合1位（CHAMPION。同率1位は全員。公開した後だけ） */
+  champions: FinalStanding[];
+  /** 少数決の最終勝者の名前（確定していれば。総合優勝とは別） */
+  lastSurvivors: string[];
   /** 集計方式（表示の単位を変えるため） */
   scoring: "count" | "points";
 }
 
 export interface FinalPlayerView extends FinalRevealView {
   screen: "final";
-  /** 自分が表彰されたとき、その行（発表済みのときだけ） */
-  myAward: FinalStanding | null;
+  /** 自分の順位（公開後、ランキングに載っているときだけ） */
+  myStanding: FinalStanding | null;
 }
 
 export interface FinalScreenView extends FinalRevealView {
@@ -63,20 +57,15 @@ export interface FinalScreenView extends FinalRevealView {
 }
 
 export interface FinalAdminView {
-  includeEliminated: boolean;
   scoring: "count" | "points";
-  /** 今の得点での順位（0点の人・対象外の人は除く。集計前の確認用） */
+  /** 今のメダルでの順位（有効メダル0枚の人は除く。集計前の確認用） */
   preview: FinalStanding[];
   /** 固定した順位表（未集計なら null） */
   frozen: FinalStanding[] | null;
   frozenAt: number | null;
-  /** 表彰する人（固定後。同点で枠を超える場合は、抽選の入力が済むまで空） */
-  awardees: FinalStanding[];
-  /** 表彰枠を超える同点（抽選が必要な人）。不要なら null */
-  tie: { candidates: FinalStanding[]; seats: number; resolved: UserId[] | null } | null;
-  /** 発表した段階の数 / 全部の段階の数（同順位はまとめて1段階） */
-  revealedSteps: number;
-  totalSteps: number;
-  /** 次に発表する順位 */
-  nextRank: number | null;
+  published: boolean;
+  /** 固定した順位表の総合1位（同率1位は全員） */
+  champions: FinalStanding[];
+  /** 最終集計できない理由（できるなら null） */
+  freezeBlockedReason: string | null;
 }

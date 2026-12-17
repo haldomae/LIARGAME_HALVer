@@ -4,16 +4,30 @@ import type { MoneyFormat } from "./money";
 import type { ScoringSettings } from "./scoring";
 import type { FinalCommand } from "./final";
 import type { GameId, ScreenId, UserId, UserStatus } from "./types";
+import type { MedalItem } from "./views";
 import type { Game1Command } from "./games/game1";
 import type { Game2Command } from "./games/game2";
 import type { Game3Command } from "./games/game3";
 
 export type UserCommand =
-  /** ユーザーを作成する（作成時に自分のメダルを初期枚数ぶん持つ） */
-  | { type: "user/create"; users: { id: UserId; name: string }[] }
+  /**
+   * 参加者を登録する（登録時に自分のメダルを初期枚数ぶん持ち、ログイン用のパスワードを自動で作る）。
+   * id は内部の識別子（省略すると自動で付ける）。表示名を変えても、メダル・投票・取引の記録はこの id で残る
+   */
+  | { type: "user/create"; users: { id?: UserId; name: string }[] }
   | { type: "user/delete"; userId: UserId }
+  /** 表示名を変える */
+  | { type: "user/rename"; userId: UserId; name: string }
+  /** パスワードを作り直す（再発行）。その人のログイン状態はすべて無効になる */
+  | { type: "user/issuePassword"; userId: UserId }
+  /** パスワードがない人（以前に登録した人）全員にパスワードを作る */
+  | { type: "user/issueMissingPasswords" }
+  /** その人のログイン状態をすべて無効にする（パスワードは変えない） */
+  | { type: "user/revokeSessions"; userId: UserId }
   /** 敗退・復活を手動で切り替える */
-  | { type: "user/setStatus"; userId: UserId; status: UserStatus };
+  | { type: "user/setStatus"; userId: UserId; status: UserStatus }
+  /** 途中退室を設定・解除する（敗退にはしない。敗退にする場合は別に操作する） */
+  | { type: "user/setLeft"; userId: UserId; left: boolean };
 
 export type MedalCommand =
   /** 初期枚数を設定する（以降に作成するユーザーに適用） */
@@ -30,6 +44,18 @@ export type MedalCommand =
       aGives: { owner: UserId; count: number };
       bGives: { owner: UserId; count: number };
     }
+  /**
+   * 紙のチケットの取引を反映する（1回の確定で全部を反映し、1つでも足りなければ何も反映しない）。
+   * a → b に aGives、b → a に bGives を移動する（片方だけなら譲渡、両方なら交換）。複数名義をまとめて指定できる。
+   * 密輸ゲームの進行中は受け付けない。運営が例外として通すときだけ exception: true
+   */
+  | { type: "medal/trade"; a: UserId; b: UserId; aGives: MedalItem[]; bGives: MedalItem[]; note?: string; exception?: boolean }
+  /** holder の保有メダルを消費する（公式アイテムとの交換など。消費したメダルはなくなり、得点の対象外になる） */
+  | { type: "medal/consume"; holder: UserId; items: MedalItem[]; note?: string; exception?: boolean }
+  /** メダル取引を締め切る／再開する（最終集計の前に締め切る。最終集計の後は再開できない） */
+  | { type: "medal/setTradingClosed"; closed: boolean }
+  /** 取引・消費の記録を1件取り消す（逆向きに移動し直す。今の保有枚数が足りなければ取り消せない） */
+  | { type: "medal/revertTrade"; id: number }
   /** 保有枚数を直接書き換える */
   | { type: "medal/set"; holder: UserId; owner: UserId; count: number }
   /** 今のメダルランキングを公開する（中継画面には、公開した時点の順位だけを出す） */
