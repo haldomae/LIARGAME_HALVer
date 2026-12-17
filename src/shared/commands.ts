@@ -52,6 +52,8 @@ export type MedalCommand =
   | { type: "medal/trade"; a: UserId; b: UserId; aGives: MedalItem[]; bGives: MedalItem[]; note?: string; exception?: boolean }
   /** holder の保有メダルを消費する（公式アイテムとの交換など。消費したメダルはなくなり、得点の対象外になる） */
   | { type: "medal/consume"; holder: UserId; items: MedalItem[]; note?: string; exception?: boolean }
+  /** メダル取引を締め切る／再開する（最終集計の前に締め切る。最終集計の後は再開できない） */
+  | { type: "medal/setTradingClosed"; closed: boolean }
   /** 取引・消費の記録を1件取り消す（逆向きに移動し直す。今の保有枚数が足りなければ取り消せない） */
   | { type: "medal/revertTrade"; id: number }
   /** 保有枚数を直接書き換える */

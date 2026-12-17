@@ -180,6 +180,8 @@ export interface AdminView {
     /** 取引・消費の記録（古い順） */
     trades: MedalTradeRecord[];
     nextTradeId: number;
+    /** メダル取引を締め切ったか */
+    tradingClosed: boolean;
   };
   game1: Game1AdminView;
   game2: Game2AdminView;

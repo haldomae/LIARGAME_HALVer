@@ -241,9 +241,10 @@ describe("ゲーム1：英雄ゲーム", () => {
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 5, c: 2, d: 2 } });
     run(s, { type: "game1/close" });
     expect(() => run(s, { type: "game1/startRunoff" })).toThrow("運営が選ぶ");
-    run(s, { type: "game1/setTieMode", mode: "runoff" }, { type: "game1/setRunoffBallots", count: 1 }, { type: "game1/startRunoff" });
+    run(s, { type: "game1/setTieMode", mode: "runoff" }, { type: "game1/startRunoff" });
     expect(s.state.game1.turn).toBe(1);
-    expect(playerGame(s, "a")).toMatchObject({ runoff: true, ballots: 1 });
+    // 票数は初期値では通常の回戦と同じ（基本の投票権）
+    expect(playerGame(s, "a")).toMatchObject({ runoff: true, ballots: 15 });
     expect(playerGame(s, "a").candidates.map((c) => c.id)).toEqual(["c", "d"]);
     // 同票の人がいない教室は投票しない
     expect(playerGame(s, "e").candidates).toEqual([]);
@@ -251,6 +252,11 @@ describe("ゲーム1：英雄ゲーム", () => {
     s.dispatch(player("a"), { type: "game1/vote", votes: { d: 1 } });
     run(s, { type: "game1/close" });
     expect(buildAdminView(s, new Set()).game1.rooms[0]).toMatchObject({ suggestedWinners: ["b", "d"], tiedAtBoundary: [] });
+    // 決選投票の結果は通常の回戦と分けて持ち、累計得票は変えない（同じ累計の人の順位にだけ使う）
+    expect([s.state.game1.results.length, s.state.game1.runoffResults.length]).toEqual([1, 1]);
+    const d = playerGame(s, "a").ranking.find((r) => r.id === "d")!;
+    expect([d.total, d.runoffVotes, d.rank]).toEqual([2, 1, 2]);
+    expect(playerGame(s, "a").ranking.find((r) => r.id === "c")?.rank).toBe(3);
     expect(() => run(s, { type: "game1/startRunoff" })).toThrow("同票になっている人はいません");
   });
 
@@ -468,7 +474,6 @@ describe("ゲーム1：英雄ゲーム", () => {
           { type: "flow/setScreen", screen: "final" },
           { type: "game2/autoAssign" },
           { type: "game3/setOwner", userId: null },
-          { type: "final/freeze" },
         ] satisfies Command[]) {
           const s = settled();
           run(s, { type: "game1/announce" }, next);

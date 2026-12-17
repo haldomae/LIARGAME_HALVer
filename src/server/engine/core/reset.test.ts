@@ -16,6 +16,7 @@ function playedSession() {
     { type: "game1/setBallots", userIds: ["a"], count: 5 },
     { type: "game3/setOwner", userId: "a" },
     { type: "user/setStatus", userId: "b", status: "eliminated" },
+    { type: "medal/setTradingClosed", closed: true },
     { type: "final/freeze" },
     { type: "flow/setScreen", screen: "game3" },
   );

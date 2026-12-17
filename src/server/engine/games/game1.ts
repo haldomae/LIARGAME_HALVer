@@ -66,6 +66,8 @@ export interface Game1State {
   runoff: { targets: UserId[] } | null;
   /** 決選投票を行った回数 */
   runoffCount: number;
+  /** 決選投票ごとの得票（通常の回戦の results とは分けて持つ）。投票先ID → 票数 */
+  runoffResults: Record<UserId, number>[];
   /** ターン数（開始前に決める。0 は未設定＝上限なし） */
   totalTurns: number;
   /** 部屋の名前（使用教室。部屋0〜2の順） */
@@ -94,7 +96,8 @@ export function createGame1State(): Game1State {
     carry: {},
     turnExtra: {},
     tieMode: "manual",
-    runoffBallots: 1,
+    runoffBallots: 0,
+    runoffResults: [],
     runoff: null,
     runoffCount: 0,
     totalTurns: GAME1_DEFAULT_TURNS,
@@ -110,7 +113,7 @@ function ballotsOf(state: RootState, id: UserId): number {
 /** この回戦に使える票数（基本＋繰り越し＋この回戦だけの譲渡。決選投票では決選投票の票数） */
 function availableOf(state: RootState, id: UserId): number {
   const g = state.game1;
-  if (g.runoff) return g.runoffBallots;
+  if (g.runoff) return g.runoffBallots > 0 ? g.runoffBallots : ballotsOf(state, id);
   return Math.max(0, ballotsOf(state, id) + (g.carry[id] ?? 0) + (g.turnExtra[id] ?? 0));
 }
 
@@ -190,16 +193,20 @@ function rankEntry(state: RootState, id: UserId, winners: ReadonlySet<UserId>): 
     name: state.users[id]?.name ?? id,
     lastTurn: lastTurn(state, id),
     total: total(state, id),
+    runoffVotes: state.game1.runoffResults.reduce((a, r) => a + (r[id] ?? 0), 0),
     winner: winners.has(id),
   };
 }
 
-/** 累計得票の多い順（同数なら作成順）。順位は同数なら同順位（例：1, 2, 2, 4） */
+/**
+ * 累計得票の多い順（累計が同じなら決選投票の得票の多い順、それも同じなら作成順）。
+ * 順位は累計と決選投票の得票がどちらも同じなら同順位（例：1, 2, 2, 4）
+ */
 function ranking(state: RootState, room: Game1RoomNo, winners: ReadonlySet<UserId>): Game1RankEntry[] {
   const sorted = roomMembers(state, room)
     .map((id) => rankEntry(state, id, winners))
-    .sort((a, b) => b.total - a.total);
-  return sorted.map((r) => ({ ...r, rank: sorted.findIndex((x) => x.total === r.total) + 1 }));
+    .sort((a, b) => b.total - a.total || b.runoffVotes - a.runoffVotes);
+  return sorted.map((r) => ({ ...r, rank: sorted.findIndex((x) => x.total === r.total && x.runoffVotes === r.runoffVotes) + 1 }));
 }
 
 /**
@@ -209,12 +216,13 @@ function ranking(state: RootState, room: Game1RoomNo, winners: ReadonlySet<UserI
 function suggestWinners(ranked: Game1RankEntry[], count: number): Pick<Game1AdminRoom, "suggestedWinners" | "tiedAtBoundary" | "tiedSeats"> {
   if (count <= 0) return { suggestedWinners: [], tiedAtBoundary: [], tiedSeats: 0 };
   if (ranked.length <= count) return { suggestedWinners: ranked.map((r) => r.id), tiedAtBoundary: [], tiedSeats: 0 };
-  const boundary = ranked[count - 1]!.total;
-  if (ranked[count]!.total !== boundary) return { suggestedWinners: ranked.slice(0, count).map((r) => r.id), tiedAtBoundary: [], tiedSeats: 0 };
-  const above = ranked.filter((r) => r.total > boundary).map((r) => r.id);
+  // 順位（累計→決選投票の得票）で境界を見る
+  const boundary = ranked[count - 1]!.rank;
+  if (ranked[count]!.rank !== boundary) return { suggestedWinners: ranked.slice(0, count).map((r) => r.id), tiedAtBoundary: [], tiedSeats: 0 };
+  const above = ranked.filter((r) => r.rank < boundary).map((r) => r.id);
   return {
     suggestedWinners: above,
-    tiedAtBoundary: ranked.filter((r) => r.total === boundary).map((r) => r.id),
+    tiedAtBoundary: ranked.filter((r) => r.rank === boundary).map((r) => r.id),
     tiedSeats: count - above.length,
   };
 }
@@ -393,10 +401,10 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
         g.tieMode = cmd.mode;
         return `英雄ゲームの同票のときの扱いを「${cmd.mode === "runoff" ? "決選投票" : "運営が選ぶ"}」に設定${appliesFrom(draft)}`;
       case "game1/setRunoffBallots":
-        if (!Number.isInteger(cmd.count) || cmd.count < 1 || cmd.count > 100) throw new GameError("決選投票の票数は1〜100で指定してください");
+        if (!Number.isInteger(cmd.count) || cmd.count < 0 || cmd.count > 100) throw new GameError("決選投票の票数は0〜100で指定してください（0 は通常の回戦と同じ）");
         if (g.runoff && g.phase === "voting") throw new GameError("決選投票の間は変更できません");
         g.runoffBallots = cmd.count;
-        return `英雄ゲームの決選投票の票数を1人 ${cmd.count} 票に設定`;
+        return `英雄ゲームの決選投票の票数を${cmd.count === 0 ? "通常の回戦と同じ（基本の投票権）" : `1人 ${cmd.count} 票`}に設定`;
       case "game1/startRunoff": {
         if (g.phase !== "result") throw new GameError("決選投票は、投票を締め切った後（結果発表）に始められます");
         if (g.tieMode !== "runoff") throw new GameError("同票のときの扱いが「運営が選ぶ」になっています。決選投票を行う場合は設定を変えてください");
@@ -448,9 +456,13 @@ export const game1: GameModule<Game1Command, Game1PlayerView, Game1ScreenView, G
           const n = currentReceived(draft, id);
           if (n > 0) result[id] = n;
         }
-        g.results.push(result);
         g.phase = "result";
-        if (g.runoff) return `英雄ゲームの決選投票（${g.runoffCount}回目）を締め切り`;
+        // 決選投票の結果は、通常の回戦の結果と分けて記録する
+        if (g.runoff) {
+          g.runoffResults.push(result);
+          return `英雄ゲームの決選投票（${g.runoffCount}回目）を締め切り`;
+        }
+        g.results.push(result);
         // 使わなかった票：繰り越しなら次の回戦に足し、消滅なら捨てる。この回戦だけの譲渡はここで終わる
         const nextCarry: Record<UserId, number> = {};
         let unused = 0;

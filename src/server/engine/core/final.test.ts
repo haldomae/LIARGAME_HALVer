@@ -37,8 +37,10 @@ function endgame(): Session {
   return s;
 }
 
-describe("最終結果（TOP5）", () => {
-  it("有効なメダルの枚数 × 100ポイントで順位を決める。発行者が敗退したメダルは数えない。0点の人は対象外", () => {
+describe("最終結果（総合ランキング・2026-12-17）", () => {
+  const close = (s: Session) => run(s, { type: "medal/setTradingClosed", closed: true });
+
+  it("有効メダルを1枚以上持っている人全員を、有効メダル × 100ポイントの多い順に並べる。同点は同順位", () => {
     const s = endgame();
     expect(admin(s).preview.map((r) => [r.id, r.rank, r.validCount, r.score])).toEqual([
       ["a", 1, 16, 1600],
@@ -50,93 +52,75 @@ describe("最終結果（TOP5）", () => {
     ]);
   });
 
-  it("勝ち残ったゲームによる優先はなく、敗退者も対象（設定で勝ち残りのみにできる）", () => {
+  it("敗退者も対象。有効メダル0枚の人は載せない", () => {
     const s = endgame();
     run(s, { type: "user/setStatus", userId: "a", status: "eliminated" });
-    // a が敗退すると a のメダルは無効になるが、a が持っている他人のメダルは有効
+    // a が敗退すると a 名義のメダルは無効になるが、a が持っている他人名義のメダルは有効
     expect(admin(s).preview[0]).toMatchObject({ id: "b", active: true });
-    expect(admin(s).preview.find((r) => r.id === "a")).toMatchObject({ score: 600, active: false });
-    run(s, { type: "final/setIncludeEliminated", include: false });
-    expect(admin(s).preview.some((r) => r.id === "a")).toBe(false);
+    expect(admin(s).preview.find((r) => r.id === "a")).toMatchObject({ validCount: 6, score: 600, active: false });
+    expect(admin(s).preview.some((r) => r.id === "g")).toBe(false);
   });
 
-  it("最終集計で順位を固定し、その後のメダルの移動では変わらない", () => {
+  it("メダル取引を締め切るまで最終集計できない。集計後は取引を受け付けず、取引の再開もできない", () => {
     const s = endgame();
+    expect(() => run(s, { type: "final/freeze" })).toThrow("先にメダル取引を締め切って");
+    close(s);
+    expect(() => run(s, { type: "medal/trade", a: "a", b: "c", aGives: [{ owner: "a", count: 1 }], bGives: [] })).toThrow("締切後は");
     run(s, { type: "final/freeze" });
-    run(s, { type: "medal/transfer", from: "c", to: "e", owner: "c", count: 10 });
+    expect(() => run(s, { type: "medal/trade", a: "a", b: "c", aGives: [{ owner: "a", count: 1 }], bGives: [] })).toThrow("最終ランキングを確定した後は");
+    expect(() => run(s, { type: "medal/setTradingClosed", closed: false })).toThrow("最終集計の後は取引を再開できません");
+    // 例外の修正は反映できるが、固定した順位は変わらない（再集計は、集計を取り消してからやり直す）
+    run(s, { type: "medal/trade", a: "c", b: "e", aGives: [{ owner: "c", count: 10 }], bGives: [], exception: true });
     expect(admin(s).frozen!.find((r) => r.id === "e")?.score).toBe(700);
-    expect(() => run(s, { type: "final/freeze" })).toThrow("すでに最終集計");
-    expect(() => run(s, { type: "final/setIncludeEliminated", include: false })).toThrow("最終集計の後");
+    run(s, { type: "final/unfreeze" }, { type: "final/freeze" });
+    expect(admin(s).frozen!.find((r) => r.id === "e")?.score).toBe(1700);
   });
 
-  it("発表前は、参加者・中継画面に順位を送らない", () => {
+  it("公開するまで、参加者・中継画面に順位を送らない。公開すると全員分と総合1位（CHAMPION）を送る", () => {
     const s = endgame();
+    close(s);
     run(s, { type: "final/freeze" });
     for (const v of [screenFinal(s), playerFinal(s, "a")]) {
-      expect(v).toMatchObject({ frozen: true, revealed: [], nextRank: 5, done: false });
+      expect(v).toMatchObject({ frozen: true, published: false, standings: [], champions: [] });
       expect(JSON.stringify(v)).not.toContain("名前a");
     }
-    expect(playerFinal(s, "a").myAward).toBeNull();
+    run(s, { type: "final/publish" });
+    expect(screenFinal(s).standings).toHaveLength(6);
+    expect(screenFinal(s).champions.map((r) => r.id)).toEqual(["a"]);
+    expect(playerFinal(s, "c").myStanding?.rank).toBe(3);
+    expect(playerFinal(s, "g").myStanding).toBeNull();
+    run(s, { type: "final/unpublish" });
+    expect(screenFinal(s).standings).toEqual([]);
   });
 
-  it("5位から1位に向けて1つずつ発表する。同順位は一緒に発表する", () => {
-    const s = endgame();
-    run(s, { type: "final/freeze" }, { type: "final/revealNext" });
-    expect(screenFinal(s).revealed.map((r) => r.id)).toEqual(["e"]);
-    run(s, { type: "final/revealNext" });
-    expect(screenFinal(s).revealed.map((r) => [r.id, r.rank])).toEqual([
-      ["e", 5],
-      ["c", 3],
-      ["d", 3],
-    ]);
-    expect(playerFinal(s, "c").myAward?.rank).toBe(3);
-    expect(playerFinal(s, "a").myAward).toBeNull();
-    run(s, { type: "final/revealNext" }, { type: "final/revealNext" });
-    expect(screenFinal(s)).toMatchObject({ done: true, nextRank: null });
-    expect(playerFinal(s, "a").myAward?.rank).toBe(1);
-    expect(() => run(s, { type: "final/revealNext" })).toThrow("すべての順位を発表済み");
-    run(s, { type: "final/revealReset" });
-    expect(screenFinal(s).revealed).toEqual([]);
-  });
-
-  it("表彰枠を超える同点は、抽選の結果を入力するまで発表できない", () => {
-    // a〜f がすべて10枚 → 6人が1位の同点で、枠は5人
-    const s = sessionWithUsers(["a", "b", "c", "d", "e", "f"], 10);
-    run(s, { type: "flow/setScreen", screen: "final" }, { type: "final/freeze" });
-    expect(admin(s).tie).toMatchObject({ seats: 5, resolved: null });
-    expect(admin(s).tie!.candidates).toHaveLength(6);
-    expect(() => run(s, { type: "final/revealNext" })).toThrow("抽選の結果を入力");
-    expect(() => run(s, { type: "final/setTieBreak", userIds: ["a", "b"] })).toThrow("ちょうど 5 人");
-    run(s, { type: "final/setTieBreak", userIds: ["a", "b", "c", "d", "f"] });
-    expect(admin(s).awardees.map((r) => r.id)).toEqual(["a", "b", "c", "d", "f"]);
-    run(s, { type: "final/revealNext" });
-    expect(screenFinal(s).revealed).toHaveLength(5);
-    expect(screenFinal(s).done).toBe(true);
-  });
-
-  it("5人に満たなくてもよい（0点の人は表彰しない）", () => {
+  it("1位が同点なら同率1位として全員を出す（抽選はしない）", () => {
     const s = sessionWithUsers(["a", "b", "c"], 10);
-    run(s, { type: "user/setStatus", userId: "c", status: "eliminated" }, { type: "final/freeze" });
-    expect(admin(s).awardees.map((r) => r.id)).toEqual(["a", "b"]);
+    run(s, { type: "flow/setScreen", screen: "final" }, { type: "medal/setTradingClosed", closed: true }, { type: "final/freeze" }, { type: "final/publish" });
+    expect(screenFinal(s).champions.map((r) => [r.id, r.rank])).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 1],
+    ]);
   });
 
-  it("集計を取り消すと、発表もすべて取り消す。集計に入っている人は削除できない", () => {
+  it("少数決の最終勝者は総合優勝と別に出す", () => {
     const s = endgame();
-    run(s, { type: "final/freeze" }, { type: "final/revealNext" });
+    run(s, { type: "game3/settle", survivors: ["e"] });
+    expect(screenFinal(s).lastSurvivors).toEqual(["名前e"]);
+  });
+
+  it("集計に入っている人は削除できない。操作は管理者のみ", () => {
+    const s = endgame();
+    close(s);
+    run(s, { type: "final/freeze" });
     expect(() => run(s, { type: "user/delete", userId: "e" })).toThrow("最終集計の順位表");
-    run(s, { type: "final/unfreeze" });
-    expect(screenFinal(s)).toMatchObject({ frozen: false, revealed: [] });
+    expect(() => s.dispatch(player("a"), { type: "final/publish" })).toThrow("管理者のみ");
   });
 
-  it("操作は管理者のみ", () => {
-    const s = endgame();
-    expect(() => s.dispatch(player("a"), { type: "final/freeze" })).toThrow("管理者のみ");
-  });
-
-  it("古い形（勝者を選ぶ方式）の保存データも読める", () => {
+  it("以前の形（TOP5方式）の保存データは、集計を取り消した状態で読み込む", () => {
     const saved = JSON.parse(JSON.stringify(endgame().state));
-    saved.final = { winners: ["a"], announced: true };
+    saved.final = { includeEliminated: true, frozen: [], frozenAt: 1, tieBreak: null, revealed: 2 };
     const state = normalizeState(saved);
-    expect(state.final).toMatchObject({ includeEliminated: true, frozen: null, revealed: 0 });
+    expect(state.final).toEqual({ frozen: null, frozenAt: null, published: false });
   });
 });

@@ -19,6 +19,8 @@ export interface MedalState {
   /** 取引・消費の記録（古い順。上限を超えたら古いものから消す） */
   trades: MedalTradeRecord[];
   nextTradeId: number;
+  /** メダル取引を締め切ったか（最終集計の前に締め切る。締切後・集計後の取引は例外としてだけ反映できる） */
+  tradingClosed: boolean;
 }
 
 /** ログイン用の情報（管理画面にだけ送る。参加者・中継画面・操作ログには出さない） */
@@ -61,7 +63,7 @@ export function createInitialState(): RootState {
     users: {},
     userOrder: [],
     // 初期メダルは1人100枚（2026-12-15 決定。管理画面で変更できる）
-    medals: { initialCount: 100, holdings: {}, published: null, trades: [], nextTradeId: 1 },
+    medals: { initialCount: 100, holdings: {}, published: null, trades: [], nextTradeId: 1, tradingClosed: false },
     auth: { credentials: {} },
     scoring: structuredClone(DEFAULT_SCORING),
     display: { money: { ...DEFAULT_MONEY_FORMAT } },
@@ -138,8 +140,9 @@ export function normalizeState(saved: unknown): RootState {
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
-    // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
-    final: { ...init.final, ...s.final },
+    // 最終結果は総合ランキング方式（2026-12-17）。以前の TOP5 方式の項目（段階ごとの発表・抽選・敗退者を含めるか）は読み捨て、
+    // 以前の集計は取り消した状態にする（集計し直してもらう）
+    final: init.final,
   };
 }
 

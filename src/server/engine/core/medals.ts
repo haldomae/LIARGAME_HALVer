@@ -69,14 +69,23 @@ function move(draft: RootState, from: UserId, to: UserId, owner: UserId, count: 
 const MAX_TRADES = 1000;
 const MAX_NOTE = 100;
 
-/** 密輸ゲームの進行中か（メダルの取引は原則禁止） */
+/** 今メダルの取引を受け付けていない理由（受け付けているなら null） */
+export function tradingRestriction(state: RootState): string | null {
+  if (state.final.frozen) return "最終ランキングを確定した後は";
+  if (state.medals.tradingClosed) return "メダル取引の締切後は";
+  if (state.game2.phase === "playing") return "密輸ゲームの進行中は";
+  return null;
+}
+
+/** 密輸ゲームの進行中・取引の締切後など、取引を原則受け付けないときか */
 export function tradingRestricted(state: RootState): boolean {
-  return state.game2.phase === "playing";
+  return tradingRestriction(state) !== null;
 }
 
 function assertTradingAllowed(state: RootState, exception: unknown): void {
-  if (tradingRestricted(state) && exception !== true) {
-    throw new GameError("密輸ゲームの進行中は、メダルの取引を受け付けていません（運営の判断で反映する場合は「例外として反映」を選んでください）");
+  const r = tradingRestriction(state);
+  if (r && exception !== true) {
+    throw new GameError(`${r}、メダルの取引を受け付けていません（運営の判断で反映する場合は「例外として反映」を選んでください）`);
   }
 }
 
@@ -163,6 +172,13 @@ export function handleMedalCommand(draft: RootState, actor: Actor, cmd: MedalCom
       const rec = pushRecord(draft, actor, { kind: "consume", a: cmd.holder, b: null, aGives: items, bGives: [], note, exception, revertOf: null });
       return `${exception ? "【例外】" : ""}消費 #${rec.id}　${userName(draft, cmd.holder)}：${itemsText(draft, items)}${note ? `（${note}）` : ""}`;
     }
+    case "medal/setTradingClosed": {
+      if (typeof cmd.closed !== "boolean") throw new GameError("設定の内容を読み取れませんでした");
+      if (draft.medals.tradingClosed === cmd.closed) throw new GameError(cmd.closed ? "すでに締め切っています" : "まだ締め切っていません");
+      if (!cmd.closed && draft.final.frozen) throw new GameError("最終集計の後は取引を再開できません。再集計する場合は、先に最終集計を取り消してください");
+      draft.medals.tradingClosed = cmd.closed;
+      return cmd.closed ? "メダル取引を締め切り（以降の取引は例外としてだけ反映）" : "メダル取引の締切を取り消し（取引を再開）";
+    }
     case "medal/revertTrade": {
       const rec = draft.medals.trades.find((t) => t.id === cmd.id);
       if (!rec) throw new GameError(`記録 #${cmd.id} が見つかりません`);
@@ -207,7 +223,8 @@ export function handleMedalCommand(draft: RootState, actor: Actor, cmd: MedalCom
     }
     case "medal/publishRanking": {
       // 公開した時点の順位を保存する。その後のメダルの移動（秘密取引など）は、次に公開するまで中継画面に出ない
-      const rows = rankUsers(draft, { includeEliminated: draft.final.includeEliminated, minScore: 1 });
+      // 載せる人は最終ランキングと同じ（有効メダルを1枚以上持っている人。敗退者も含む）
+      const rows = rankUsers(draft, { includeEliminated: true }).filter((r) => r.validCount >= 1);
       draft.medals.published = {
         at: Date.now(),
         entries: rows.map((r) => ({ userId: r.id, name: r.name, rank: r.rank, validCount: r.validCount, score: r.score })),
