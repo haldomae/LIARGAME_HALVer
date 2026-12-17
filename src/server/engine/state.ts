@@ -133,6 +133,8 @@ export function normalizeState(saved: unknown): RootState {
     game3: {
       ...init.game3,
       ...withoutKey(s.game3, "totalTurns"),
+      // 再投票の回数の項目がなかった頃は、再投票中なら1回使ったことにする
+      revotesUsed: s.game3?.revotesUsed ?? (s.game3?.revote ? 1 : 0),
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },

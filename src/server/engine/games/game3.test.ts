@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Game3Answer, Game3PlayerView, Game3ScreenView } from "../../../shared/games/game3";
 import type { Session } from "../session";
 import { player, run, sessionWithUsers } from "../testing";
-import { buildPlayerView, buildScreenView } from "../views";
+import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
 /** o をオーナーにして、ターン1の質問を入れて投票中にする */
 function votingSession(ids = ["o", "a", "b", "c", "d"]): Session {
@@ -255,14 +255,14 @@ describe("少数決：再投票と終了", () => {
     answer(s, "a", "yes");
     run(s, { type: "game3/close" }, { type: "game3/reveal" });
     expect(s.state.game3.results.at(-1)).toMatchObject({ turn: 1, revote: true, majority: null, eliminated: [] });
-    expect(() => run(s, { type: "game3/revote" })).toThrow("1回まで");
+    expect(() => run(s, { type: "game3/revote" })).toThrow("1 回まで");
     run(s, { type: "game3/startTurn" });
     expect(s.state.game3).toMatchObject({ turn: 2, revote: false });
   });
   it("有効なターンや、発表前は再投票できない", () => {
     const s = votingSession();
     expect(() => run(s, { type: "game3/revote" })).toThrow("結果の発表後");
-    answer(s, "a", "yes");
+    for (const id of ["o", "a", "d"]) answer(s, id, "yes");
     answer(s, "b", "no");
     answer(s, "c", "no");
     run(s, { type: "game3/close" }, { type: "game3/reveal" });
@@ -286,5 +286,79 @@ describe("少数決：再投票と終了", () => {
     run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/settle", survivors: [] });
     expect(screenGame(s).survivorNames).toEqual([]);
     expect(s.state.userOrder.every((id) => s.state.users[id]?.status === "eliminated")).toBe(true);
+  });
+
+  describe("2026-12-17 の変更", () => {
+    it("オーナーが送った質問は運営の確認待ちになり、承認（投票の開始）まで他の人に送らない", () => {
+      const s = sessionWithUsers(["o", "a"]);
+      run(s, { type: "flow/setScreen", screen: "game3" }, { type: "game3/setOwner", userId: "o" }, { type: "game3/startTurn" });
+      s.dispatch(player("o"), { type: "game3/setQuestion", text: "犬派？" });
+      expect(playerGame(s, "o").questionPending).toBe(true);
+      expect(buildAdminView(s, new Set()).game3.questionSubmitted).toBe(true);
+      expect(JSON.stringify(buildPlayerView(s.state, "a"))).not.toContain("犬派");
+      expect(JSON.stringify(buildScreenView(s.state))).not.toContain("犬派");
+      run(s, { type: "game3/setQuestion", text: "猫派ですか？" }, { type: "game3/openVoting" });
+      expect(screenGame(s).question).toBe("猫派ですか？");
+    });
+
+    it("勝ち残りが0人になる結果は無効になり、誰も敗退しない", () => {
+      const s = votingSession(["o", "a", "b"]);
+      run(s, { type: "user/setStatus", userId: "b", status: "eliminated" });
+      // 勝ち残り（o, a）は2人とも多数派、敗退者 b だけが少数派
+      answer(s, "o", "yes");
+      answer(s, "a", "yes");
+      answer(s, "b", "no");
+      expect(buildAdminView(s, new Set()).game3.preview).toBeNull();
+      run(s, { type: "game3/close" });
+      expect(buildAdminView(s, new Set()).game3.preview).toMatchObject({ majority: null, voidReason: "勝ち残りが0人", eliminatedIds: [] });
+      run(s, { type: "game3/reveal" });
+      expect([s.state.users.o?.status, s.state.users.a?.status]).toEqual(["active", "active"]);
+      expect(s.data.logs.at(-1)?.summary).toContain("勝ち残りが0人のため無効");
+      expect(buildAdminView(s, new Set()).game3.canRevote).toBe(true);
+    });
+
+    it("再投票の回数は運営が変えられる", () => {
+      const s = votingSession(["o", "a", "b", "c"]);
+      run(s, { type: "game3/setMaxRevotes", count: 2 }, { type: "game3/close" }, { type: "game3/reveal" });
+      run(s, { type: "game3/revote" }, { type: "game3/close" }, { type: "game3/reveal" });
+      run(s, { type: "game3/revote" }, { type: "game3/close" }, { type: "game3/reveal" });
+      expect(() => run(s, { type: "game3/revote" })).toThrow("2 回まで");
+      expect(() => s.dispatch(player("o"), { type: "game3/setMaxRevotes", count: 5 })).toThrow("管理者のみ");
+    });
+
+    it("最後の1人が決まると自動で終了し、新しいターンは始められない", () => {
+      const s = votingSession(["o", "a", "b"]);
+      answer(s, "o", "yes");
+      answer(s, "a", "no");
+      answer(s, "b", "no");
+      run(s, { type: "game3/close" }, { type: "game3/reveal" });
+      expect(s.state.game3).toMatchObject({ phase: "finished", settled: true, survivors: ["o"] });
+      expect(playerGame(s, "a").survivorNames).toEqual(["名前o"]);
+      expect(() => run(s, { type: "game3/startTurn" })).toThrow("終了しています");
+    });
+
+    it("途中退室中の人は投票できず、投票しなくても敗退しない", () => {
+      const s = votingSession(["o", "a", "b", "c"]);
+      run(s, { type: "user/setLeft", userId: "c", left: true });
+      expect(playerGame(s, "c")).toMatchObject({ excluded: true, mustAnswer: false });
+      expect(() => answer(s, "c", "yes")).toThrow("途中退室中");
+      answer(s, "o", "yes");
+      answer(s, "a", "no");
+      answer(s, "b", "no");
+      expect(playerGame(s, "o").progress).toMatchObject({ answered: 3, total: 3 });
+      run(s, { type: "game3/close" }, { type: "game3/reveal" });
+      expect(s.state.users.c?.status).toBe("active");
+      // 勝ち残りが2人（o と退室中の c）なので、自動では終了しない
+      expect(s.state.game3.phase).toBe("result");
+    });
+
+    it("ランダムなオーナーは、勝ち残りで在室している人から選ぶ", () => {
+      const s = sessionWithUsers(["a", "b", "c"]);
+      run(s, { type: "user/setStatus", userId: "a", status: "eliminated" }, { type: "user/setLeft", userId: "b", left: true });
+      for (let i = 0; i < 5; i++) {
+        run(s, { type: "game3/setOwner", userId: null }, { type: "game3/randomOwner" });
+        expect(s.state.game3.ownerId).toBe("c");
+      }
+    });
   });
 });
