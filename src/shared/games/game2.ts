@@ -30,6 +30,10 @@ export type Game2Command =
   | { type: "game2/recordBattle"; battle: Game2BattleInput }
   /** ターン数を設定する（1以上。開始前に決める）。1ターン＝両チームが1回ずつ密輸する。未設定では対戦を記録できず、各チームはターン数を超えて密輸できない */
   | { type: "game2/setTotalTurns"; count: number }
+  /** 1チームの人数の目安を設定する（自動の振り分けと人数の確認に使う。0 は全員を半分ずつ） */
+  | { type: "game2/setTeamSize"; count: number }
+  /** 延長戦を追加する（両チームが設定した回数を終え、同点のときなど。各チーム1回ずつ増える） */
+  | { type: "game2/addOvertime" }
   | { type: "game2/setPhase"; phase: Game2Phase }
   /** 勝利グループを確定し、負けたグループを敗退にする */
   | { type: "game2/settle"; winner: Game2GroupNo };
@@ -124,6 +128,12 @@ export interface Game2PersonStats {
 export interface Game2BattleProgress {
   /** ターン数（0 は未設定）。1ターン＝両チームが1回ずつ密輸する */
   totalTurns: number;
+  /** 全体の回戦数（＝ターン数×2。例：全24回戦） */
+  totalBattles: number;
+  /** 次に記録する対戦が、全体で何回戦目か（すべて終わっていれば totalBattles） */
+  nextBattle: number;
+  /** 延長戦として追加したターン数 */
+  overtime: number;
   /** 今のターン（両チームの密輸の回数の多いほう。対戦の前は 0） */
   turn: number;
   /** 1回の密輸の上限（円） */
@@ -141,6 +151,8 @@ export interface Game2GroupView {
   name: string;
   cash: number;
   smuggled: number;
+  /** 最終資金（所持金＋密輸額）。勝敗はこの金額で比べる */
+  total: number;
   members: Game2Member[];
 }
 
@@ -177,6 +189,14 @@ export interface Game2AdminView {
   rules: Game2Rules;
   /** 個人の記録（グループに入っている人。役割をまだ担当していない人も含む） */
   people: Game2PersonStats[];
+  /** 1チームの人数の目安（0 は全員を半分ずつ） */
+  teamSize: number;
+  /** どちらのグループにも入っていない勝ち残りの人（途中退室を除く） */
+  unassigned: UserId[];
+  /** グループに入っている敗退者・途中退室者（対戦に出られない人） */
+  inactiveMembers: UserId[];
+  /** 最終資金（所持金＋密輸額）が多いグループ。同点・対戦前は null */
+  leader: Game2GroupNo | null;
 }
 
 /**
