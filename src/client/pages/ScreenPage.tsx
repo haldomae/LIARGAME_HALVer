@@ -324,7 +324,8 @@ function BcWaiting({ view, clockOffset }: { view: ScreenView; clockOffset: numbe
   const room = monitorRoom();
   const notice = view.notice;
   return (
-    <div className="bc-waiting">
+    // 右側に出すもの（ランキング・直近の結果）がないときは、HGT のマークと案内を画面の中央に出す
+    <div className={`bc-waiting ${panels.length === 0 ? "is-single" : ""}`}>
       <div className="bc-waiting-main">
         {room !== null && <p className="bc-waiting-room">{ROOM_LABELS[room]}</p>}
         {notice ? (
