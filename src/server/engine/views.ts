@@ -114,6 +114,8 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
       ...state.users[id]!,
       online: online.has(id),
       validMedalCount: validMedalCount(state, id),
+      invalidMedalCount: medalEntries(state, id).filter((m) => !m.valid).reduce((a, m) => a + m.count, 0),
+      password: state.auth.credentials[id]?.password ?? null,
     })),
     medals: state.medals,
     game1: game1.adminView(state),

@@ -16,6 +16,11 @@ export interface User {
   status: UserStatus;
   /** どこで敗退したか。manual は管理者の手動操作 */
   eliminatedIn: GameId | "manual" | null;
+  /**
+   * 途中退室（運営が設定する。通信が切れただけでは変えない）。
+   * 退室した人は自動の振り分け・少数決の投票の対象外。勝ち残りの扱い（敗退など）は運営が明示的に処理する
+   */
+  left: boolean;
 }
 
 /** 接続している相手の役割（参加者の観戦モード spectator は 2026-12-15 に廃止） */

@@ -1,7 +1,7 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
-import type { NoticeView, PublishedRanking, TimerView } from "../../shared/views";
+import type { MedalTradeRecord, NoticeView, PublishedRanking, TimerView } from "../../shared/views";
 import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
 import { DEFAULT_MONEY_FORMAT, type MoneyFormat } from "../../shared/money";
 import { createFinalState, type FinalState } from "./core/final";
@@ -16,6 +16,18 @@ export interface MedalState {
   holdings: Record<UserId, Record<UserId, number>>;
   /** 管理者が公開した時点のメダルランキング（中継画面にはこれだけを出す）。未公開なら null */
   published: PublishedRanking | null;
+  /** 取引・消費の記録（古い順。上限を超えたら古いものから消す） */
+  trades: MedalTradeRecord[];
+  nextTradeId: number;
+}
+
+/** ログイン用の情報（管理画面にだけ送る。参加者・中継画面・操作ログには出さない） */
+export interface AuthState {
+  /**
+   * 参加者ID → パスワードと版。版はパスワードの再発行・ログインの無効化で上がり、
+   * 古い版で発行したログイン（セッション）は使えなくなる
+   */
+  credentials: Record<UserId, { password: string; version: number }>;
 }
 
 export interface RootState {
@@ -25,6 +37,7 @@ export interface RootState {
   /** 表示順（作成順） */
   userOrder: UserId[];
   medals: MedalState;
+  auth: AuthState;
   /** 得点のルール（有効メダル枚数制／ポイント制） */
   scoring: ScoringSettings;
   /** 表示の設定（金額の単位・区切り方） */
@@ -48,7 +61,8 @@ export function createInitialState(): RootState {
     users: {},
     userOrder: [],
     // 初期メダルは1人100枚（2026-12-15 決定。管理画面で変更できる）
-    medals: { initialCount: 100, holdings: {}, published: null },
+    medals: { initialCount: 100, holdings: {}, published: null, trades: [], nextTradeId: 1 },
+    auth: { credentials: {} },
     scoring: structuredClone(DEFAULT_SCORING),
     display: { money: { ...DEFAULT_MONEY_FORMAT } },
     timer: null,
@@ -99,6 +113,9 @@ export function normalizeState(saved: unknown): RootState {
     ...init,
     ...s,
     medals: { ...init.medals, ...s.medals },
+    auth: { credentials: { ...s.auth?.credentials } },
+    // 途中退室（left）がなかった頃のデータは、全員在室
+    users: Object.fromEntries(Object.entries(s.users ?? {}).map(([id, u]) => [id, { ...u, left: u.left ?? false }])),
     display: { money: { ...init.display.money, ...s.display?.money } },
     scoring: { ...init.scoring, ...withoutKey(s.scoring, "missionPoints"), grades: { ...init.scoring.grades, ...s.scoring?.grades }, bonus: { ...init.scoring.bonus, ...s.scoring?.bonus } },
     rules: migrateRules({ ...init.rules, ...s.rules }),

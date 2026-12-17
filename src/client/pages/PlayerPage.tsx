@@ -6,6 +6,7 @@ import { GRADE_LABELS } from "../../shared/scoring";
 import { setMoneyFormat } from "../../shared/money";
 import type { MedalEntry, PlayerView } from "../../shared/views";
 import { useGameConnection } from "../lib/connection";
+import type { LoginResponse } from "../../shared/protocol";
 import { load, save } from "../lib/storage";
 import { FinalScreen } from "../player/FinalScreen";
 import { BottomDock, Notice, NoirModal, NoirShell, TopBar } from "../player/components";
@@ -17,11 +18,19 @@ import { MedalCoin, type CoinTone } from "../player/MedalCoin";
 import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
 
-const ID_KEY = "liargame.playerId";
+/** ログインで受け取ったトークン（パスワードそのものは保存しない） */
+const TOKEN_KEY = "liargame.session";
+/** 以前の方式（参加者IDだけでログイン）で保存していた値。読み込み時に消す */
+const OLD_ID_KEY = "liargame.playerId";
 
 export function PlayerPage() {
-  const [userId, setUserId] = useState<string | null>(() => load(ID_KEY));
-  const conn = useGameConnection<PlayerView>(userId ? { role: "player", id: userId } : null);
+  const [token, setToken] = useState<string | null>(() => {
+    save(OLD_ID_KEY, null);
+    return load(TOKEN_KEY);
+  });
+  const conn = useGameConnection<PlayerView>(token ? { role: "player", token } : null);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [panel, setPanel] = useState<"medals" | "rules" | null>(null);
   const closePanel = useCallback(() => setPanel(null), []);
   useSafeAreaViewport();
@@ -32,19 +41,32 @@ export function PlayerPage() {
   const flash = useEliminationFlash(view ? view.me.status : null);
 
   const logout = () => {
-    save(ID_KEY, null);
-    setUserId(null);
+    if (token) void fetch("/api/logout", { method: "POST", body: JSON.stringify({ token }) }).catch(() => undefined);
+    save(TOKEN_KEY, null);
+    setToken(null);
     setPanel(null);
   };
 
-  if (!userId || conn.rejected) {
-    const error = conn.rejected === "unknown_user" ? "このIDは登録されていません" : conn.rejected === "deleted" ? "アカウントが削除されました" : null;
+  if (!token || conn.rejected) {
+    const error =
+      loginError ??
+      (conn.rejected === "deleted"
+        ? "アカウントが削除されました。運営に確認してください"
+        : conn.rejected === "bad_session"
+          ? "ログインの有効期限が切れました。もう一度パスワードを入力してください"
+          : null);
     return (
       <LoginScreen
         error={error}
-        onSubmit={(id) => {
-          save(ID_KEY, id);
-          setUserId(id);
+        busy={loggingIn}
+        onSubmit={async (password) => {
+          setLoggingIn(true);
+          setLoginError(null);
+          const result = await login(password);
+          setLoggingIn(false);
+          if (!result.ok) return setLoginError(result.error);
+          save(TOKEN_KEY, result.token);
+          setToken(result.token);
         }}
       />
     );
@@ -257,4 +279,15 @@ function useSafeAreaViewport(): void {
       meta.content = before;
     };
   }, []);
+}
+
+/** パスワードでログインし、トークンを受け取る */
+async function login(password: string): Promise<LoginResponse> {
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+    const body = (await res.json()) as LoginResponse;
+    return body && typeof body === "object" ? body : { ok: false, error: "ログインできませんでした" };
+  } catch {
+    return { ok: false, error: "通信できませんでした。電波の良い場所で、もう一度お試しください" };
+  }
 }
