@@ -38,7 +38,7 @@ export function PlayerPage() {
   // 金額の表示形式（管理画面の設定）。描画の前に切り替える
   setMoneyFormat(view?.money);
   const eliminated = view?.me.status === "eliminated";
-  const flash = useEliminationFlash(view ? view.me.status : null);
+  const flash = useEliminationFlash(view ? view.me : null);
 
   const logout = () => {
     if (token) void fetch("/api/logout", { method: "POST", body: JSON.stringify({ token }) }).catch(() => undefined);
@@ -177,19 +177,29 @@ export function PlayerPage() {
  * 敗退に変わった瞬間だけ true になる（数秒の演出用）。最初の表示（すでに敗退している）では出さない。
  * 運営が敗退を取り消せば status が active に戻り、通常の画面に戻る
  */
-function useEliminationFlash(status: PlayerView["me"]["status"] | null): boolean {
-  const prev = useRef(status);
+/**
+ * 敗退の演出を、1回の敗退につき1回だけ出す（再読み込み・再接続では繰り返さない）。
+ * 画面を閉じている間に敗退が確定した場合も、次に開いたときに1回だけ出す。
+ * どの敗退を見たかは端末に保存する（運営が取り消して、また敗退したときは、もう一度出す）
+ */
+function useEliminationFlash(me: PlayerView["me"] | null): boolean {
   const [flash, setFlash] = useState(false);
+  const key = me ? `liargame.elimSeen.${me.id}` : null;
+  const mark = me?.status === "eliminated" ? `${me.eliminatedIn ?? "manual"}` : null;
   useEffect(() => {
-    const before = prev.current;
-    prev.current = status;
-    if (before === "active" && status === "eliminated") {
-      setFlash(true);
-      const t = setTimeout(() => setFlash(false), 2600);
-      return () => clearTimeout(t);
+    if (!key) return;
+    if (mark === null) {
+      // 勝ち残りに戻ったら、次の敗退でまた演出を出せるようにする
+      save(key, null);
+      setFlash(false);
+      return;
     }
-    if (status !== "eliminated") setFlash(false);
-  }, [status]);
+    if (load(key) === mark) return;
+    save(key, mark);
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 2600);
+    return () => clearTimeout(t);
+  }, [key, mark]);
   return flash;
 }
 

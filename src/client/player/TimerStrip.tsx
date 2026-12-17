@@ -10,6 +10,7 @@ export function TimerStrip({ timer, clockOffset }: { timer: TimerView; clockOffs
       <span className="nr-timer-label">{timer.label}</span>
       <span className="nr-timer-value">{formatRemaining(remaining)}</span>
       {paused && <span className="nr-timer-note">一時停止中</span>}
+      {!paused && remaining === 0 && <span className="nr-timer-note">時間です（運営の案内をお待ちください）</span>}
     </div>
   );
 }

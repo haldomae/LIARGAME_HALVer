@@ -234,6 +234,7 @@ function BcTimer({ timer, clockOffset, large }: { timer: TimerView; clockOffset:
       <span className="bc-timer-label">{timer.label}</span>
       <span className="bc-timer-value">{formatRemaining(remaining)}</span>
       {timer.endsAt === null && <span className="bc-timer-label">一時停止中</span>}
+      {timer.endsAt !== null && remaining === 0 && <span className="bc-timer-label">時間です</span>}
     </span>
   );
 }
@@ -737,8 +738,8 @@ function BcEliminatedNames({ names }: { names: string[] }) {
 
 // ---------- 最終結果 ----------
 
-/** 1ページに出す人数（2列×10行）。収まらないときは自動でページを送る */
-const FINAL_PAGE_SIZE = 20;
+/** 1ページに出す人数（2列×6行）。収まらないときは自動でページを送る */
+const FINAL_PAGE_SIZE = 12;
 const FINAL_PAGE_MS = 8000;
 
 /**

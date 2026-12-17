@@ -140,9 +140,9 @@ export function normalizeState(saved: unknown): RootState {
       // 「確定したか」の項目がなかった頃は、勝ち残りがいれば確定済み
       settled: s.game3?.settled ?? (s.game3?.phase === "finished" && (s.game3?.survivors?.length ?? 0) > 0),
     },
-    // 最終結果は総合ランキング方式（2026-12-17）。以前の TOP5 方式の項目（段階ごとの発表・抽選・敗退者を含めるか）は読み捨て、
-    // 以前の集計は取り消した状態にする（集計し直してもらう）
-    final: init.final,
+    // 最終結果は総合ランキング方式（2026-12-17）。以前の TOP5 方式で保存したデータ（published がない）だけを読み捨て、
+    // 集計は取り消した状態にする（集計し直してもらう）。今の形のデータはそのまま残す
+    final: s.final && "published" in s.final ? { frozen: s.final.frozen ?? null, frozenAt: s.final.frozenAt ?? null, published: !!s.final.published } : init.final,
   };
 }
 

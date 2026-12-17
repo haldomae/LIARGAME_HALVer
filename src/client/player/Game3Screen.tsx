@@ -51,14 +51,15 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
       {game.revote && game.phase === "voting" && <p className="nr-hint">前回が無効だったため、同じ質問で再投票します（ターン数には数えません）</p>}
 
       {game.phase === "setup" && <Notice title="まもなく始まります" />}
+      {game.excluded && game.phase !== "finished" && <Notice title="途中退室中のため、投票の対象外です" sub="戻ったら運営に声をかけてください" />}
 
       {game.phase === "question" &&
         (game.isOwner ? (
           <FramedCard label={`質問 ${pad2(game.turn)}`} ornament={false}>
-            <p className="nr-text">Yes / No で答えられる質問を入力してください。</p>
+            <p className="nr-text">YES / NO で答えられる質問を入力して、運営に送ってください。運営が確認してから投票が始まります。</p>
             <textarea className="nr-textarea" rows={4} value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="質問" />
-            <GoldButton onClick={() => send({ type: "game3/setQuestion", text: question })}>この質問にする</GoldButton>
-            {game.question && <p className="nr-text nr-dim">設定中の質問：「{game.question}」</p>}
+            <GoldButton onClick={() => send({ type: "game3/setQuestion", text: question })}>{game.questionPending ? "送り直す" : "運営に送る"}</GoldButton>
+            {game.questionPending && game.question && <p className="nr-text nr-dim">運営が確認しています：「{game.question}」</p>}
           </FramedCard>
         ) : (
           <Notice title="オーナーが質問を考えています…" />

@@ -668,3 +668,9 @@ body:has(.noir.is-out) { background: #0b0b0c; }
 @media (prefers-reduced-motion: reduce) {
   .noir .nr-out-flash { animation: none; }
 }
+
+/* 英雄ゲーム：3教室のランキングの切り替え（2026-12-17） */
+.noir .nr-room-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
+.noir .nr-room-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: var(--space-2); border: var(--rule-faint); background: transparent; color: var(--ivory-dim); font: inherit; font-size: 14px; letter-spacing: .06em; cursor: pointer; }
+.noir .nr-room-tab small { font-size: 10px; color: var(--gold); }
+.noir .nr-room-tab.is-current { border-color: var(--gold); color: var(--ivory); background: rgba(185, 160, 106, .08); }

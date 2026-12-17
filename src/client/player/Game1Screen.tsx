@@ -175,7 +175,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
             </div>
           )}
 
-          <Ranking ranking={game.ranking} meId={me.id} phase={game.phase} />
+          <RoomRankings game={game} meId={me.id} />
         </>
       )}
     </div>
@@ -198,6 +198,27 @@ function Game1Action({ game, remaining }: { game: Game1PlayerView; remaining: nu
   if (game.phase === "setup") return <ActionCard tone="wait" title="まもなく投票が始まります" />;
   if (game.phase === "result") return <ActionCard tone="wait" title="このターンの投票は締め切りました" sub="次のターンをお待ちください" />;
   return null;
+}
+
+/** 3教室の公開済みランキング（自分の教室を最初に開く）。締め切った回戦までの結果だけが届く */
+function RoomRankings({ game, meId }: { game: Game1PlayerView; meId: string }) {
+  const [room, setRoom] = useState<number>(game.myRoom ?? 0);
+  const rooms = game.rooms.length ? game.rooms : [];
+  const current = rooms.find((r) => r.no === room) ?? rooms[0];
+  if (!current) return <Ranking ranking={game.ranking} meId={meId} phase={game.phase} />;
+  return (
+    <>
+      <div className="nr-room-tabs" role="tablist" aria-label="教室">
+        {rooms.map((r) => (
+          <button key={r.no} type="button" role="tab" aria-selected={r.no === current.no} className={`nr-room-tab ${r.no === current.no ? "is-current" : ""}`} onClick={() => setRoom(r.no)}>
+            {r.name}
+            {r.no === game.myRoom && <small>あなた</small>}
+          </button>
+        ))}
+      </div>
+      <Ranking ranking={current.ranking} meId={meId} phase={game.phase} />
+    </>
+  );
 }
 
 function Ranking({ ranking, meId, phase }: { ranking: Game1RankEntry[]; meId: string; phase: Game1Phase }) {

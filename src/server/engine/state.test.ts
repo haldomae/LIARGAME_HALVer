@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sessionWithUsers } from "./testing";
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES } from "../../shared/rules";
 import { createInitialState, normalizeState } from "./state";
 import { Session, createSessionData } from "./session";
@@ -77,5 +78,26 @@ describe("保存データの互換", () => {
     const g = normalizeState(old).game1 as unknown as Record<string, unknown>;
     expect(g.unusedMode).toBe("expire");
     expect("requireAllBallots" in g || "autoVotes" in g).toBe(false);
+  });
+
+  it("今の形で保存したデータは、読み込み直しても何も変わらない（再起動しても状態が消えない）", () => {
+    const s = sessionWithUsers(["a", "b", "c", "d"]);
+    run(
+      s,
+      { type: "user/setLeft", userId: "d", left: true },
+      { type: "game1/autoAssign" },
+      { type: "game1/setUnusedMode", mode: "carry" },
+      { type: "game1/startTurn" },
+      { type: "game1/close" },
+      { type: "medal/trade", a: "a", b: "b", aGives: [{ owner: "a", count: 2 }], bGives: [], note: "x" },
+      { type: "game2/setTeamSize", count: 2 },
+      { type: "game3/setMaxRevotes", count: 3 },
+      { type: "display/setMoney", format: { unit: "G", style: "comma" } },
+      { type: "medal/setTradingClosed", closed: true },
+      { type: "final/freeze" },
+      { type: "final/publish" },
+    );
+    const saved = JSON.parse(JSON.stringify(s.state));
+    expect(normalizeState(saved)).toEqual(saved);
   });
 });

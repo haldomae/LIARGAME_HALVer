@@ -232,7 +232,8 @@ function Game1Winners() {
   const { view, send } = useAdmin();
   const g = view.game1;
   const nameOf = useNameOf();
-  const done = g.phase === "result" && g.turn >= g.totalTurns && !g.runoffTargets;
+  // 全回戦の後（決選投票の後も）の結果発表のときに出す
+  const done = g.phase === "result" && g.turn >= g.totalTurns;
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const ties = g.rooms.filter((r) => r.tiedAtBoundary.length > 0);
   useEffect(() => setPicked(new Set()), [ties.map((r) => r.tiedAtBoundary.join()).join("|")]);

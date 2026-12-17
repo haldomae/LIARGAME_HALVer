@@ -117,6 +117,15 @@ describe("最終結果（総合ランキング・2026-12-17）", () => {
     expect(() => s.dispatch(player("a"), { type: "final/publish" })).toThrow("管理者のみ");
   });
 
+  it("今の形の保存データは、読み込み直しても集計・公開の状態をそのまま残す", () => {
+    const s = endgame();
+    run(s, { type: "medal/setTradingClosed", closed: true }, { type: "final/freeze" }, { type: "final/publish" });
+    const state = normalizeState(JSON.parse(JSON.stringify(s.state)));
+    expect(state.final.published).toBe(true);
+    expect(state.final.frozen).toHaveLength(6);
+    expect(state.medals.tradingClosed).toBe(true);
+  });
+
   it("以前の形（TOP5方式）の保存データは、集計を取り消した状態で読み込む", () => {
     const saved = JSON.parse(JSON.stringify(endgame().state));
     saved.final = { includeEliminated: true, frozen: [], frozenAt: 1, tieBreak: null, revealed: 2 };
