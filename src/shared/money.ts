@@ -26,9 +26,6 @@ let current: MoneyFormat = DEFAULT_MONEY_FORMAT;
 export function setMoneyFormat(f: MoneyFormat | undefined | null): void {
   current = f ?? DEFAULT_MONEY_FORMAT;
 }
-export function getMoneyFormat(): MoneyFormat {
-  return current;
-}
 
 const OKU = 100_000_000;
 const MAN = 10_000;

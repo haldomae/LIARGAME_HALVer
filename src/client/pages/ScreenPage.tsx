@@ -14,10 +14,10 @@ import { useGameConnection, type ConnectionStatus } from "../lib/connection";
 import { formatRemaining, useTimerRemaining } from "../lib/timer";
 import { NoiseLayer } from "../player/NoiseLayer";
 import { Corners, HgtEmblem, HgtLogo, Lotus } from "../player/Ornament";
+import { pad2 } from "../player/components";
 import "../player/noir.css";
 import "../screen/broadcast.css";
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
 const ROMAN = ["I", "II", "III"] as const;
 
 export function ScreenPage() {

@@ -2,7 +2,6 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, sans-serif; font-size: 15px; color: #222; background: #f6f6f6; }
 header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #333; color: #fff; position: sticky; top: 0; }
-header .grow { flex: 1; }
 main { padding: 12px; max-width: 1100px; margin: 0 auto; }
 section { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
 section h2 { font-size: 16px; margin: 0 0 8px; }
@@ -27,20 +26,6 @@ button.eliminated { background: #fde8e8; border: 1px solid #d66; color: #a00; }
 /* モーダル：背景のクリック・右上の×・Esc で閉じる */
 .overlay { position: fixed; inset: 0; background: #0006; z-index: 9; }
 .panel .close { position: sticky; top: 0; float: right; font-size: 20px; line-height: 1; padding: 4px 10px; }
-/* メダルの保有状況の表 */
-.matrix { overflow: auto; max-height: 60vh; }
-.matrix table { width: auto; }
-.matrix th, .matrix td { text-align: right; white-space: nowrap; border: 1px solid #eee; }
-.matrix thead th { position: sticky; top: 0; background: #f0f0f0; z-index: 1; }
-.matrix tbody th { position: sticky; left: 0; background: #f8f8f8; text-align: left; }
-.matrix td.self { font-weight: bold; background: #eef6ff; }
-.matrix td.zero { color: #ccc; }
-.matrix .invalid-col { color: #bbb; }
-.invalid-text { color: #c33; font-weight: bold; }
-/* 勝ち負けの表示 */
-.result-banner { text-align: center; font-size: 32px; font-weight: bold; padding: 16px; border-radius: 8px; margin: 8px 0; }
-.result-banner.win { background: #fff4c2; color: #8a6d00; }
-.result-banner.lose { background: #fde8e8; color: #a00; }
 /* 密輸ゲーム（投影用画面の演出） */
 .g2-board { position: relative; }
 .g2-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -71,7 +56,6 @@ button.eliminated { background: #fde8e8; border: 1px solid #d66; color: #a00; }
 @keyframes g2-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 @keyframes g2-float { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
 @keyframes g2-banner { 0% { opacity: 0; transform: scale(.6); } 8% { opacity: 1; transform: scale(1.08); } 14% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
-.answer-btn { font-size: 32px; padding: 32px 0; font-weight: bold; }
 /* 管理画面のタブ */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #333; margin-bottom: 12px; }
 .tabs button { margin: 0; border: 1px solid #ccc; border-bottom: none; border-radius: 6px 6px 0 0; background: #eee; padding: 8px 14px; }

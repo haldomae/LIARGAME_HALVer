@@ -1,7 +1,7 @@
 // 管理画面の共通部品（ボタン・カード・参加者の検索など）
 // ・通常の確認ダイアログは使わない。影響の大きい操作は「1回目で内容を表示 → 2回目で確定」にする（ArmButton）
 // ・送信中はボタンを押せなくし（二重送信の防止）、結果（完了・失敗）をボタンの横に出す
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Command } from "../../shared/commands";
 import type { AdminUserRow, AdminView } from "../../shared/views";
 
@@ -252,12 +252,6 @@ export function Field(props: { label: ReactNode; hint?: ReactNode; children: Rea
 }
 
 /** 整数の入力欄（文字列で持ち、空や不正な値は null） */
-export function useIntInput(initial: number) {
-  const [text, setText] = useState(String(initial));
-  const value = /^-?\d+$/.test(text.trim()) ? Number(text.trim()) : null;
-  return { text, setText, value };
-}
-
 /** 変更内容の一覧（反映前の確認用） */
 export function ChangeList({ items }: { items: { label: string; from: ReactNode; to: ReactNode }[] }) {
   if (items.length === 0) return <p className="muted small">変更はありません</p>;
@@ -372,17 +366,6 @@ export function useNameOf() {
 }
 
 /** 一定時間だけ値を覚えておく（成功メッセージなど） */
-export function useFlash(ms = 4000) {
-  const [text, setText] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const show = (t: string) => {
-    setText(t);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setText(null), ms);
-  };
-  return [text, show] as const;
-}
-
 /** フェーズの表示名 */
 export const PHASE_LABELS: Record<string, string> = {
   setup: "準備中",

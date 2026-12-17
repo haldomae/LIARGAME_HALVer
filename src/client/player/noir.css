@@ -117,17 +117,11 @@ body:has(.noir) { background: #050a18; }
 .noir .nr-signal.is-reconnecting { color: var(--danger); }
 
 /* ---------- 参加者 ---------- */
-.noir .nr-participant { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: var(--rule-faint); }
-.noir .nr-participant-name { font-size: 16px; font-weight: 500; margin-top: 2px; }
-.noir .nr-participant-side { display: flex; align-items: center; gap: var(--space-3); }
-.noir .nr-participant-id { font-family: var(--font-display); font-size: 12px; letter-spacing: .14em; color: var(--ivory-faint); font-variant-numeric: lining-nums; }
-.noir .nr-elim-tag { display: inline-block; padding: 1px 10px; border: 1px solid var(--danger-dim); color: var(--danger); font-size: 11.5px; letter-spacing: .2em; }
 .noir .nr-elim-note { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-left: 2px solid var(--gold-dim); font-size: 12.5px; color: var(--ivory-dim); background: rgba(185, 160, 106, .05); }
 
 /* ---------- 見出し ---------- */
 .noir .nr-title { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: var(--rule-faint); }
 .noir .nr-title-main { font-family: var(--font-mincho); font-weight: 600; font-size: clamp(30px, 9vw, 38px); letter-spacing: .14em; line-height: 1.25; margin-top: var(--space-1); }
-.noir .nr-title .nr-elim-tag { margin-top: var(--space-2); }
 .noir .nr-turn { display: flex; align-items: baseline; gap: var(--space-2); }
 .noir .nr-turn-label { font-size: 10.5px; letter-spacing: .16em; color: var(--ivory-faint); }
 .noir .nr-turn-no, .noir .nr-turn-total { font-family: var(--font-display); font-variant-numeric: lining-nums; color: var(--gold); }
@@ -289,7 +283,6 @@ body:has(.noir) { background: #050a18; }
 .noir .nr-login { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--space-6); padding-bottom: var(--space-6); }
 .noir .nr-login-form { display: flex; flex-direction: column; gap: var(--space-5); }
 .noir .nr-field { display: flex; flex-direction: column; gap: 2px; }
-.noir .nr-field-ja { font-size: 12px; color: var(--ivory-dim); letter-spacing: .1em; }
 .noir .nr-form-error { color: var(--danger); font-size: 13px; letter-spacing: .06em; }
 .noir .nr-loading { flex: 1; display: grid; place-items: center; }
 
@@ -540,7 +533,6 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-notice-next { margin-top: var(--space-3); font-size: 13px; color: var(--ivory-dim); }
 .noir .nr-notice-next b { color: var(--ivory); }
 
-
 /* メダル（金貨）。タップで1回だけ回転する（transform だけを動かすので軽い） */
 .noir .nr-coin { flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; background: none; perspective: 600px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .noir .nr-coin:disabled { cursor: default; opacity: 1; }
@@ -569,8 +561,6 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .nr-grade.is-bronze { color: #d49a68; }
 .noir .nr-grade.is-silver { color: #d6dbe1; }
 .noir .nr-grade.is-gold { color: var(--gold-bright); }
-
-
 
 /* ---------- 下部の固定メニュー（メダル確認・ルール確認） ---------- */
 /* メニューの高さ（セーフエリアを含む）。本文・投票欄がメニューの後ろに隠れないよう、この分だけ空ける */

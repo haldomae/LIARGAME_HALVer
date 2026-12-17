@@ -153,8 +153,6 @@ export type Command =
   | Game2Command
   | Game3Command;
 
-export type CommandType = Command["type"];
-
 /**
  * 同じ内容で続けて送ってよい管理者の操作（＋1 のように、意図して繰り返すもの）
  * それ以外の操作は、同じ内容が2秒以内に続けて届いたら二重処理として止める

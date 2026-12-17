@@ -4,7 +4,6 @@
 import type {
   Game2AdminView,
   Game2Battle,
-  Game2BattleInput,
   Game2PersonStats,
   Game2Rules,
   Game2BattleProgress,
@@ -19,6 +18,7 @@ import type {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin } from "../actor";
 import { GameError } from "../errors";
+import { shuffle } from "../random";
 import { judgeBattle } from "../../../shared/games/game2";
 import { formatYen } from "../../../shared/money";
 import { activeUserIds, userName, type RootState } from "../state";
@@ -167,15 +167,6 @@ function assertGroup(group: number): asserts group is Game2GroupNo {
 
 function assertAmount(n: number): void {
   if (!Number.isFinite(n)) throw new GameError("金額は数値で指定してください");
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
 }
 
 function groupViews(state: RootState): Game2GroupView[] {

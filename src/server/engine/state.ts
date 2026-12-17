@@ -78,10 +78,6 @@ export function createInitialState(): RootState {
   };
 }
 
-export function getUser(state: RootState, userId: UserId): User | undefined {
-  return state.users[userId];
-}
-
 export function activeUserIds(state: RootState): UserId[] {
   return state.userOrder.filter((id) => state.users[id]?.status === "active");
 }
