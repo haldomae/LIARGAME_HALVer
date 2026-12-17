@@ -2,13 +2,14 @@
 // 譲渡元・譲渡先を名前で検索 → それぞれの保有メダルに枚数を入れる → 取引前後を確認 → 1回の確定で反映 → すぐ次のチケットへ
 import { useMemo, useRef, useState } from "react";
 import type { AdminUserRow, MedalItem, MedalTradeRecord } from "../../shared/views";
+import { MedalGrid } from "./MedalGrid";
 import { ArmButton, Badge, Card, Field, UserPicker, useAdmin, useNameOf } from "./ui";
 
 type Qty = Record<string, string>;
 
 export function TradePage() {
   const { view } = useAdmin();
-  const [mode, setMode] = useState<"trade" | "consume">("trade");
+  const [mode, setMode] = useState<"trade" | "consume" | "grid">("trade");
   const restricted = restrictionText(view);
   return (
     <div className="page">
@@ -24,9 +25,14 @@ export function TradePage() {
         <button type="button" className={`seg-item ${mode === "consume" ? "is-selected" : ""}`} onClick={() => setMode("consume")}>
           メダル消費（公式アイテムとの交換など）
         </button>
+        <button type="button" className={`seg-item ${mode === "grid" ? "is-selected" : ""}`} onClick={() => setMode("grid")}>
+          全員のメダル（マス目で直接編集）
+        </button>
       </div>
-      {mode === "trade" ? <TradeForm restricted={!!restricted} /> : <ConsumeForm restricted={!!restricted} />}
-      <TradeHistory />
+      {mode === "trade" && <TradeForm restricted={!!restricted} />}
+      {mode === "consume" && <ConsumeForm restricted={!!restricted} />}
+      {mode === "grid" && <MedalGrid />}
+      {mode !== "grid" && <TradeHistory />}
     </div>
   );
 }

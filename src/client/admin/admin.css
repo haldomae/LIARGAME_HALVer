@@ -325,3 +325,20 @@ td .fold-body { padding: 4px 0; }
 .add-row { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .add-row .field { width: 280px; }
 .add-row .act { margin-top: 22px; }
+
+/* メダルのマス目（行：持っている人・列：名義）。見出しの行と左の列は、スクロールしても固定する */
+.medal-grid-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: 8px; }
+.medal-grid { border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.medal-grid th, .medal-grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; background: #fff; }
+.medal-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-size: 12px; color: var(--muted); }
+.medal-grid .mg-owner { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+.medal-grid .mg-holder, .medal-grid .mg-corner { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 140px; background: var(--surface-2); }
+.medal-grid thead .mg-corner { z-index: 3; }
+.medal-grid .num { text-align: right; }
+.medal-grid .mg-cell { min-width: 44px; text-align: right; cursor: pointer; }
+.medal-grid .mg-cell:hover { background: #eef3fb; }
+.medal-grid .mg-cell.has { font-weight: 700; color: var(--text); }
+.medal-grid .mg-cell.is-self { background: #f6f8fc; }
+.medal-grid .mg-cell.is-out, .medal-grid .is-out { color: var(--muted); }
+.medal-grid tr.is-out .mg-holder { color: var(--muted); }
+.medal-grid .mg-input { width: 56px; min-height: 26px; padding: 2px 6px; text-align: right; }

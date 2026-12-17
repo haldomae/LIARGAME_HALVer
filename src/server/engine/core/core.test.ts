@@ -49,6 +49,17 @@ describe("メダル", () => {
     expect([row?.validMedalCount, row?.invalidMedalCount]).toEqual([14, 3]);
     expect(buildPlayerView(s.state, "a")?.medalSummary).toMatchObject({ validCount: 14, invalidCount: 3 });
   });
+  it("マス目の直接編集（medal/set）：どの人・どの名義でも枚数を書き換えられ、管理画面の保有に反映される。0 で消える", () => {
+    const s = sessionWithUsers(["a", "b", "c"], 10);
+    run(s, { type: "medal/set", holder: "a", owner: "c", count: 7 }, { type: "medal/set", holder: "b", owner: "b", count: 0 });
+    const holdings = buildAdminView(s, new Set()).medals.holdings;
+    expect(holdings.a).toEqual({ a: 10, c: 7 });
+    expect(holdings.b).toEqual({});
+    expect(() => run(s, { type: "medal/set", holder: "a", owner: "c", count: -1 })).toThrow("0以上の整数");
+    expect(() => run(s, { type: "medal/set", holder: "a", owner: "c", count: 1.5 })).toThrow("0以上の整数");
+    expect(() => run(s, { type: "medal/set", holder: "a", owner: "zz", count: 1 })).toThrow();
+    expect(() => s.dispatch(player("a"), { type: "medal/set", holder: "a", owner: "b", count: 99 })).toThrow("管理者のみ");
+  });
   it("移動できる。持っている以上は移動できない", () => {
     const s = sessionWithUsers(["a", "b"]);
     run(s, { type: "medal/transfer", from: "a", to: "b", owner: "a", count: 4 });
