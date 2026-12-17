@@ -1,6 +1,6 @@
 // プレイヤー画面（デザイン：ANALOG NOIR / HAL GAMING TOMOE）
 // 接続・ログイン情報の保存・送るコマンドはデバッグ用画面のときと同じ。見た目だけを差し替えている
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Command } from "../../shared/commands";
 import { GRADE_LABELS } from "../../shared/scoring";
 import { setMoneyFormat } from "../../shared/money";

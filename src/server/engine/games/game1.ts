@@ -23,6 +23,7 @@ import {
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, requirePlayer } from "../actor";
 import { GameError } from "../errors";
+import { shuffle } from "../random";
 import { userName, type RootState } from "../state";
 import type { GameModule } from "./types";
 
@@ -138,15 +139,6 @@ function assertCount(n: number, label: string): void {
 
 function assertUser(state: RootState, userId: UserId): void {
   if (!state.users[userId]) throw new GameError(`ユーザー「${userId}」は存在しません`);
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
 }
 
 function sum(map: Record<string, number>): number {

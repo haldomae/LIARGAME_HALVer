@@ -280,18 +280,14 @@ td .fold-body { padding: 4px 0; }
 .picker .input { width: 100%; }
 .picker-chosen { align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--primary); border-radius: 8px; background: var(--info-soft); min-height: 36px; }
 .picker-name { font-weight: 700; display: inline-flex; gap: 6px; align-items: center; }
-.picker-id { font-size: 11px; color: var(--muted); font-weight: 500; }
 .picker-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 15; list-style: none; margin: 4px 0 0; padding: 4px; background: #fff; border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 24px rgba(16, 24, 40, .15); max-height: 300px; overflow-y: auto; }
 .picker-list li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .picker-list li.is-cursor, .picker-list li:hover { background: var(--info-soft); }
 
 /* ---------- 参加者管理 ---------- */
-.new-pw { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--ok-soft); border-radius: 8px; flex-wrap: wrap; }
-.pw-big { font-size: 22px; font-weight: 800; letter-spacing: .04em; font-family: ui-monospace, Menlo, monospace; }
 .pw-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .pw-card { border: 1px dashed #888; border-radius: 6px; padding: 12px; background: #fff; break-inside: avoid; }
 .pw-card-name { font-weight: 800; font-size: 16px; }
-.pw-card-id { font-size: 12px; color: var(--muted); }
 .pw-card-pw { font-family: ui-monospace, Menlo, monospace; font-size: 20px; font-weight: 800; margin: 6px 0; }
 .pw-card-note { font-size: 11px; color: var(--muted); }
 .rule-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

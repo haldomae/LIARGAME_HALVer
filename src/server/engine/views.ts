@@ -3,7 +3,7 @@ import { DEFAULT_RULES } from "../../shared/rules";
 import type { ScreenId, UserId } from "../../shared/types";
 import type { AdminView, MedalEntry, PlayerView, PlayerGameView, ScreenGameView, ScreenView, WaitingRecap } from "../../shared/views";
 import { finalAdminView, finalPlayerView, finalScreenView } from "./core/final";
-import { medalEntries, validMedalCount } from "./core/medals";
+import { medalCounts, medalEntries } from "./core/medals";
 import { gradeOf, gradeValue, scoreBreakdown, scoreOf } from "./core/scoring";
 import { game1 } from "./games/game1";
 import { game2 } from "./games/game2";
@@ -72,11 +72,10 @@ function playerMedals(state: RootState, userId: UserId): MedalEntry[] {
 }
 
 function medalSummary(state: RootState, userId: UserId): PlayerView["medalSummary"] {
-  const entries = medalEntries(state, userId);
-  const sum = (valid: boolean) => entries.filter((m) => m.valid === valid).reduce((a, m) => a + m.count, 0);
+  const counts = medalCounts(state, userId);
   return {
-    validCount: sum(true),
-    invalidCount: sum(false),
+    validCount: counts.valid,
+    invalidCount: counts.invalid,
     score: scoreOf(state, userId),
     pointsPerMedal: state.scoring.mode === "count" ? state.scoring.pointsPerMedal : null,
   };
@@ -110,13 +109,16 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
   return {
     role: "admin",
     screen: state.screen,
-    users: state.userOrder.map((id) => ({
-      ...state.users[id]!,
-      online: online.has(id),
-      validMedalCount: validMedalCount(state, id),
-      invalidMedalCount: medalEntries(state, id).filter((m) => !m.valid).reduce((a, m) => a + m.count, 0),
-      loginId: state.auth.credentials[id]?.password ?? null,
-    })),
+    users: state.userOrder.map((id) => {
+      const counts = medalCounts(state, id);
+      return {
+        ...state.users[id]!,
+        online: online.has(id),
+        validMedalCount: counts.valid,
+        invalidMedalCount: counts.invalid,
+        loginId: state.auth.credentials[id]?.password ?? null,
+      };
+    }),
     medals: state.medals,
     game1: game1.adminView(state),
     game2: game2.adminView(state),

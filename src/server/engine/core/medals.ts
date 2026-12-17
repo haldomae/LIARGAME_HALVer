@@ -37,10 +37,23 @@ export function medalEntries(state: RootState, holder: UserId): MedalEntry[] {
     .sort((a, b) => Number(b.valid) - Number(a.valid) || b.count - a.count);
 }
 
+/**
+ * 保有メダルの合計（有効・無効）。medalEntries を作って数えるのと同じ結果を、並べ替えや一覧を作らずに求める
+ * （画面データを作るたびに全員ぶん呼ばれるため）
+ */
+export function medalCounts(state: RootState, holder: UserId): { valid: number; invalid: number } {
+  let valid = 0;
+  let invalid = 0;
+  for (const [owner, n] of Object.entries(state.medals.holdings[holder] ?? {})) {
+    if (!(n > 0) || !state.users[owner]) continue;
+    if (isMedalValid(state, owner)) valid += n;
+    else invalid += n;
+  }
+  return { valid, invalid };
+}
+
 export function validMedalCount(state: RootState, holder: UserId): number {
-  return medalEntries(state, holder)
-    .filter((m) => m.valid)
-    .reduce((sum, m) => sum + m.count, 0);
+  return medalCounts(state, holder).valid;
 }
 
 

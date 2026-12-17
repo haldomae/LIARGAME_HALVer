@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GameError } from "../errors";
+import { medalCounts, medalEntries } from "./medals";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
@@ -29,6 +30,25 @@ describe("ユーザー", () => {
 });
 
 describe("メダル", () => {
+  it("保有メダルの合計（medalCounts）は、保有メダルの一覧（medalEntries）から数えた値と同じ", () => {
+    const s = sessionWithUsers(["a", "b", "c", "d"], 10);
+    run(
+      s,
+      { type: "medal/transfer", from: "b", to: "a", owner: "b", count: 4 },
+      { type: "medal/transfer", from: "c", to: "a", owner: "c", count: 3 },
+      { type: "medal/set", holder: "a", owner: "d", count: 0 },
+      { type: "user/setStatus", userId: "c", status: "eliminated" },
+    );
+    for (const id of ["a", "b", "c", "d"]) {
+      const entries = medalEntries(s.state, id);
+      const sum = (valid: boolean) => entries.filter((m) => m.valid === valid).reduce((n, m) => n + m.count, 0);
+      expect(medalCounts(s.state, id)).toEqual({ valid: sum(true), invalid: sum(false) });
+    }
+    expect(medalCounts(s.state, "a")).toEqual({ valid: 14, invalid: 3 });
+    const row = buildAdminView(s, new Set()).users.find((u) => u.id === "a");
+    expect([row?.validMedalCount, row?.invalidMedalCount]).toEqual([14, 3]);
+    expect(buildPlayerView(s.state, "a")?.medalSummary).toMatchObject({ validCount: 14, invalidCount: 3 });
+  });
   it("マス目の直接編集（medal/set）：どの人・どの名義でも枚数を書き換えられ、管理画面の保有に反映される。0 で消える", () => {
     const s = sessionWithUsers(["a", "b", "c"], 10);
     run(s, { type: "medal/set", holder: "a", owner: "c", count: 7 }, { type: "medal/set", holder: "b", owner: "b", count: 0 });
