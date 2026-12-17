@@ -39,7 +39,7 @@ describe("保存データの互換", () => {
 
   it("読み込み時に足りない項目を初期値で補うと、全画面のデータを作れて、元のデータは残る", () => {
     const state = normalizeState(oldShapeState());
-    expect(state.game1.winnersPerRoom).toBe(0);
+    expect(state.game1.winnersPerRoom).toBe(16);
     expect(state.game2.lastSmuggle).toBeNull();
     expect(state.game3).toMatchObject({ ownerId: null, answers: {}, results: [] });
     expect(state.users.u1?.name).toBe("一郎");
@@ -71,8 +71,11 @@ describe("保存データの互換", () => {
     expect(state.rules.game2).toEqual({ title: "密輸ゲーム", body: "運営が書き換えた文章" });
   });
 
-  it("古い保存データでは、投票権の使い残しは「許可」になる", () => {
-    // 項目のない古いデータは、今の初期値（使い切り）になる
-    expect(normalizeState(oldShapeState()).game1.requireAllBallots).toBe(true);
+  it("古い保存データの「使い切り（自動で配る）」は読み捨て、使わなかった票は消滅になる", () => {
+    const old = oldShapeState() as unknown as { game1: Record<string, unknown> };
+    old.game1 = { ...old.game1, requireAllBallots: true, autoVotes: { a: 3 } };
+    const g = normalizeState(old).game1 as unknown as Record<string, unknown>;
+    expect(g.unusedMode).toBe("expire");
+    expect("requireAllBallots" in g || "autoVotes" in g).toBe(false);
   });
 });

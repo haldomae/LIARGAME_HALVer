@@ -121,8 +121,8 @@ export function normalizeState(saved: unknown): RootState {
     rules: migrateRules({ ...init.rules, ...s.rules }),
     game1: {
       ...init.game1,
-      ...s.game1,
-      autoVotes: s.game1?.autoVotes ?? {},
+      // 使い切り（自動で均等に配る）は 2026-12-17 に廃止。以前の設定は読み捨て、使わなかった票の扱いは初期値（消滅）にする
+      ...withoutKeys(s.game1, ["autoVotes", "requireAllBallots"]),
       roomNames: s.game1?.roomNames ?? init.game1.roomNames,
       // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
       announced: s.game1?.announced ?? s.game1?.phase === "finished",
@@ -139,6 +139,11 @@ export function normalizeState(saved: unknown): RootState {
     // 最終結果は TOP5 方式に変わった。古い形（勝者を選ぶ方式）の項目は使わない
     final: { ...init.final, ...s.final },
   };
+}
+
+/** オブジェクトから複数の項目を除く */
+function withoutKeys<T extends object | undefined>(o: T, keys: string[]): T {
+  return keys.reduce((acc, k) => withoutKey(acc, k), o);
 }
 
 /** オブジェクトから1つの項目を除く（以前の形の保存データにだけある項目を消すため） */

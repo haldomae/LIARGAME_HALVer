@@ -1499,11 +1499,11 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
       <div>
         投票権の使い切り：
         <label>
-          <input type="radio" name="g1-require-all" checked={g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: true })} />
+          <input type="radio" name="g1-require-all" checked={g.unusedMode === "carry"} onChange={() => send({ type: "game1/setUnusedMode", mode: "carry" })} />
           使わなかった票は、締切時に同じ部屋の人へ自動で均等に配る
         </label>
         <label>
-          <input type="radio" name="g1-require-all" checked={!g.requireAllBallots} onChange={() => send({ type: "game1/setRequireAllBallots", required: false })} />
+          <input type="radio" name="g1-require-all" checked={g.unusedMode === "expire"} onChange={() => send({ type: "game1/setUnusedMode", mode: "expire" })} />
           使わなかった票は消える
         </label>
         <span className="muted">（参加者は送った票を変更できず、残りの票だけを追加で投票できます。投票先は本人の画面にも出ません）</span>
@@ -1518,7 +1518,7 @@ function Game1Section({ view, send }: { view: AdminView; send: Send }) {
         <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={ballotMove.from} onChange={(from) => setBallotMove({ ...ballotMove, from })} />の投票権から
         <input type="number" min={1} value={ballotMove.count} onChange={(e) => setBallotMove({ ...ballotMove, count: e.target.value })} style={{ width: 60 }} />票を
         <UserSelect users={view.users.filter((u) => assigned.has(u.id))} value={ballotMove.to} onChange={(to) => setBallotMove({ ...ballotMove, to })} />へ
-        <button onClick={() => send({ type: "game1/transferBallots", from: ballotMove.from, to: ballotMove.to, count: Number(ballotMove.count) })}>譲渡</button>
+        <button onClick={() => send({ type: "game1/transferBallots", from: ballotMove.from, to: ballotMove.to, count: Number(ballotMove.count), scope: "permanent" })}>譲渡</button>
         <div className="muted">
           次に投票できる票数を人から人へ渡します（例：15票の人が5票渡すと、10票と20票になります）。譲渡した票数は次のターン以降も続きます。
           投票中は、まだ使っていない票だけ譲渡できます。今の票数は、下の表の「票」（使った票 / 配った票）で確認できます。

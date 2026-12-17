@@ -79,9 +79,6 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
 
           {game.phase === "setup" && <Notice title="まもなく投票が始まります" />}
-          {game.phase === "result" && game.autoVoted > 0 && (
-            <p className="nr-hint">使わなかった {game.autoVoted} 票は、同じ部屋の人へ自動で均等に投票されました</p>
-          )}
           {/* 勝者は確定していても、運営が発表するまでは届かない */}
           {game.phase === "finished" && !game.announced && <Notice title="まもなく発表します" sub="勝ち残った人を発表します。そのままお待ちください" />}
 
@@ -90,7 +87,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
               <p className="nr-ballot-rule">
                 送った票は変更できません。残りの票は追加で投票できます
                 <br />
-                {game.requireAllBallots ? "締切までに使わなかった票は、同じ部屋の人へ自動で均等に配られます" : "締切までに使わなかった票は消えます"}
+                {game.unusedMode === "carry" ? "使わなかった票は次の回戦に繰り越します" : "締切までに使わなかった票は消えます"}
               </p>
 
               {game.candidates.length === 0 ? (

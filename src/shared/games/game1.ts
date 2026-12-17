@@ -13,6 +13,16 @@ export type Game1VoteMap = Record<UserId, number>;
  * 勝者の確定（finished）の後、管理者が「発表」するまでは、勝者を参加者・投影用画面に送らない
  */
 export type Game1Phase = "setup" | "voting" | "result" | "finished";
+/** 使わなかった票の扱い：carry = 次の回戦に繰り越す / expire = 消滅する（自動で配ることはしない） */
+export type Game1UnusedMode = "carry" | "expire";
+/** 勝ち残りの境界で同票のとき：runoff = 決選投票を行う / manual = 運営が選ぶ */
+export type Game1TieMode = "runoff" | "manual";
+/** 投票権の譲渡の範囲：turn = その回戦だけ（投票中なら今の回戦、それ以外は次の回戦） / permanent = 以降のすべての回戦 */
+export type Game1TransferScope = "turn" | "permanent";
+/** 勝ち残りの人数（各教室）の初期値（2026-12-17：各教室16人・合計48人） */
+export const GAME1_DEFAULT_WINNERS = 16;
+/** 回戦数の初期値 */
+export const GAME1_DEFAULT_TURNS = 7;
 
 export type Game1Command =
   /** 全ユーザーを3部屋に自動で振り分ける */
@@ -22,15 +32,22 @@ export type Game1Command =
   /** 配る票数を設定する（人ごとに違ってよい。次に変えるまで毎ターン同じ票数） */
   | { type: "game1/setBallots"; userIds: UserId[]; count: number }
   /**
-   * 投票権（毎ターン配る票）を from から to へ譲渡する（管理者の操作）。譲渡した分は次のターン以降も続く。
-   * 投票中は、from がこのターンにまだ使っていない票だけ譲渡できる
+   * 投票権を from から to へ譲渡する（管理者の操作）。
+   * scope：turn = その回戦だけ（投票中は今の回戦、それ以外は次の回戦） / permanent = 以降の回戦の基本の投票権も変わる。
+   * 投票中は、from がこの回戦にまだ使っていない票だけ譲渡できる。使わなかった票の繰り越しとは別に数える
    */
-  | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number }
+  | { type: "game1/transferBallots"; from: UserId; to: UserId; count: number; scope: Game1TransferScope }
+  /** 使わなかった票の扱いを設定する（次に締め切るときから適用） */
+  | { type: "game1/setUnusedMode"; mode: Game1UnusedMode }
+  /** 勝ち残りの境界で同票のときの扱いを設定する */
+  | { type: "game1/setTieMode"; mode: Game1TieMode }
+  /** 決選投票で1人に配る票数を設定する */
+  | { type: "game1/setRunoffBallots"; count: number }
   /**
-   * 投票権の使い切りを設定する
-   * true = 締切時に、使われていない票を同じ部屋の自分以外の人へ自動で均等に配る / false = 使われていない票は消える（持ち越さない）
+   * 決選投票を始める（結果発表のときだけ）。各教室で勝ち残りの境界にいる同票の人だけが投票先になり、
+   * その教室の人が投票する。回戦数には数えない。得票は累計に足す
    */
-  | { type: "game1/setRequireAllBallots"; required: boolean }
+  | { type: "game1/startRunoff" }
   /** 各部屋の勝者の人数を設定する（全部屋でちょうどこの人数でないと勝者を確定できない） */
   | { type: "game1/setWinnersPerRoom"; count: number }
   /** ターン数を設定する（1以上。開始前に決める）。未設定（0）では投票を始められず、設定したターン数を超えても始められない */
@@ -100,22 +117,30 @@ export interface Game1PlayerView {
   totalTurns: number;
   myRoom: Game1RoomNo | null;
   myRoomName: string | null;
-  /** 自分に配られた票数 */
+  /** この回戦に使える票数（基本の投票権＋繰り越し＋この回戦だけの譲渡。決選投票では決選投票の票数） */
   ballots: number;
+  /** 基本の投票権（毎回戦） */
+  baseBallots: number;
+  /** 前の回戦から繰り越した票数 */
+  carried: number;
+  /** この回戦だけの譲渡で増減した票数 */
+  turnBonus: number;
   /** 今のターンに自分が使った票数（投票先は送らない。スマホを見せて投票先を証明できないように） */
   used: number;
-  /** 締め切ったときに自動で投票された票数（直前に締め切ったターン。なければ 0） */
-  autoVoted: number;
   /** 今のターンに自分が投票したか（0票で送った場合も true） */
   voted: boolean;
   /** 投票できる相手（同じ部屋の自分以外） */
   candidates: Game1Member[];
   /** 自分の部屋の投票済み人数（投票中のみ） */
   progress: Game1Progress | null;
-  /** 投票権の使い切り：true なら、締切時に残りの票を同じ部屋の人へ自動で均等に配る。false なら残りの票は消える */
-  requireAllBallots: boolean;
+  /** 使わなかった票の扱い */
+  unusedMode: Game1UnusedMode;
+  /** 今の投票（または直前の結果）が決選投票か */
+  runoff: boolean;
   /** 自分の部屋の、締め切ったターンまでの得票（多い順） */
   ranking: Game1RankEntry[];
+  /** 3教室すべての、締め切ったターンまでの得票（公開済みの結果だけ） */
+  rooms: { no: Game1RoomNo; name: string; ranking: Game1RankEntry[] }[];
   /** 各部屋の勝者の人数（0 は未設定） */
   winnersPerRoom: number;
   /** 勝者を発表したか（確定していても、発表前は false） */
@@ -136,6 +161,8 @@ export interface Game1ScreenView {
   screen: "game1";
   phase: Game1Phase;
   turn: number;
+  /** 今の投票（または直前の結果）が決選投票か */
+  runoff: boolean;
   /** ターン数（0 は未設定） */
   totalTurns: number;
   /** 各部屋の勝者の人数（0 は未設定）。プレイヤーにも見せている情報 */
@@ -146,7 +173,18 @@ export interface Game1ScreenView {
 }
 
 export interface Game1AdminMember extends Game1RankEntry {
+  /** この回戦に使える票数 */
   ballots: number;
+  /** 基本の投票権 */
+  baseBallots: number;
+  /** 繰り越した票数 */
+  carried: number;
+  /** この回戦だけの譲渡で増減した票数 */
+  turnBonus: number;
+  /** 途中退室 */
+  left: boolean;
+  /** 敗退 */
+  eliminated: boolean;
   /** 今のターンに使った票数 */
   used: number;
   /** 今のターンに投票したか */
@@ -190,6 +228,18 @@ export interface Game1AdminView {
   /** 発表を取り消せない理由（取り消せるとき・発表前は null） */
   cancelBlockedReason: string | null;
   winnersPerRoom: number;
-  /** 投票権をすべて使うことが必須か */
-  requireAllBallots: boolean;
+  /** 使わなかった票の扱い */
+  unusedMode: Game1UnusedMode;
+  /** 同票のときの扱い */
+  tieMode: Game1TieMode;
+  /** 決選投票で1人に配る票数 */
+  runoffBallots: number;
+  /** 今の投票（または直前の結果）が決選投票か。決選投票なら投票先の人 */
+  runoffTargets: UserId[] | null;
+  /** 決選投票を行った回数 */
+  runoffCount: number;
+  /** 部屋に入っている人数の合計 */
+  assignedCount: number;
+  /** どの部屋にも入っていない勝ち残りの人（途中退室を除く） */
+  unassigned: UserId[];
 }
