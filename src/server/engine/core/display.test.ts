@@ -5,8 +5,9 @@ import { normalizeState } from "../state";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
 describe("金額の表示形式", () => {
-  it("初期値は「円」・億と万で区切る。表示だけが変わり、金額の値は変わらない", () => {
-    expect(formatYen(850_000_000, DEFAULT_MONEY_FORMAT)).toBe("8億5,000万円");
+  it("初期値は単位なし・億と万で区切る（円は任意）。表示だけが変わり、金額の値は変わらない", () => {
+    expect(formatYen(850_000_000, DEFAULT_MONEY_FORMAT)).toBe("8億5,000万");
+    expect(formatYen(850_000_000, { unit: "円", style: "oku" })).toBe("8億5,000万円");
     expect(formatYen(850_000_000, { unit: "G", style: "oku" })).toBe("8億5,000万G");
     expect(formatYen(850_000_000, { unit: "", style: "comma" })).toBe("850,000,000");
     expect(formatYen(0, { unit: "", style: "oku" })).toBe("0");

@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { formatYen, parseYen } from "./money";
 
 describe("金額の表示", () => {
-  it("億・万の単位で読みやすくする", () => {
-    expect(formatYen(10_000_000_000)).toBe("100億円");
-    expect(formatYen(850_000_000)).toBe("8億5,000万円");
-    expect(formatYen(50_000_000)).toBe("5,000万円");
-    expect(formatYen(123_456_789)).toBe("1億2,345万6,789円");
-    expect(formatYen(0)).toBe("0円");
-    expect(formatYen(-200_000_000)).toBe("−2億円");
+  it("億・万の単位で読みやすくする（初期値は単位なし）", () => {
+    expect(formatYen(10_000_000_000)).toBe("100億");
+    expect(formatYen(10_850_000_000)).toBe("108億5,000万");
+    expect(formatYen(850_000_000)).toBe("8億5,000万");
+    expect(formatYen(50_000_000)).toBe("5,000万");
+    expect(formatYen(123_456_789)).toBe("1億2,345万6,789");
+    expect(formatYen(0)).toBe("0");
+    expect(formatYen(-200_000_000)).toBe("−2億");
   });
 });
 

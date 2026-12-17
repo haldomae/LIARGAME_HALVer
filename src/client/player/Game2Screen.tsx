@@ -11,17 +11,17 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
   const myGroup = game.myGroup === null ? null : game.groups[game.myGroup];
   return (
     <div className="nr-game">
-      <ScreenTitle title="密輸ゲーム" turn={game.battles.turn} totalTurns={game.battles.totalTurns} />
+      <ScreenTitle title="密輸ゲーム" />
       <StatusRow
         label={PHASE_LABEL[game.phase]}
         live={game.phase === "playing"}
-        right={game.battles.total > 0 ? `第${game.battles.total}戦まで` : undefined}
+        right={game.phase === "setup" ? `全${game.battles.totalBattles}回戦` : `第${game.battles.nextBattle}回戦 / 全${game.battles.totalBattles}回戦`}
       />
       {game.phase === "playing" && (
         <ActionCard
           tone="wait"
           title={myGroup ? `${myGroup.name}で対戦中です` : "対戦中です"}
-          sub={me.status === "eliminated" && !myGroup ? "敗退者はグループに入りません。結果はこの画面で確認できます" : "対戦の順番と役割は、運営の案内に従ってください"}
+          sub={me.status === "eliminated" && !myGroup ? "敗退しているため、密輸ゲームには参加しません" : "対戦の順番と役割は、運営の案内に従ってください"}
         />
       )}
       {game.phase === "setup" && <ActionCard tone="wait" title="まもなく密輸ゲームが始まります" sub={myGroup ? `あなたは ${myGroup.name} です` : undefined} />}
@@ -35,10 +35,17 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
           回成功（{formatYen(game.myStats.gainedAmount)}）
         </p>
       )}
-      <div className="nr-g2">
-        <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} myGroup={game.myGroup} />
-      </div>
-      <p className="nr-hint">比較バーは、各グループの所持金と密輸額の合計です</p>
+      {/* 敗退者には詳細な対戦情報は出さない（自分が敗退していることを明確にする） */}
+      {me.status === "eliminated" && !myGroup ? (
+        <Banner tone="lose" title="あなたは敗退しています" sub="メダル確認・ルール確認は引き続き使えます" />
+      ) : (
+        <>
+          <div className="nr-g2">
+            <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} myGroup={game.myGroup} />
+          </div>
+          <p className="nr-hint">勝敗は、所持金と密輸済み資金の合計（最終資金）で決まります</p>
+        </>
+      )}
     </div>
   );
 }

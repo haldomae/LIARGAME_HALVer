@@ -12,7 +12,8 @@ export interface MoneyFormat {
   style: "oku" | "comma";
 }
 
-export const DEFAULT_MONEY_FORMAT: MoneyFormat = { unit: "円", style: "oku" };
+/** 初期値は「108億5,000万」（単位なし・億万。2026-12-17：「円」は必須にしない） */
+export const DEFAULT_MONEY_FORMAT: MoneyFormat = { unit: "", style: "oku" };
 
 /** 単位の最大文字数 */
 export const MONEY_UNIT_MAX = 6;

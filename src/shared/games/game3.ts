@@ -185,6 +185,8 @@ export interface Game3AdminView {
   history: Game3ResultView[];
   /** 確定した勝ち残りの人（未確定なら空） */
   survivors: UserId[];
+  /** 勝ち残りを確定したか（少数決の終了） */
+  settled: boolean;
 }
 
 /**

@@ -135,6 +135,15 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
     expect(s.state.game2).toMatchObject({ totalTurns: 12, teamSize: 24 });
   });
 
+  it("準備中から開始すると、両チームの所持金が初期資金になる", () => {
+    const s = sessionWithUsers(["a", "b"]);
+    run(s, { type: "game2/assign", userId: "a", group: 0 }, { type: "game2/assign", userId: "b", group: 1 }, { type: "game2/setPhase", phase: "playing" });
+    expect(money(s)).toEqual([
+      [100, 0],
+      [100, 0],
+    ]);
+  });
+
   it("全体の回戦番号（第N回戦 / 全M回戦）と延長戦", () => {
     const s = setup();
     run(s, { type: "game2/setTotalTurns", count: 1 });
@@ -167,7 +176,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
       [95, 0],
       [105, 0],
     ]);
-    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億円 を没収）");
+    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億 を没収）");
   });
 
   it("ダウトで宣言額 ＜ 中身：密輸成功し、検査した側が宣言額の半額を払う", () => {
@@ -205,7 +214,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
 
   it("トランクは上限まで。ダウトには宣言額が必要。役割は正しいグループの人だけ", () => {
     const s = setup();
-    expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億円 まで");
+    expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億 まで");
     expect(() => run(s, battle(OKU, "doubt", 0))).toThrow("宣言額");
     expect(() => run(s, { type: "game2/recordBattle", battle: { attacker: 0, smuggler: "c", inspector: null, trunk: OKU, decision: "pass", declared: 0 } })).toThrow(
       "密輸役はAグループ",

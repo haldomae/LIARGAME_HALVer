@@ -95,7 +95,8 @@ export function createGame1State(): Game1State {
     unusedMode: "expire",
     carry: {},
     turnExtra: {},
-    tieMode: "manual",
+    // 勝ち残りの境界で同票なら決選投票を行う（2026-12-17 確定）
+    tieMode: "runoff",
     runoffBallots: 0,
     runoffResults: [],
     runoff: null,

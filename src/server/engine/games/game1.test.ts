@@ -240,6 +240,8 @@ describe("ゲーム1：英雄ゲーム", () => {
     );
     s.dispatch(player("a"), { type: "game1/vote", votes: { b: 5, c: 2, d: 2 } });
     run(s, { type: "game1/close" });
+    expect(s.state.game1.tieMode).toBe("runoff");
+    run(s, { type: "game1/setTieMode", mode: "manual" });
     expect(() => run(s, { type: "game1/startRunoff" })).toThrow("運営が選ぶ");
     run(s, { type: "game1/setTieMode", mode: "runoff" }, { type: "game1/startRunoff" });
     expect(s.state.game1.turn).toBe(1);

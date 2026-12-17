@@ -425,6 +425,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       })),
       history: g.results.map((r) => resultView(state, r)),
       survivors: g.survivors,
+      settled: g.settled,
     };
   },
 };

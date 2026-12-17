@@ -261,11 +261,21 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         g.totalTurns = cmd.count;
         return `密輸ゲームの回戦数を 全${cmd.count * 2}回戦（各チーム ${cmd.count} 回ずつ密輸）に設定`;
       }
-      case "game2/setPhase":
+      case "game2/setPhase": {
         if (cmd.phase === "playing" && g.totalTurns <= 0) throw new GameError("先にターン数を設定してください（ターン数を決めないと始められません）");
+        // 準備中から始めるとき（まだ対戦がない）は、両チームの所持金を初期資金にする
+        const starting = g.phase === "setup" && cmd.phase === "playing" && g.battles.length === 0;
+        if (starting) {
+          g.amounts = [
+            { cash: g.settings.initialCash, smuggled: 0 },
+            { cash: g.settings.initialCash, smuggled: 0 },
+          ];
+          g.lastSmuggle = null;
+        }
         g.phase = cmd.phase;
         if (cmd.phase !== "finished") g.winner = null;
-        return `密輸ゲームのフェーズを ${cmd.phase} に変更`;
+        return starting ? `密輸ゲームを開始（両チームの所持金を ${formatYen(g.settings.initialCash)} に）` : `密輸ゲームのフェーズを ${cmd.phase} に変更`;
+      }
       case "game2/setRules": {
         const rules = cmd.rules;
         if (!rules) throw new GameError("ルールを読み取れませんでした");

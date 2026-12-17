@@ -123,13 +123,17 @@ export function Game2Board(props: {
               {myGroup === g.no && <span className="g2-mine">あなたのグループ</span>}
             </div>
             <Amount label="所持金" value={g.cash} />
-            <Amount label="密輸額" value={g.smuggled} />
+            <Amount label="密輸済み資金" value={g.smuggled} />
+            <div className="g2-total">
+              <span className="g2-label">合計（最終資金）</span>
+              <span className="g2-total-value">{formatYen(g.cash + g.smuggled)}</span>
+            </div>
             <div className="g2-members">{g.members.length} 人</div>
           </div>
         ))}
       </div>
-      {/* 所持金＋密輸額の合計の比較バー */}
-      <div className="g2-bar" title="所持金＋密輸額の合計の比較">
+      {/* 所持金＋密輸済み資金の合計（最終資金）の比較バー */}
+      <div className="g2-bar" title="所持金＋密輸済み資金の合計の比較">
         {groups.map((g, i) => (
           <div key={g.no} className={`g2-bar-${g.no}`} style={{ flexGrow: sum > 0 ? totals[i]! : 1 }}>
             {g.name} {formatYen(totals[i]!)}
