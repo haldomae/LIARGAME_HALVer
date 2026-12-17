@@ -18,7 +18,7 @@ import { buildAdminView, buildPlayerView, buildScreenView } from "./engine/views
 interface Attachment {
   role: Role;
   userId?: UserId;
-  /** ログインしたときのパスワードの版（再発行・無効化で版が変わったら切断する） */
+  /** ログインしたときの ID の版（ID の変更・ログインの無効化で版が変わったら切断する） */
   version?: number;
   /** 管理画面で入力した操作者の名前（操作ログに残す） */
   operator?: string;
@@ -173,7 +173,7 @@ export class GameRoom extends DurableObject<Env> {
 
     let attachment: Attachment;
     if (role === "player") {
-      // パスワードでログインしたときのトークンだけで入れる（ID だけで入る以前の方法は廃止）
+      // 運営が決めた ID でログインしたときのトークンだけで入れる（内部の識別子だけで入る以前の方法は廃止）
       const token = url.searchParams.get("token") ?? "";
       const found = token ? this.sessions[await sha256(token)] : undefined;
       if (!found || !this.sessionValid(found)) return reject("bad_session");
@@ -439,7 +439,7 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
-  /** 削除された参加者・ログインが無効になった参加者（パスワードの再発行など）の接続を切る */
+  /** 削除された参加者・ログインが無効になった参加者（ID の変更など）の接続を切る */
   private closeDeletedUsers(): void {
     const state = this.session.state;
     for (const ws of this.ctx.getWebSockets("player")) {
@@ -457,14 +457,14 @@ export class GameRoom extends DurableObject<Env> {
 
   // ---------- ログイン ----------
 
-  /** セッションが今も使えるか（参加者が存在し、パスワードの版が同じ） */
+  /** セッションが今も使えるか（参加者が存在し、ID の版が同じ） */
   private sessionValid(s: StoredSession): boolean {
     const state = this.session.state;
     return !!state.users[s.userId] && state.auth.credentials[s.userId]?.version === s.version;
   }
 
   /**
-   * POST /api/login … 本文 {"password": "..."}。合っていればトークンを返す
+   * POST /api/login … 本文 {"password": "<ログインに使う ID>"}。合っていればトークンを返す
    * 同じ接続元からの失敗が続いたら、しばらく受け付けない（総当たりの防止）
    */
   private async handleLogin(request: Request): Promise<Response> {
@@ -478,7 +478,7 @@ export class GameRoom extends DurableObject<Env> {
     this.globalFailures = this.globalFailures.filter((t) => now - t < 60_000);
     const fails = this.loginFailures.get(ip);
     if ((fails && fails.count >= LOGIN_MAX_FAILURES) || this.globalFailures.length >= LOGIN_GLOBAL_MAX) {
-      return json(429, { ok: false, error: "パスワードの入力に続けて失敗したため、ログインを一時的に止めています。1分ほど待ってから、もう一度お試しください" });
+      return json(429, { ok: false, error: "ID の入力に続けて失敗したため、ログインを一時的に止めています。1分ほど待ってから、もう一度お試しください" });
     }
     let password = "";
     try {
@@ -496,7 +496,7 @@ export class GameRoom extends DurableObject<Env> {
       cur.count += 1;
       this.loginFailures.set(ip, cur);
       this.globalFailures.push(now);
-      return json(401, { ok: false, error: "パスワードが違います。封筒のパスワードを確認してください" });
+      return json(401, { ok: false, error: "ID が違います。封筒の ID を確認してください" });
     }
     this.loginFailures.delete(ip);
     const token = randomToken();

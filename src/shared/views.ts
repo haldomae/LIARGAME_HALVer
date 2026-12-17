@@ -133,8 +133,8 @@ export interface AdminUserRow extends User {
   validMedalCount: number;
   /** 保有している無効なメダルの合計 */
   invalidMedalCount: number;
-  /** ログイン用のパスワード（管理画面にだけ送る。未発行なら null） */
-  password: string | null;
+  /** ログインに使う ID（運営が決める。管理画面にだけ送る。未設定なら null） */
+  loginId: string | null;
 }
 
 /** メダル1名義ぶんの移動（取引・消費の明細） */

@@ -4,7 +4,7 @@
 //       node scripts/loadtest.mjs https://liargame-halver.xxx.workers.dev 100 本番のキー
 // 行うこと:
 //   1. 管理者として接続し、テスト用ユーザー（lt001〜）がいなければ作成する
-//   2. 全員がパスワードでログインし、プレイヤーとして同時に接続する
+//   2. 全員がログイン用の ID でログインし、プレイヤーとして同時に接続する
 //   3. 管理者が画面を切り替え、全員に届くまでの時間を測る（数回）
 import WebSocket from "ws";
 
@@ -53,13 +53,13 @@ await waitFor(admin, () => true);
 const existing = new Set(admin.latest.users.map((u) => u.id));
 const missing = ids.filter((id) => !existing.has(id));
 if (missing.length) {
-  send(admin, { type: "user/create", users: missing.map((id) => ({ id, name: `テスト${id}` })) });
+  send(admin, { type: "user/create", users: missing.map((id) => ({ id, name: `テスト${id}`, loginId: `loadtest-${id}` })) });
   await waitFor(admin, (v) => ids.every((id) => v.users.some((u) => u.id === id)));
   console.log(`テスト用ユーザーを ${missing.length} 人作成しました`);
 }
 
-// 管理画面のデータからパスワードを受け取り、全員ログインする（パスワードは表示しない）
-const passwords = new Map(admin.latest.users.map((u) => [u.id, u.password]));
+// 管理画面のデータからログイン用の ID を受け取り、全員ログインする（ID は表示しない）
+const passwords = new Map(admin.latest.users.map((u) => [u.id, u.loginId]));
 const tokens = await Promise.all(
   ids.map(async (id) => {
     const res = await fetch(`${httpBase}/api/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: passwords.get(id) }) });

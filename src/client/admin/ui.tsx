@@ -295,7 +295,7 @@ export function UserPicker(props: {
   const list = useMemo(() => {
     const k = q.trim().toLowerCase();
     const ex = new Set(props.exclude ?? []);
-    return props.users.filter((u) => !ex.has(u.id) && (!k || u.name.toLowerCase().includes(k) || u.id.toLowerCase().includes(k))).slice(0, 8);
+    return props.users.filter((u) => !ex.has(u.id) && (!k || u.name.toLowerCase().includes(k))).slice(0, 8);
   }, [q, props.users, props.exclude]);
   const choose = (id: string) => {
     props.onChange(id);
@@ -307,7 +307,6 @@ export function UserPicker(props: {
       <span className="picker picker-chosen">
         <span className="picker-name">
           {selected.name}
-          <span className="picker-id">{selected.id}</span>
           {selected.status === "eliminated" && <Badge tone="muted">敗退</Badge>}
           {selected.left && <Badge tone="warn">退室</Badge>}
         </span>
@@ -324,7 +323,7 @@ export function UserPicker(props: {
         className="input"
         value={q}
         autoFocus={props.autoFocus}
-        placeholder={props.placeholder ?? "名前で検索"}
+        placeholder={props.placeholder ?? "表示名で検索"}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
@@ -355,7 +354,6 @@ export function UserPicker(props: {
               }}
             >
               <span>{u.name}</span>
-              <span className="picker-id">{u.id}</span>
               {u.status === "eliminated" && <Badge tone="muted">敗退</Badge>}
               {u.left && <Badge tone="warn">退室</Badge>}
             </li>
