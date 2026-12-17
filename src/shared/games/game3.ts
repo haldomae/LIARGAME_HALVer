@@ -24,7 +24,7 @@ export type Game3Command =
   | { type: "game3/setQuestion"; text: string }
   /** 質問を承認して投票を始める */
   | { type: "game3/openVoting" }
-  /** 1ターンに再投票できる回数を設定する */
+  /** 1ターンに再投票できる回数を設定する（0 = 無制限。初期値は無制限で、最後の1人まで続ける） */
   | { type: "game3/setMaxRevotes"; count: number }
   /** プレイヤーの投票（オーナーも投票できる。締切までは変更できる） */
   | { type: "game3/answer"; answer: Game3Answer }
@@ -166,7 +166,7 @@ export interface Game3AdminView {
   canRevote: boolean;
   /** このターンで行った再投票の回数 */
   revotesUsed: number;
-  /** 1ターンに再投票できる回数 */
+  /** 1ターンに再投票できる回数（0 = 無制限） */
   maxRevotes: number;
   /** オーナーが質問を送ったか（運営の確認待ち） */
   questionSubmitted: boolean;

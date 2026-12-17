@@ -75,7 +75,8 @@ export function createGame3State(): Game3State {
     settled: false,
     revote: false,
     revotesUsed: 0,
-    maxRevotes: 1,
+    // 無効なターンは最後の1人が決まるまで何度でも再投票する（2026-12-17 確定。0 = 無制限）
+    maxRevotes: 0,
     questionSubmitted: false,
   };
 }
@@ -205,7 +206,7 @@ function activeCount(state: RootState): number {
 function canRevote(state: RootState): boolean {
   const g = state.game3;
   const last = g.results.at(-1);
-  return g.phase === "result" && !!last && last.turn === g.turn && last.majority === null && g.revotesUsed < g.maxRevotes;
+  return g.phase === "result" && !!last && last.turn === g.turn && last.majority === null && (g.maxRevotes === 0 || g.revotesUsed < g.maxRevotes);
 }
 
 export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, Game3AdminView> = {
@@ -278,7 +279,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
       case "game3/setMaxRevotes":
         if (!Number.isInteger(cmd.count) || cmd.count < 0 || cmd.count > 20) throw new GameError("再投票の回数は0〜20で指定してください");
         g.maxRevotes = cmd.count;
-        return `少数決の再投票の回数を、1ターンにつき ${cmd.count} 回までに設定${g.turn > 0 ? `（ターン${g.turn}から適用）` : ""}`;
+        return `少数決の再投票の回数を、${cmd.count === 0 ? "無制限（最後の1人まで）" : `1ターンにつき ${cmd.count} 回まで`}に設定${g.turn > 0 ? `（ターン${g.turn}から適用）` : ""}`;
       case "game3/close":
         if (g.phase !== "voting") throw new GameError("投票中ではありません");
         g.phase = "closed";
@@ -312,7 +313,7 @@ export const game3: GameModule<Game3Command, Game3PlayerView, Game3ScreenView, G
         const last = g.results.at(-1);
         if (g.phase !== "result" || !last || last.turn !== g.turn) throw new GameError("結果の発表後に再投票できます");
         if (last.majority !== null) throw new GameError("このターンは有効なので、再投票はできません");
-        if (g.revotesUsed >= g.maxRevotes) throw new GameError(`再投票は1ターンにつき ${g.maxRevotes} 回までです。次のターンで新しい質問にするか、再投票の回数を増やしてください`);
+        if (g.maxRevotes > 0 && g.revotesUsed >= g.maxRevotes) throw new GameError(`再投票は1ターンにつき ${g.maxRevotes} 回までです。次のターンで新しい質問にするか、再投票の回数を増やしてください`);
         g.revote = true;
         g.revotesUsed += 1;
         g.answers = {};

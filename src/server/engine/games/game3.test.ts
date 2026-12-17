@@ -246,16 +246,16 @@ describe("少数決：再投票と終了", () => {
     run(s, { type: "game3/close" }, { type: "game3/reveal" });
     return s;
   };
-  it("無効のターンは、同じ質問で1回だけ再投票できる。ターン数には数えない", () => {
+  it("無効のターンは、同じ質問で再投票できる。ターン数には数えない。新しい質問で次のターンにもできる", () => {
     const s = voidTurn();
     run(s, { type: "game3/revote" });
     expect(s.state.game3).toMatchObject({ turn: 1, phase: "voting", revote: true, answers: {}, question: "朝はパン派？" });
     expect(screenGame(s)).toMatchObject({ revote: true, turn: 1 });
-    // 再投票も無効なら、敗退者なしでターンが終わり、もう再投票できない
+    // 再投票も無効なら敗退者なし。続けて再投票するか、新しい質問で次のターンにする
     answer(s, "a", "yes");
     run(s, { type: "game3/close" }, { type: "game3/reveal" });
     expect(s.state.game3.results.at(-1)).toMatchObject({ turn: 1, revote: true, majority: null, eliminated: [] });
-    expect(() => run(s, { type: "game3/revote" })).toThrow("1 回まで");
+    expect(buildAdminView(s, new Set()).game3.canRevote).toBe(true);
     run(s, { type: "game3/startTurn" });
     expect(s.state.game3).toMatchObject({ turn: 2, revote: false });
   });
@@ -317,7 +317,13 @@ describe("少数決：再投票と終了", () => {
       expect(buildAdminView(s, new Set()).game3.canRevote).toBe(true);
     });
 
-    it("再投票の回数は運営が変えられる", () => {
+    it("再投票は初期値では何度でもできる（最後の1人まで続ける）", () => {
+      const s = votingSession(["o", "a", "b", "c"]);
+      for (let i = 0; i < 4; i++) run(s, { type: "game3/close" }, { type: "game3/reveal" }, { type: "game3/revote" });
+      expect(s.state.game3.revotesUsed).toBe(4);
+    });
+
+    it("再投票の回数は運営が制限できる", () => {
       const s = votingSession(["o", "a", "b", "c"]);
       run(s, { type: "game3/setMaxRevotes", count: 2 }, { type: "game3/close" }, { type: "game3/reveal" });
       run(s, { type: "game3/revote" }, { type: "game3/close" }, { type: "game3/reveal" });
