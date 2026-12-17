@@ -4,21 +4,26 @@ import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 import { normalizeState } from "../state";
 import { ADMIN, player, run, sessionWithUsers } from "../testing";
 import { Session } from "../session";
-import { canonicalPassword, findUserByPassword, generatePassword } from "./passwords";
+import { canonicalPassword, findUserByPassword } from "./passwords";
 
-describe("参加者の登録・表示名・パスワード", () => {
-  it("IDを省略して登録すると内部のIDが自動で付き、パスワードが発行される", () => {
+describe("参加者の登録・表示名・ログインに使う ID", () => {
+  it("表示名と、運営が決めた ID で登録する。内部の識別子は自動で付く。ID は操作ログに残さない", () => {
     const s = new Session();
-    run(s, { type: "user/create", users: [{ name: "山田" }, { name: "佐藤" }] });
+    run(s, { type: "user/create", users: [{ name: "山田", loginId: "hgt-yamada-71" }, { name: "佐藤", loginId: "HGT-SATO-03" }] });
     expect(s.state.userOrder).toEqual(["p001", "p002"]);
-    const pw = s.state.auth.credentials.p001!.password;
-    expect(pw).toMatch(/^[a-z]+-[a-z]+-\d{4}$/);
-    expect(s.state.auth.credentials.p001!.password).not.toBe(s.state.auth.credentials.p002!.password);
-    // 操作ログにはパスワードを残さない
-    expect(s.data.logs.some((l) => l.summary.includes(pw))).toBe(false);
+    expect(s.state.auth.credentials.p001?.password).toBe("hgt-yamada-71");
+    expect(s.data.logs.some((l) => l.summary.includes("yamada"))).toBe(false);
   });
 
-  it("表示名を変えてもメダル・記録は同じIDのまま", () => {
+  it("ID は大文字・小文字や記号の違いも含めて重複させない。短すぎる ID・空の ID は使えない", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(() => run(s, { type: "user/create", users: [{ name: "x", loginId: "LOGIN_A" }] })).toThrow("ほかの参加者が使っています");
+    expect(() => run(s, { type: "user/create", users: [{ name: "x", loginId: "abc1-x" }, { name: "y", loginId: "ABC1X" }] })).toThrow("ほかの参加者が使っています");
+    expect(() => run(s, { type: "user/create", users: [{ name: "x", loginId: "a-1" }] })).toThrow("4文字以上");
+    expect(() => run(s, { type: "user/create", users: [{ name: "x", loginId: "  " }] })).toThrow("ID を入力してください");
+  });
+
+  it("表示名を変えてもメダル・記録は同じ内部の識別子のまま", () => {
     const s = sessionWithUsers(["a", "b"]);
     run(s, { type: "medal/trade", a: "a", b: "b", aGives: [{ owner: "a", count: 3 }], bGives: [] });
     run(s, { type: "user/rename", userId: "a", name: "新しい名前" });
@@ -28,53 +33,46 @@ describe("参加者の登録・表示名・パスワード", () => {
     expect(() => run(s, { type: "user/rename", userId: "a", name: "名前b" })).toThrow("すでに使われています");
   });
 
-  it("再発行するとパスワードと版が変わり、無効化では版だけが変わる", () => {
+  it("ID を変更すると版が上がる（それまでのログインは無効）。無効化では ID は変わらない", () => {
     const s = sessionWithUsers(["a"]);
-    const before = { ...s.state.auth.credentials.a! };
-    run(s, { type: "user/issuePassword", userId: "a" });
-    expect(s.state.auth.credentials.a!.password).not.toBe(before.password);
-    expect(s.state.auth.credentials.a!.version).toBe(before.version + 1);
-    const pw = s.state.auth.credentials.a!.password;
+    const v = s.state.auth.credentials.a!.version;
+    run(s, { type: "user/setLoginId", userId: "a", loginId: "new-id-2025" });
+    expect(s.state.auth.credentials.a).toEqual({ password: "new-id-2025", version: v + 1 });
+    expect(() => run(s, { type: "user/setLoginId", userId: "a", loginId: "new-id-2025" })).toThrow("同じ ID");
     run(s, { type: "user/revokeSessions", userId: "a" });
-    expect(s.state.auth.credentials.a).toEqual({ password: pw, version: before.version + 2 });
+    expect(s.state.auth.credentials.a).toEqual({ password: "new-id-2025", version: v + 2 });
+    expect(s.data.logs.some((l) => l.summary.includes("new-id"))).toBe(false);
   });
 
-  it("パスワードがない（以前に登録した）参加者にまとめて発行できる", () => {
+  it("ID がない（以前に登録した）参加者に、あとから ID を設定できる", () => {
+    const s = new Session();
+    run(s, { type: "user/create", users: [{ id: "a", name: "A" }] });
+    expect(s.state.auth.credentials.a).toBeUndefined();
+    run(s, { type: "user/setLoginId", userId: "a", loginId: "room331-a" });
+    expect(s.state.auth.credentials.a?.version).toBe(1);
+  });
+
+  it("ID は管理画面にだけ送り、参加者・中継画面には送らない", () => {
     const s = sessionWithUsers(["a", "b"]);
-    delete (s.state.auth.credentials as Record<string, unknown>).b;
-    run(s, { type: "user/issueMissingPasswords" });
-    expect(s.state.auth.credentials.b?.password).toBeTruthy();
-    expect(() => run(s, { type: "user/issueMissingPasswords" })).toThrow("いません");
-  });
-
-  it("パスワードは管理画面にだけ送り、参加者・中継画面には送らない", () => {
-    const s = sessionWithUsers(["a"]);
-    const pw = s.state.auth.credentials.a!.password;
-    expect(buildAdminView(s, new Set()).users[0]?.password).toBe(pw);
-    expect(JSON.stringify(buildPlayerView(s.state, "a"))).not.toContain(pw);
-    expect(JSON.stringify(buildScreenView(s.state))).not.toContain(pw);
-  });
-
-  it("参加者はパスワードの操作をできない", () => {
-    const s = sessionWithUsers(["a"]);
-    expect(() => s.dispatch(player("a"), { type: "user/issuePassword", userId: "a" })).toThrow("管理者のみ");
-  });
-
-  it("パスワードは大文字・全角・空白・記号の違いを区別せずに照合する", () => {
-    const creds = { a: { password: "maple-river-42" }, b: { password: "tiger-snow-17" } };
-    expect(findUserByPassword(creds, " Maple River 42 ")).toBe("a");
-    expect(findUserByPassword(creds, "ＴＩＧＥＲ－ＳＮＯＷ－１７")).toBe("b");
-    expect(findUserByPassword(creds, "maple-river-43")).toBeNull();
-    expect(findUserByPassword(creds, "")).toBeNull();
-  });
-
-  it("作るパスワードは重複しない", () => {
-    const used = new Set<string>();
-    for (let i = 0; i < 2000; i++) {
-      const pw = generatePassword(used);
-      expect(used.has(canonicalPassword(pw))).toBe(false);
-      used.add(canonicalPassword(pw));
+    run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/assign", userId: "a", room: 0 }, { type: "game1/assign", userId: "b", room: 0 });
+    expect(buildAdminView(s, new Set()).users[0]?.loginId).toBe("login-a");
+    for (const v of [buildPlayerView(s.state, "a"), buildPlayerView(s.state, "b"), buildScreenView(s.state)]) {
+      expect(JSON.stringify(v)).not.toContain("login-");
     }
+  });
+
+  it("参加者は ID の操作をできない", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(() => s.dispatch(player("a"), { type: "user/setLoginId", userId: "a", loginId: "hack-1234" })).toThrow("管理者のみ");
+  });
+
+  it("ID は大文字・全角・空白・記号の違いを区別せずに照合する", () => {
+    const creds = { a: { password: "HGT-0331" }, b: { password: "tiger-snow-17" } };
+    expect(findUserByPassword(creds, " hgt 0331 ")).toBe("a");
+    expect(findUserByPassword(creds, "ＴＩＧＥＲ－ＳＮＯＷ－１７")).toBe("b");
+    expect(findUserByPassword(creds, "hgt-0332")).toBeNull();
+    expect(findUserByPassword(creds, "")).toBeNull();
+    expect(canonicalPassword("A-b_c 1")).toBe("abc1");
   });
 
   it("途中退室を設定・解除できる（敗退にはしない）", () => {
@@ -85,7 +83,7 @@ describe("参加者の登録・表示名・パスワード", () => {
     expect(s.state.users.a?.left).toBe(false);
   });
 
-  it("以前の保存データ（途中退室・パスワードの項目がない）も読み込める", () => {
+  it("以前の保存データ（途中退室・ID の項目がない）も読み込める", () => {
     const old = JSON.parse(JSON.stringify(sessionWithUsers(["a"]).state));
     delete old.auth;
     delete old.users.a.left;

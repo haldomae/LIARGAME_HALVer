@@ -10,7 +10,7 @@ const RESETS: { command: ResetCommand; label: string; detail: string; danger?: b
   { command: { type: "reset/game", game: "game2" }, label: "密輸ゲームをリセット", detail: "グループ・金額・勝利グループなどを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
   { command: { type: "reset/game", game: "game3" }, label: "少数決をリセット", detail: "オーナー・質問・投票・結果・勝ち残りなどを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
   { command: { type: "reset/logs" }, label: "操作履歴をリセット", detail: "操作履歴をすべて消します。" },
-  { command: { type: "reset/users" }, label: "参加者の登録をリセット", detail: "全参加者（パスワードを含む）を削除し、メダル・全ゲーム・最終結果のデータも消します。ログイン中の参加者は切断されます。", danger: true },
+  { command: { type: "reset/users" }, label: "参加者の登録をリセット", detail: "全参加者（ログインに使う ID を含む）を削除し、メダル・全ゲーム・最終結果のデータも消します。ログイン中の参加者は切断されます。", danger: true },
   { command: { type: "reset/all" }, label: "すべてをリセット", detail: "参加者・メダル・全ゲーム・最終結果・設定・操作履歴をすべて消し、最初の状態に戻します。", danger: true },
 ];
 
@@ -39,7 +39,7 @@ export function BackupPage() {
   return (
     <div className="page">
       <Card title="バックアップ">
-        <p className="muted small">各ゲームの終了時など、区切りごとに保存してください。ファイルにはパスワードも含まれるため、取り扱いに注意してください。</p>
+        <p className="muted small">各ゲームの終了時など、区切りごとに保存してください。ファイルには参加者のログインに使う ID も含まれるため、取り扱いに注意してください。</p>
         <div className="row">
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(() => downloadBackup(adminKey))}>
             今の状態をファイルに保存

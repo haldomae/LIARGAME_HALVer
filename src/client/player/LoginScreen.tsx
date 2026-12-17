@@ -1,10 +1,10 @@
-// ログイン画面（1つの入力欄だけでログインする）。参加者画面（パスワード）で使う
+// ログイン画面（1つの入力欄だけでログインする）。参加者画面（運営が配った ID）で使う
 import { useState } from "react";
 import { GoldButton, NoirShell, TopBar } from "./components";
 import { HgtEmblem } from "./Ornament";
 
 type LoginField = { label: string; placeholder: string; submit: string; secret?: boolean };
-const PLAYER_FIELD: LoginField = { label: "パスワード", placeholder: "封筒のパスワード（例：maple-river-4821）", submit: "入室する" };
+const PLAYER_FIELD: LoginField = { label: "ID", placeholder: "封筒に入っている ID を入力", submit: "入室する" };
 
 export function LoginScreen({
   error,

@@ -18,7 +18,7 @@ import { MedalCoin, type CoinTone } from "../player/MedalCoin";
 import { TimerStrip } from "../player/TimerStrip";
 import { WaitingScreen } from "../player/WaitingScreen";
 
-/** ログインで受け取ったトークン（パスワードそのものは保存しない） */
+/** ログインで受け取ったトークン（ID そのものは保存しない） */
 const TOKEN_KEY = "liargame.session";
 /** 以前の方式（参加者IDだけでログイン）で保存していた値。読み込み時に消す */
 const OLD_ID_KEY = "liargame.playerId";
@@ -53,7 +53,7 @@ export function PlayerPage() {
       (conn.rejected === "deleted"
         ? "アカウントが削除されました。運営に確認してください"
         : conn.rejected === "bad_session"
-          ? "ログインの有効期限が切れました。もう一度パスワードを入力してください"
+          ? "ログインの有効期限が切れました。もう一度 ID を入力してください"
           : null);
     return (
       <LoginScreen
@@ -212,7 +212,6 @@ function ParticipantCard({ view }: { view: PlayerView }) {
       <div className="nr-me-main">
         <p className="nr-me-name">{view.me.name}</p>
         <p className="nr-me-sub">
-          <span>ID {view.me.id}</span>
           {where && (
             <span>
               {where.label} <b>{where.value}</b>
@@ -291,7 +290,7 @@ function useSafeAreaViewport(): void {
   }, []);
 }
 
-/** パスワードでログインし、トークンを受け取る */
+/** 運営が配った ID でログインし、トークンを受け取る */
 async function login(password: string): Promise<LoginResponse> {
   try {
     const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });

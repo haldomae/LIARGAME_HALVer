@@ -26,8 +26,8 @@ export interface MedalState {
 /** ログイン用の情報（管理画面にだけ送る。参加者・中継画面・操作ログには出さない） */
 export interface AuthState {
   /**
-   * 参加者ID → パスワードと版。版はパスワードの再発行・ログインの無効化で上がり、
-   * 古い版で発行したログイン（セッション）は使えなくなる
+   * 参加者（内部の id）→ ログインに使う ID と版。password にはログインに使う ID（運営が決めたもの）を入れる。
+   * 版は ID の変更・ログインの無効化で上がり、古い版で発行したログイン（セッション）は使えなくなる
    */
   credentials: Record<UserId, { password: string; version: number }>;
 }

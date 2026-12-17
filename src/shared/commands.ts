@@ -11,18 +11,17 @@ import type { Game3Command } from "./games/game3";
 
 export type UserCommand =
   /**
-   * 参加者を登録する（登録時に自分のメダルを初期枚数ぶん持ち、ログイン用のパスワードを自動で作る）。
-   * id は内部の識別子（省略すると自動で付ける）。表示名を変えても、メダル・投票・取引の記録はこの id で残る
+   * 参加者を登録する（登録時に自分のメダルを初期枚数ぶん持つ）。
+   * loginId はログインに使う ID（運営が決める。本人以外には見せない）。
+   * id は内部の識別子（省略すると自動で付ける。画面には出さない）。表示名を変えても、メダル・投票・取引の記録はこの id で残る
    */
-  | { type: "user/create"; users: { id?: UserId; name: string }[] }
+  | { type: "user/create"; users: { id?: UserId; name: string; loginId?: string }[] }
   | { type: "user/delete"; userId: UserId }
   /** 表示名を変える */
   | { type: "user/rename"; userId: UserId; name: string }
-  /** パスワードを作り直す（再発行）。その人のログイン状態はすべて無効になる */
-  | { type: "user/issuePassword"; userId: UserId }
-  /** パスワードがない人（以前に登録した人）全員にパスワードを作る */
-  | { type: "user/issueMissingPasswords" }
-  /** その人のログイン状態をすべて無効にする（パスワードは変えない） */
+  /** ログインに使う ID を設定・変更する。変更すると、その人のログイン状態はすべて無効になる */
+  | { type: "user/setLoginId"; userId: UserId; loginId: string }
+  /** その人のログイン状態をすべて無効にする（ID は変えない） */
   | { type: "user/revokeSessions"; userId: UserId }
   /** 敗退・復活を手動で切り替える */
   | { type: "user/setStatus"; userId: UserId; status: UserStatus }

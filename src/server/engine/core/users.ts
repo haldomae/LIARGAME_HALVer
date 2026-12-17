@@ -1,12 +1,13 @@
-// 参加者：登録・表示名の変更・削除・パスワード・敗退/復活・途中退室
-// 内部の識別子（id）は表示名・パスワードと分けて持つ。表示名を変えても、メダル・投票・取引の記録は id で残る
+// 参加者：登録・表示名の変更・削除・ログインに使う ID・敗退/復活・途中退室
+// 内部の識別子（id）は、表示名・ログインに使う ID と分けて持つ（画面には出さない）。
+// 表示名を変えても、メダル・投票・取引の記録は id で残る。ログインに使う ID は運営が決め、本人以外には見せない
 import type { UserCommand } from "../../../shared/commands";
 import type { UserId } from "../../../shared/types";
 import { requireAdmin, type Actor } from "../actor";
 import { GameError } from "../errors";
 import { userName, type RootState } from "../state";
 import { setCount } from "./medals";
-import { canonicalPassword, generatePassword } from "./passwords";
+import { canonicalPassword } from "./passwords";
 
 /** 表示名の長さの上限 */
 const MAX_NAME = 30;
@@ -28,17 +29,30 @@ function nextId(state: RootState, taken: ReadonlySet<string>): UserId {
   }
 }
 
-function usedPasswords(state: RootState): Set<string> {
-  return new Set(Object.values(state.auth.credentials).map((c) => canonicalPassword(c.password)));
+/** ログインに使う ID の文字数 */
+const LOGIN_ID_MIN = 4;
+const LOGIN_ID_MAX = 40;
+
+/**
+ * ログインに使う ID を確かめて、比べるための形を返す。
+ * 照合では大文字・小文字、全角・半角、記号・空白を区別しないので、その形で重複を確かめる
+ */
+function checkLoginId(state: RootState, raw: unknown, self: UserId | null, taken: Set<string>): string {
+  const loginId = typeof raw === "string" ? raw.normalize("NFKC").trim() : "";
+  if (!loginId) throw new GameError("ID を入力してください");
+  if (loginId.length > LOGIN_ID_MAX) throw new GameError(`ID は${LOGIN_ID_MAX}文字以内にしてください`);
+  const c = canonicalPassword(loginId);
+  if (c.length < LOGIN_ID_MIN) throw new GameError(`ID は英数字を${LOGIN_ID_MIN}文字以上にしてください（推測されにくいものにしてください）`);
+  const dup = Object.entries(state.auth.credentials).some(([id, cred]) => id !== self && canonicalPassword(cred.password) === c);
+  if (dup || taken.has(c)) throw new GameError("その ID はほかの参加者が使っています（大文字・小文字や記号の違いは同じ ID とみなします）");
+  taken.add(c);
+  return loginId;
 }
 
-/** パスワードを作り直す（ログインの版を上げるので、それまでのログイン状態は無効になる） */
-function issuePassword(draft: RootState, id: UserId, used: Set<string>): void {
+/** ログインに使う ID を設定する（版を上げるので、それまでのログイン状態は無効になる） */
+function setLoginId(draft: RootState, id: UserId, loginId: string): void {
   const before = draft.auth.credentials[id];
-  if (before) used.delete(canonicalPassword(before.password));
-  const password = generatePassword(used);
-  used.add(canonicalPassword(password));
-  draft.auth.credentials[id] = { password, version: (before?.version ?? 0) + 1 };
+  draft.auth.credentials[id] = { password: loginId, version: (before?.version ?? 0) + 1 };
 }
 
 function requireUser(state: RootState, userId: UserId) {
@@ -55,6 +69,7 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       // 表示名も、他の参加者と重複させない（画面では名前で人を見分けるため）
       const seenNames = new Set(Object.values(draft.users).map((u) => u.name));
       const seenIds = new Set<string>();
+      const seenLogins = new Set<string>();
       const rows = cmd.users.map((u) => {
         const name = cleanName(u.name);
         if (seenNames.has(name)) throw new GameError(`表示名「${name}」はすでに使われています`);
@@ -64,16 +79,17 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
         if (given && (draft.users[given] || seenIds.has(given))) throw new GameError(`ID「${given}」はすでに使われています`);
         const id = given || nextId(draft, seenIds);
         seenIds.add(id);
-        return { id, name };
+        const loginId = u.loginId === undefined ? null : checkLoginId(draft, u.loginId, null, seenLogins);
+        return { id, name, loginId };
       });
-      const used = usedPasswords(draft);
-      for (const { id, name } of rows) {
+      for (const { id, name, loginId } of rows) {
         draft.users[id] = { id, name, status: "active", eliminatedIn: null, left: false };
         draft.userOrder.push(id);
         setCount(draft, id, id, draft.medals.initialCount);
-        issuePassword(draft, id, used);
+        if (loginId) setLoginId(draft, id, loginId);
       }
-      return rows.length === 1 ? `参加者「${rows[0]!.name}」を登録（パスワードを発行）` : `参加者を ${rows.length} 人登録（パスワードを発行）`;
+      // ログインに使う ID は操作ログに残さない
+      return rows.length === 1 ? `参加者「${rows[0]!.name}」を登録` : `参加者を ${rows.length} 人登録`;
     }
     case "user/rename": {
       const user = requireUser(draft, cmd.userId);
@@ -86,25 +102,21 @@ export function handleUserCommand(draft: RootState, actor: Actor, cmd: UserComma
       for (const r of draft.medals.published?.entries ?? []) if (r.userId === user.id) r.name = name;
       return `表示名を「${before}」から「${name}」に変更`;
     }
-    case "user/issuePassword": {
+    case "user/setLoginId": {
       const user = requireUser(draft, cmd.userId);
-      issuePassword(draft, user.id, usedPasswords(draft));
-      // パスワードそのものは操作ログに残さない
-      return `${user.name} のパスワードを再発行（それまでのログインは無効）`;
-    }
-    case "user/issueMissingPasswords": {
-      const used = usedPasswords(draft);
-      const missing = draft.userOrder.filter((id) => !draft.auth.credentials[id]);
-      if (missing.length === 0) throw new GameError("パスワードがない参加者はいません");
-      for (const id of missing) issuePassword(draft, id, used);
-      return `パスワードがない参加者 ${missing.length} 人にパスワードを発行`;
+      const loginId = checkLoginId(draft, cmd.loginId, user.id, new Set());
+      if (draft.auth.credentials[user.id]?.password === loginId) throw new GameError("今と同じ ID です");
+      const had = !!draft.auth.credentials[user.id];
+      setLoginId(draft, user.id, loginId);
+      // ID そのものは操作ログに残さない
+      return had ? `${user.name} のログイン ID を変更（それまでのログインは無効）` : `${user.name} のログイン ID を設定`;
     }
     case "user/revokeSessions": {
       const user = requireUser(draft, cmd.userId);
       const cred = draft.auth.credentials[user.id];
-      if (!cred) throw new GameError(`${user.name} にはパスワードがありません`);
+      if (!cred) throw new GameError(`${user.name} にはログイン ID が設定されていません`);
       cred.version += 1;
-      return `${user.name} のログイン状態を無効化（もう一度パスワードでログインが必要）`;
+      return `${user.name} のログイン状態を無効化（もう一度 ID でログインが必要）`;
     }
     case "user/delete": {
       const user = requireUser(draft, cmd.userId);
