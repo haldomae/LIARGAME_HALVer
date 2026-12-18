@@ -96,12 +96,11 @@ export function buildPlayerView(state: RootState, userId: UserId): PlayerView | 
     rule: state.rules[state.screen],
     game: playerGameView(state, userId),
     timer: state.timer,
-    notice: state.notice,
   };
 }
 
 export function buildScreenView(state: RootState): ScreenView {
-  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, money: state.display.money, timer: state.timer, notice: state.notice };
+  return { role: "screen", screen: state.screen, game: screenGameView(state), rule: state.rules[state.screen], medalRanking: state.screen === "waiting" ? state.medals.published : null, money: state.display.money, timer: state.timer };
 }
 
 export function buildAdminView(session: Session, online: ReadonlySet<UserId>, operators: readonly string[] = []): AdminView {
@@ -137,7 +136,6 @@ export function buildAdminView(session: Session, online: ReadonlySet<UserId>, op
     scoring: state.scoring,
     display: state.display,
     timer: state.timer,
-    notice: state.notice,
     operators: [...operators],
   };
 }

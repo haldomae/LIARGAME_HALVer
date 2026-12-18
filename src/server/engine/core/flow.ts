@@ -1,4 +1,4 @@
-// 進行：全員の画面の切り替え、タイマー、待機・休憩・移動の案内
+// 進行：全員の画面の切り替え、タイマー
 import type { FlowCommand } from "../../../shared/commands";
 import type { TimerView } from "../../../shared/views";
 import { requireAdmin, type Actor } from "../actor";
@@ -6,10 +6,9 @@ import { GameError } from "../errors";
 import type { RootState } from "../state";
 
 const SCREEN_NAMES = { waiting: "待機画面", game1: "英雄ゲーム", game2: "密輸ゲーム", game3: "少数決", final: "最終結果" } as const;
-const NOTICE_KINDS = { waiting: "待機", break: "休憩", move: "移動" } as const;
 /** タイマーの長さの上限（3時間） */
 const MAX_TIMER_SECONDS = 3 * 60 * 60;
-const MAX_TEXT = { title: 40, body: 200, next: 40, startAt: 20, label: 30 } as const;
+const MAX_TEXT = { label: 30 } as const;
 
 function text(value: unknown, max: number, name: string): string {
   const t = typeof value === "string" ? value.trim() : "";
@@ -64,23 +63,5 @@ export function handleFlowCommand(draft: RootState, actor: Actor, cmd: FlowComma
       if (!draft.timer) throw new GameError("タイマーがありません");
       draft.timer = null;
       return "タイマーを消去";
-    case "flow/setNotice": {
-      const n = cmd.notice;
-      if (!n || !(n.kind in NOTICE_KINDS)) throw new GameError("案内の種類を選んでください");
-      const title = text(n.title, MAX_TEXT.title, "見出し");
-      if (!title) throw new GameError("見出しを入力してください");
-      draft.notice = {
-        kind: n.kind,
-        title,
-        body: text(n.body, MAX_TEXT.body, "補足"),
-        next: text(n.next, MAX_TEXT.next, "次のゲーム"),
-        startAt: text(n.startAt, MAX_TEXT.startAt, "開始予定"),
-      };
-      return `${NOTICE_KINDS[n.kind]}の案内を表示：${title}`;
-    }
-    case "flow/clearNotice":
-      if (!draft.notice) throw new GameError("案内は出ていません");
-      draft.notice = null;
-      return "案内を消去";
   }
 }

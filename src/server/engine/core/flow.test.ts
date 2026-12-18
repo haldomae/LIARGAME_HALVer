@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildPlayerView, buildScreenView } from "../views";
 import { timerRemaining } from "./flow";
+import { normalizeState } from "../state";
 
 describe("タイマー", () => {
   beforeEach(() => {
@@ -51,14 +52,13 @@ describe("タイマー", () => {
   });
 });
 
-describe("待機・休憩・移動の案内", () => {
-  it("案内を出すと、中継画面と参加者に届く。見出しは必須", () => {
+describe("休憩・移動の案内（2026-12-18 廃止）", () => {
+  it("以前の保存データに案内が残っていても読み捨て、中継画面・参加者には送らない", () => {
     const s = sessionWithUsers(["a"]);
-    expect(() => run(s, { type: "flow/setNotice", notice: { kind: "break", title: " ", body: "", next: "", startAt: "" } })).toThrow("見出し");
-    run(s, { type: "flow/setNotice", notice: { kind: "break", title: "昼食休憩", body: "大会議室へ", next: "密輸ゲーム", startAt: "13:30" } });
-    expect(buildScreenView(s.state).notice).toEqual({ kind: "break", title: "昼食休憩", body: "大会議室へ", next: "密輸ゲーム", startAt: "13:30" });
-    expect(buildPlayerView(s.state, "a")!.notice?.title).toBe("昼食休憩");
-    run(s, { type: "flow/clearNotice" });
-    expect(buildScreenView(s.state).notice).toBeNull();
+    const saved = { ...JSON.parse(JSON.stringify(s.state)), notice: { kind: "break", title: "昼食休憩", body: "", next: "", startAt: "" } };
+    const state = normalizeState(saved);
+    expect("notice" in state).toBe(false);
+    expect("notice" in buildScreenView(state)).toBe(false);
+    expect("notice" in buildPlayerView(state, "a")!).toBe(false);
   });
 });

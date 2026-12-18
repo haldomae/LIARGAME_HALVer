@@ -53,15 +53,6 @@ export interface TimerView {
   remainingMs: number | null;
 }
 
-/** 待機・休憩・移動の案内 */
-export interface NoticeView {
-  kind: "waiting" | "break" | "move";
-  title: string;
-  body: string;
-  next: string;
-  startAt: string;
-}
-
 export type PlayerGameView = WaitingView | Game1PlayerView | Game2PlayerView | Game3PlayerView | FinalPlayerView;
 export type ScreenGameView = WaitingView | Game1ScreenView | Game2ScreenView | Game3ScreenView | FinalScreenView;
 
@@ -93,7 +84,6 @@ export interface PlayerView {
   rule: RuleText;
   game: PlayerGameView;
   timer: TimerView | null;
-  notice: NoticeView | null;
 }
 
 /** メダルランキング（管理者が公開した時点のもの） */
@@ -124,7 +114,6 @@ export interface ScreenView {
   /** 管理者が公開した時点のメダルランキング（リアルタイムの順位は送らない）。未公開、または待機画面以外では null（通信量を減らすため） */
   medalRanking: PublishedRanking | null;
   timer: TimerView | null;
-  notice: NoticeView | null;
 }
 
 export interface AdminUserRow extends User {
@@ -201,7 +190,6 @@ export interface AdminView {
   /** 管理画面を開いている操作者の名前（同じ名前は1つにまとめる。名前のない接続は「名前なし」） */
   operators: string[];
   timer: TimerView | null;
-  notice: NoticeView | null;
 }
 
 export type View = PlayerView | ScreenView | AdminView;

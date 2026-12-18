@@ -9,7 +9,7 @@ import { useGameConnection } from "../lib/connection";
 import type { LoginResponse } from "../../shared/protocol";
 import { load, save } from "../lib/storage";
 import { FinalScreen } from "../player/FinalScreen";
-import { BottomDock, Notice, NoirModal, NoirShell, TopBar } from "../player/components";
+import { BottomDock, Notice, NoirModal, NoirShell } from "../player/components";
 import { Game1Screen } from "../player/Game1Screen";
 import { Game2Screen } from "../player/Game2Screen";
 import { Game3Screen } from "../player/Game3Screen";
@@ -75,7 +75,6 @@ export function PlayerPage() {
   return (
     <NoirShell
       out={eliminated}
-      top={<TopBar status={conn.status} />}
       // メダル確認・ルール確認は画面の下に固定する（スクロールせずに開ける）
       dock={
         view && (
@@ -203,7 +202,7 @@ function useEliminationFlash(me: PlayerView["me"] | null): boolean {
   return flash;
 }
 
-/** 参加者の情報：名前・勝ち残り／敗退・今のゲームでの所属 */
+/** 参加者の情報：名前・敗退・今のゲームでの所属 */
 function ParticipantCard({ view }: { view: PlayerView }) {
   const out = view.me.status === "eliminated";
   const where = affiliation(view);
@@ -219,10 +218,13 @@ function ParticipantCard({ view }: { view: PlayerView }) {
           )}
         </p>
       </div>
-      <p className={`nr-me-status ${out ? "is-out" : "is-alive"}`} role="status">
-        <span className="nr-me-status-en">{out ? "ELIMINATED" : "SURVIVING"}</span>
-        <span className="nr-me-status-ja">{out ? "敗退" : "勝ち残り"}</span>
-      </p>
+      {/* 勝ち残りの表示は出さない（敗退のときだけ出す） */}
+      {out && (
+        <p className="nr-me-status is-out" role="status">
+          <span className="nr-me-status-en">ELIMINATED</span>
+          <span className="nr-me-status-ja">敗退</span>
+        </p>
+      )}
     </section>
   );
 }
@@ -260,7 +262,7 @@ function GameArea({ view, send }: { view: PlayerView; send: (c: Command) => void
   const game = view.game;
   switch (game.screen) {
     case "waiting":
-      return <WaitingScreen notice={view.notice} />;
+      return <WaitingScreen />;
     case "game1":
       // ターンが変わったら入力欄を作り直す
       return <Game1Screen key={game.turn} game={game} me={view.me} send={send} />;
