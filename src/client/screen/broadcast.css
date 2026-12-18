@@ -368,3 +368,10 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .g2-group .g2-total { grid-column: 1 / -1; flex-direction: row; justify-content: center; align-items: baseline; gap: calc(var(--u) * 20); margin-top: calc(var(--u) * 6); }
 .noir.bc .g2-group .g2-total .g2-label { font-size: calc(var(--u) * 22); }
 .noir.bc .g2-group .g2-total-value { font-size: calc(var(--u) * 40); }
+
+/* 花紋の線：会場のモニターでは線を太くして、参考動画のような存在感にする（画面の大きさに合わせる） */
+.noir.bc .lotus-petal { stroke-width: max(1.6px, calc(var(--u) * 3.4)); }
+.noir.bc .lotus-vein { stroke-width: max(.7px, calc(var(--u) * 1.3)); }
+.noir.bc .lotus-stamen { stroke-width: max(.8px, calc(var(--u) * 1.4)); }
+/* 回転させる大きな花紋は、別の層で動かして描き直しを減らす */
+.noir.bc .bc-final-lotus { will-change: transform; }
