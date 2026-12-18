@@ -374,8 +374,8 @@ function BcWaiting({ view, clockOffset }: { view: ScreenView; clockOffset: numbe
                 <span className="bc-rank-name">{r.name}</span>
                 <span className="bc-leader" />
                 <span className="bc-rank-val">
-                  {r.score}
-                  <small>{r.score === r.validCount ? "枚" : "点"}</small>
+                  {r.score.toLocaleString("ja-JP")}
+                  <small>{r.score === r.validCount ? "枚" : "pt"}</small>
                 </span>
               </li>
             ))}

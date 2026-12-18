@@ -184,12 +184,17 @@ function Game2Groups() {
                 <li key={m.id} className={inactive.has(m.id) ? "is-out" : ""}>
                   <span className="name">{m.name}</span>
                   {inactive.has(m.id) && <Badge tone="warn">{users.find((u) => u.id === m.id)?.left ? "退室" : "敗退"}</Badge>}
+                  {/* 敗退・退室した人は対戦に出ないので、移動・外すのボタンは出さない */}
+                  {!inactive.has(m.id) && (
+                    <>
                   <CommandButton size="sm" command={{ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo }} doneText="">
                     {gr.no === 1 ? "南の国へ →" : "← 北の国へ"}
                   </CommandButton>
                   <ArmCommand size="sm" variant="ghost" confirm={<>{m.name} を{gr.name}から外します</>} confirmLabel="外す" command={{ type: "game2/assign", userId: m.id, group: null }}>
                     外す
                   </ArmCommand>
+                    </>
+                  )}
                 </li>
               ))}
               {gr.members.length === 0 && <li className="muted">まだ誰もいません</li>}
