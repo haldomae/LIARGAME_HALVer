@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { player, run, sessionWithUsers } from "../testing";
 import { buildAdminView, buildPlayerView, buildScreenView } from "../views";
 
+describe("密輸ゲーム：チームの名前（2026-12-18）", () => {
+  it("チームは「南の国」（0・青）と「北の国」（1・赤）", () => {
+    const s = sessionWithUsers(["a"]);
+    expect(buildPlayerView(s.state, "a") && buildAdminView(s, new Set()).game2.groups.map((g) => [g.no, g.name])).toEqual([
+      [0, "南の国"],
+      [1, "北の国"],
+    ]);
+  });
+});
+
 describe("密輸ゲーム：振り分けと人数", () => {
   it("自動の振り分けは勝ち残りで在室している人だけ。開始後はできない", () => {
     const s = sessionWithUsers(["a", "b", "c", "d", "e"]);
@@ -176,7 +186,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
       [95, 0],
       [105, 0],
     ]);
-    expect(s.data.logs.at(-1)?.summary).toContain("Bグループ（名前c）の検査成功（Aグループ（名前a）から 5億 を没収）");
+    expect(s.data.logs.at(-1)?.summary).toContain("北の国（名前c）の検査成功（南の国（名前a）から 5億 を没収）");
   });
 
   it("ダウトで宣言額 ＜ 中身：密輸成功し、検査した側が宣言額の半額を払う", () => {
@@ -217,7 +227,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
     expect(() => run(s, battle(11 * OKU, "pass"))).toThrow("10億 まで");
     expect(() => run(s, battle(OKU, "doubt", 0))).toThrow("宣言額");
     expect(() => run(s, { type: "game2/recordBattle", battle: { attacker: 0, smuggler: "c", inspector: null, trunk: OKU, decision: "pass", declared: 0 } })).toThrow(
-      "密輸役はAグループ",
+      "密輸役は南の国",
     );
   });
 
@@ -240,7 +250,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   it("両チームの密輸の回数がそろうまで、勝敗を確定できない", () => {
     const s = setup();
     run(s, battle(OKU, "pass"));
-    expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（Aグループ 1 回・Bグループ 0 回）");
+    expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（南の国 1 回・北の国 0 回）");
     run(s, battle(0, "pass", 0, 1), battle(0, "pass"));
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("そろっていません");
     run(s, battle(0, "pass", 0, 1), { type: "game2/settle", winner: 0 });
@@ -259,7 +269,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
     expect(progress()).toMatchObject({ turn: 1, counts: [1, 0] });
     run(s, battle(0, "pass", 0, 1), battle(0, "pass"), battle(0, "pass", 0, 1), battle(0, "pass"));
     expect(progress().recent.map((r) => [r.no, r.turn])).toEqual([[5, 3], [4, 2], [3, 2], [2, 1], [1, 1]]);
-    expect(() => run(s, battle(0, "pass"))).toThrow("Aグループは設定したターン数（3）ぶん密輸しました");
+    expect(() => run(s, battle(0, "pass"))).toThrow("南の国は設定したターン数（3）ぶん密輸しました");
     run(s, battle(0, "pass", 0, 1));
     expect(progress()).toMatchObject({ turn: 3, counts: [3, 3] });
     expect(() => run(s, { type: "game2/setTotalTurns", count: 2 })).toThrow("ターン3まで進んでいます");

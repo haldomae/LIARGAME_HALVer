@@ -2,6 +2,13 @@
 import type { UserId } from "../types";
 
 export type Game2GroupNo = 0 | 1;
+/**
+ * チームの名前（2026-12-18：A・B グループから「南の国」「北の国」に変更）。
+ * 番号は保存データと同じ（0 = 南の国〈青〉、1 = 北の国〈赤〉）。表示の色は番号で決まる
+ */
+export const GAME2_TEAM_NAMES = ["南の国", "北の国"] as const;
+/** 短い呼び方（人数・回数の表示用） */
+export const GAME2_TEAM_SHORT = ["南", "北"] as const;
 export type Game2AmountKind = "cash" | "smuggled"; // 所持金 / 密輸額
 export type Game2Phase = "setup" | "playing" | "finished";
 

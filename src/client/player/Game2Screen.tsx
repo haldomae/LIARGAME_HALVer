@@ -26,7 +26,7 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
       )}
       {game.phase === "setup" && <ActionCard tone="wait" title="まもなく密輸ゲームが始まります" sub={myGroup ? `あなたは ${myGroup.name} です` : undefined} />}
       {game.winner !== null && game.myGroup !== null && (
-        <Banner tone={game.winner === game.myGroup ? "win" : "lose"} title={game.winner === game.myGroup ? "あなたのグループの勝利です" : "あなたのグループは敗北しました"} />
+        <Banner tone={game.winner === game.myGroup ? "win" : "lose"} title={game.winner === game.myGroup ? "あなたの国の勝利です" : "あなたの国は敗北しました"} />
       )}
       {game.myStats && game.myStats.smuggleCount + game.myStats.inspectCount > 0 && (
         <p className="nr-meta">

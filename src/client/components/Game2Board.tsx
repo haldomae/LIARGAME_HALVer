@@ -2,6 +2,7 @@
 // 表示するデータはサーバーから届いたものだけ。ここでは見せ方だけを決める
 import { useEffect, useRef, useState } from "react";
 import type { Game2GroupNo, Game2GroupView, Game2SmuggleEvent } from "../../shared/games/game2";
+import { GAME2_TEAM_NAMES } from "../../shared/games/game2";
 import { formatYen } from "../../shared/money";
 
 /** 値が変わったら、前の値から新しい値まで数字を動かす */
@@ -68,7 +69,7 @@ function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
   }, [event?.no]);
   if (!visible) return null;
   // 検査したのは、密輸した側の相手グループ
-  const inspector = visible.group === 0 ? "Bグループ" : "Aグループ";
+  const inspector = GAME2_TEAM_NAMES[visible.group === 0 ? 1 : 0];
   if (visible.kind === "caught") {
     return (
       <div className="g2-banner is-caught" key={visible.no}>
@@ -120,7 +121,7 @@ export function Game2Board(props: {
             <div className="g2-name">
               {g.name}
               {winner === g.no && <span className="g2-win">勝利</span>}
-              {myGroup === g.no && <span className="g2-mine">あなたのグループ</span>}
+              {myGroup === g.no && <span className="g2-mine">あなたの国</span>}
             </div>
             <Amount label="所持金" value={g.cash} />
             <Amount label="密輸済み資金" value={g.smuggled} />

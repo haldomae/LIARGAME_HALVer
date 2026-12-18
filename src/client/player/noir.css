@@ -664,3 +664,8 @@ body:has(.noir.is-out) { background: #0b0b0c; }
 .noir .nr-room-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: var(--space-2); border: var(--rule-faint); background: transparent; color: var(--ivory-dim); font: inherit; font-size: 14px; letter-spacing: .06em; cursor: pointer; }
 .noir .nr-room-tab small { font-size: 10px; color: var(--gold); }
 .noir .nr-room-tab.is-current { border-color: var(--gold); color: var(--ivory); background: rgba(185, 160, 106, .08); }
+
+/* 合計（最終資金）：見出しと金額を別の行にして、金額の途中で折り返さない */
+.noir .g2-total { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: var(--space-2); }
+.noir .g2-total .g2-label { font-size: 11px; }
+.noir .g2-total-value { white-space: nowrap; font-family: var(--font-display); font-size: 20px; color: var(--gold-bright); }
