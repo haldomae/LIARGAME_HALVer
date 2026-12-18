@@ -404,7 +404,7 @@ function BcRecap({ recap }: { recap: NonNullable<Extract<ScreenView["game"], { s
           <span className="bc-eyebrow">GAME 02 密輸ゲーム</span>
           <p>
             <b>{recap.game2.winnerName}</b> の勝利　
-            {recap.game2.groups.map((g) => `${g.name} ${formatYen(g.total)}`).join("／")}
+            {[...recap.game2.groups].reverse().map((g) => `${g.name} ${formatYen(g.total)}`).join("／")}
           </p>
         </div>
       )}
@@ -565,7 +565,7 @@ function ProgressRing({ ratio }: { ratio: number }) {
 /** 過去の対戦の一覧の1ページの件数 */
 const G2_BATTLE_ROWS = 6;
 
-/** 密輸ゲーム：南の国・北の国を左右に。下に対戦の状況と、これまでの対戦（自動でページ送り） */
+/** 密輸ゲーム：北の国（左）・南の国（右）を並べる。下に対戦の状況と、これまでの対戦（自動でページ送り） */
 function BcGame2({ game }: { game: Game2ScreenView }) {
   const b = game.battles;
   const pager = usePager(b.recent.length, G2_BATTLE_ROWS, 12000, String(b.total));
@@ -581,7 +581,7 @@ function BcGame2({ game }: { game: Game2ScreenView }) {
             第 <b>{b.nextBattle}</b> 回戦 / 全 {b.totalBattles} 回戦
           </p>
           <p className="bc-g2-counts">
-            密輸した回数 南 <b>{b.counts[0]}</b> ・ 北 <b>{b.counts[1]}</b>
+            密輸した回数 北 <b>{b.counts[1]}</b> ・ 南 <b>{b.counts[0]}</b>
           </p>
         </div>
         <div className="bc-g2-log">

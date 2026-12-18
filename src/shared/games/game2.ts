@@ -9,6 +9,12 @@ export type Game2GroupNo = 0 | 1;
 export const GAME2_TEAM_NAMES = ["南の国", "北の国"] as const;
 /** 短い呼び方（人数・回数の表示用） */
 export const GAME2_TEAM_SHORT = ["南", "北"] as const;
+/** 画面に並べる順（北の国を先・左に出す。保存データの番号は変えない） */
+export const GAME2_DISPLAY_ORDER: readonly Game2GroupNo[] = [1, 0];
+/** 北の国が先になるように並べ替える（表示用） */
+export function northFirst<T extends { no: Game2GroupNo }>(groups: readonly T[]): T[] {
+  return GAME2_DISPLAY_ORDER.map((no) => groups.find((g) => g.no === no)).filter((g): g is T => !!g);
+}
 export type Game2AmountKind = "cash" | "smuggled"; // 所持金 / 密輸額
 export type Game2Phase = "setup" | "playing" | "finished";
 

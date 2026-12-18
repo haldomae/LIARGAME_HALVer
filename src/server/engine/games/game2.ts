@@ -197,7 +197,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         ids.forEach((id, i) => (g.groups[id] = (i % 2) as Game2GroupNo));
         const [a, b] = [Math.ceil(ids.length / 2), Math.floor(ids.length / 2)];
         const warn = g.teamSize > 0 && (a !== g.teamSize || b !== g.teamSize) ? `（目安の ${g.teamSize} 人ずつと違います）` : "";
-        return `勝ち残りの参加者 ${ids.length} 人を南の国・北の国に自動で振り分け（南 ${a} 人・北 ${b} 人）${warn}`;
+        return `勝ち残りの参加者 ${ids.length} 人を北の国・南の国に自動で振り分け（北 ${b} 人・南 ${a} 人）${warn}`;
       }
       case "game2/setTeamSize":
         if (!Number.isInteger(cmd.count) || cmd.count < 0 || cmd.count > 500) throw new GameError("チームの人数は0〜500で指定してください");
@@ -206,7 +206,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       case "game2/addOvertime": {
         const [ca, cb] = battleCounts(g);
         if (g.phase !== "playing") throw new GameError("延長戦は進行中に追加できます");
-        if (ca < g.totalTurns || cb < g.totalTurns) throw new GameError(`まだ設定した回数を終えていません（南 ${ca} 回・北 ${cb} 回 / 各 ${g.totalTurns} 回）`);
+        if (ca < g.totalTurns || cb < g.totalTurns) throw new GameError(`まだ設定した回数を終えていません（北 ${cb} 回・南 ${ca} 回 / 各 ${g.totalTurns} 回）`);
         g.totalTurns += 1;
         g.overtime += 1;
         return `密輸ゲームの延長戦（${g.overtime}回目）を追加（全 ${g.totalTurns * 2} 回戦・各チーム ${g.totalTurns} 回）`;
@@ -355,7 +355,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         // 対戦を記録している場合は、両チームの密輸の回数がそろってから勝敗を決める（時間切れでも同じ）
         const [a, b] = battleCounts(g);
         if (a !== b) {
-          throw new GameError(`両チームの対戦回数がそろっていません（${GROUP_NAMES[0]} ${a} 回・${GROUP_NAMES[1]} ${b} 回）。回数をそろえてから勝敗を確定してください`);
+          throw new GameError(`両チームの対戦回数がそろっていません（${GROUP_NAMES[1]} ${b} 回・${GROUP_NAMES[0]} ${a} 回）。回数をそろえてから勝敗を確定してください`);
         }
         const losers = Object.entries(g.groups).filter(([, no]) => no !== cmd.winner).map(([id]) => id);
         for (const id of losers) {

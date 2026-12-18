@@ -250,7 +250,7 @@ describe("密輸ゲーム：対戦の記録（原作ルール）", () => {
   it("両チームの密輸の回数がそろうまで、勝敗を確定できない", () => {
     const s = setup();
     run(s, battle(OKU, "pass"));
-    expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（南の国 1 回・北の国 0 回）");
+    expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("対戦回数がそろっていません（北の国 0 回・南の国 1 回）");
     run(s, battle(0, "pass", 0, 1), battle(0, "pass"));
     expect(() => run(s, { type: "game2/settle", winner: 0 })).toThrow("そろっていません");
     run(s, battle(0, "pass", 0, 1), { type: "game2/settle", winner: 0 });

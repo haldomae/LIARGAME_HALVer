@@ -21,7 +21,7 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
         <ActionCard
           tone="wait"
           title={myGroup ? `${myGroup.name}で対戦中です` : "対戦中です"}
-          sub={me.status === "eliminated" && !myGroup ? "敗退しているため、密輸ゲームには参加しません" : "対戦の順番と役割は、運営の案内に従ってください"}
+          sub={me.status === "eliminated" && !myGroup ? "敗退しているため、密輸ゲームには参加しません" : "順番と役割は運営が案内します"}
         />
       )}
       {game.phase === "setup" && <ActionCard tone="wait" title="まもなく密輸ゲームが始まります" sub={myGroup ? `あなたは ${myGroup.name} です` : undefined} />}
