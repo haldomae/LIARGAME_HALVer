@@ -437,7 +437,7 @@ const G1_PAGE_MS = 14000;
 function BcGame1({ game }: { game: Game1ScreenView }) {
   if (game.phase === "setup" && game.turn === 0) return <BcCenterNotice title="まもなく投票が始まります" />;
   const rooms = game.rooms.filter((r) => r.ranking.length > 0);
-  if (rooms.length === 0) return <BcCenterNotice title="部屋の割り当てを待っています" />;
+  if (rooms.length === 0) return <BcCenterNotice title="チームの割り当てを待っています" />;
   const highlight = monitorRoom();
   const voting = game.phase === "voting" || game.phase === "setup";
   // 投票中は「前のターンまでの累計」。1ターン目は前の結果がないので、進み具合を大きく出す
@@ -448,7 +448,7 @@ function BcGame1({ game }: { game: Game1ScreenView }) {
     <div className="bc-g1">
       <div className="bc-subhead">
         <h2>{voting ? (game.phase === "voting" ? "投票受付中" : "次のターンの準備中") : rankingLabel}</h2>
-        <span>{[game.winnersPerRoom > 0 ? `勝ち残り 各部屋 ${game.winnersPerRoom} 名` : "", "累計得票の多い順"].filter(Boolean).join("・")}</span>
+        <span>{[game.winnersPerRoom > 0 ? `勝ち残り 各チーム ${game.winnersPerRoom} 名` : "", "累計得票の多い順"].filter(Boolean).join("・")}</span>
       </div>
       <div className="bc-rooms">
         {rooms.map((room) => (
@@ -496,7 +496,7 @@ function BcRoomCard(props: {
         <div className="bc-room-name">
           <h3>{room.name}</h3>
           <span>
-            {room.ranking.length} 名{props.highlight && <b className="bc-here">この部屋</b>}
+            {room.ranking.length} 名{props.highlight && <b className="bc-here">このチーム</b>}
           </span>
         </div>
         {p && (

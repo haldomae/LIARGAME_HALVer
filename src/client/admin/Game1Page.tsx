@@ -18,10 +18,10 @@ export function Game1Page() {
       </div>
       <Game1Winners />
       <RoomDetail room={g.rooms[room]!} rooms={g.rooms} onRoom={setRoom} />
-      <Fold id="g1-settings" title="ゲーム設定" hint={`${g.totalTurns}回戦・各教室${g.winnersPerRoom}人・${g.unusedMode === "carry" ? "繰り越し" : "消滅"}・同票は${g.tieMode === "runoff" ? "決選投票" : "運営が選ぶ"}`}>
+      <Fold id="g1-settings" title="ゲーム設定" hint={`${g.totalTurns}回戦・各チーム${g.winnersPerRoom}人・${g.unusedMode === "carry" ? "繰り越し" : "消滅"}・同票は${g.tieMode === "runoff" ? "決選投票" : "運営が選ぶ"}`}>
         <Game1Settings />
       </Fold>
-      <Fold id="g1-assign" title="参加者の振り分け" hint={`部屋に ${g.assignedCount} 人${g.unassigned.length ? `・未所属の勝ち残り ${g.unassigned.length} 人` : ""}`}>
+      <Fold id="g1-assign" title="参加者の振り分け" hint={`チームに ${g.assignedCount} 人${g.unassigned.length ? `・未所属の勝ち残り ${g.unassigned.length} 人` : ""}`}>
         <Game1Assign />
       </Fold>
       <Fold id="g1-transfer" title="投票権・累計得票の移動" hint="途中退室などの例外対応にも使います">
@@ -44,11 +44,11 @@ function Game1Progress() {
   const ties = g.phase === "result" && g.turn >= g.totalTurns ? g.rooms.filter((r) => r.tiedAtBoundary.length > 0) : [];
   const winnersTotal = g.winnersPerRoom * g.rooms.filter((r) => r.members.length > 0).length;
   const runoff = !!g.runoffTargets;
-  const notReady = g.assignedCount === 0 ? "先に参加者を3教室に振り分けてください" : g.totalTurns <= 0 ? "回戦数を設定してください" : null;
+  const notReady = g.assignedCount === 0 ? "先に参加者を3チームに振り分けてください" : g.totalTurns <= 0 ? "回戦数を設定してください" : null;
   let action: React.ReactNode = null;
   if (g.phase === "setup") {
     action = (
-      <ArmCommand variant="primary" size="lg" reason={notReady} confirm={<>ターン1の投票を始めます（3教室・{g.assignedCount} 人）</>} confirmLabel="投票を開始" command={{ type: "game1/startTurn" }} doneText="投票を開始しました">
+      <ArmCommand variant="primary" size="lg" reason={notReady} confirm={<>ターン1の投票を始めます（3チーム・{g.assignedCount} 人）</>} confirmLabel="投票を開始" command={{ type: "game1/startTurn" }} doneText="投票を開始しました">
         ターン1の投票を開始
       </ArmCommand>
     );
@@ -87,8 +87,8 @@ function Game1Progress() {
     <Card tone="focus" title={<>進行　<Badge tone="navy">{runoff ? `決選投票（${g.runoffCount}回目）` : `ターン ${g.turn} / ${g.totalTurns}`}</Badge> <Badge tone={g.phase === "voting" ? "ok" : "info"}>{g.phase === "finished" ? (g.announced ? "勝者発表済み" : "勝者確定・未発表") : phaseLabel(g.phase)}</Badge></>}>
       <div className="stats">
         <Stat label="投票済み" value={g.phase === "voting" ? `${voted} / ${voters}` : "-"} sub={g.phase === "voting" ? "人（締切は運営が操作）" : "投票中のみ"} />
-        <Stat label="部屋の人数" value={`${g.assignedCount} 人`} sub={g.assignedCount % 2 === 0 ? "偶数" : "奇数"} tone={g.unassigned.length ? "warn" : "plain"} />
-        <Stat label="勝ち残り（予定）" value={`${winnersTotal} 人`} sub={`各教室 ${g.winnersPerRoom} 人・${winnersTotal % 2 === 0 ? "偶数" : "奇数"}`} tone={winnersTotal % 2 ? "warn" : "plain"} />
+        <Stat label="チームの人数" value={`${g.assignedCount} 人`} sub={g.assignedCount % 2 === 0 ? "偶数" : "奇数"} tone={g.unassigned.length ? "warn" : "plain"} />
+        <Stat label="勝ち残り（予定）" value={`${winnersTotal} 人`} sub={`各チーム ${g.winnersPerRoom} 人・${winnersTotal % 2 === 0 ? "偶数" : "奇数"}`} tone={winnersTotal % 2 ? "warn" : "plain"} />
         <Stat label="使わなかった票" value={g.unusedMode === "carry" ? "繰り越し" : "消滅"} sub={`同票：${g.tieMode === "runoff" ? "決選投票" : "運営が選ぶ"}`} />
       </div>
       <div className="primary-action">{action}</div>
@@ -168,7 +168,7 @@ function RoomDetail({ room, rooms, onRoom }: { room: Game1AdminRoom; rooms: Game
               <th className="num">前回</th>
               <th className="num">累計</th>
               {g.runoffCount > 0 && <th className="num">決選</th>}
-              <th>教室の移動</th>
+              <th>チームの移動</th>
             </tr>
           </thead>
           <tbody>
@@ -205,7 +205,7 @@ function RoomDetail({ room, rooms, onRoom }: { room: Game1AdminRoom; rooms: Game
                   <select
                     className="select select-sm"
                     value={room.no}
-                    aria-label={`${m.name}の教室`}
+                    aria-label={`${m.name}のチーム`}
                     onChange={(e) => void send({ type: "game1/assign", userId: m.id, room: e.target.value === "" ? null : (Number(e.target.value) as Game1RoomNo) })}
                   >
                     {rooms.map((r) => (
@@ -221,8 +221,8 @@ function RoomDetail({ room, rooms, onRoom }: { room: Game1AdminRoom; rooms: Game
           </tbody>
         </table>
       </div>
-      {room.members.length === 0 && <p className="muted">この教室にはまだ誰もいません。「参加者の振り分け」から振り分けてください</p>}
-      <p className="muted small">太線の下が勝ち残りの境界（各教室 {boundary} 人）。投票中の「今回の得票」は管理画面だけに表示し、参加者・中継画面には締切後に公開します。投票中に教室を移すと、その人の今回の投票は取り消されます。</p>
+      {room.members.length === 0 && <p className="muted">このチームにはまだ誰もいません。「参加者の振り分け」から振り分けてください</p>}
+      <p className="muted small">太線の下が勝ち残りの境界（各チーム {boundary} 人）。投票中の「今回の得票」は管理画面だけに表示し、参加者・中継画面には締切後に公開します。投票中にチームを移すと、その人の今回の投票は取り消されます。</p>
     </Card>
   );
 }
@@ -247,7 +247,7 @@ function Game1Winners() {
         <div className="row">
           {!g.announced ? (
             <>
-              <ArmCommand variant="primary" size="lg" confirm={<>勝ち残り {g.winners.length} 人を全員の画面に発表し、それ以外の部屋の人を敗退にします</>} confirmLabel="発表する" command={{ type: "game1/announce" }} doneText="発表しました">
+              <ArmCommand variant="primary" size="lg" confirm={<>勝ち残り {g.winners.length} 人を全員の画面に発表し、それ以外のチームの人を敗退にします</>} confirmLabel="発表する" command={{ type: "game1/announce" }} doneText="発表しました">
                 勝ち残りを発表する
               </ArmCommand>
               <ArmCommand confirm="確定を取り消して結果発表の段階に戻します" confirmLabel="確定を取り消す" command={{ type: "game1/setPhase", phase: "result" }}>
@@ -269,7 +269,7 @@ function Game1Winners() {
   return (
     <Card tone="focus" title="勝ち残りの確定">
       <p>
-        得票の多い順に各教室 {g.winnersPerRoom} 人を自動で選んでいます（候補 {g.rooms.reduce((a, r) => a + r.suggestedWinners.length, 0)} 人）。
+        得票の多い順に各チーム {g.winnersPerRoom} 人を自動で選んでいます（候補 {g.rooms.reduce((a, r) => a + r.suggestedWinners.length, 0)} 人）。
         {ties.length > 0 && (g.tieMode === "runoff" ? "境界で同票の人がいます。上の「決選投票を開始」で決めるか、ここで運営が選んでください。" : "境界で同票の人がいます。運営が選んでください。")}
       </p>
       {ties.map((r) => (
@@ -330,10 +330,10 @@ function Game1Settings() {
   const reset = () => setF(init());
   const num = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : null);
   const changes: { label: string; from: string; to: string; cmd: Command }[] = [];
-  if (f.names.join() !== g.roomNames.join()) changes.push({ label: "教室の名前", from: g.roomNames.join("・"), to: f.names.join("・"), cmd: { type: "game1/setRoomNames", names: f.names } });
+  if (f.names.join() !== g.roomNames.join()) changes.push({ label: "チームの名前", from: g.roomNames.join("・"), to: f.names.join("・"), cmd: { type: "game1/setRoomNames", names: f.names } });
   if (num(f.turns) !== null && num(f.turns) !== g.totalTurns) changes.push({ label: "回戦数", from: `${g.totalTurns}`, to: `${f.turns}`, cmd: { type: "game1/setTotalTurns", count: num(f.turns)! } });
   if (num(f.winners) !== null && num(f.winners) !== g.winnersPerRoom)
-    changes.push({ label: "勝ち残り（各教室）", from: `${g.winnersPerRoom}人`, to: `${f.winners}人（合計${num(f.winners)! * 3}人）`, cmd: { type: "game1/setWinnersPerRoom", count: num(f.winners)! } });
+    changes.push({ label: "勝ち残り（各チーム）", from: `${g.winnersPerRoom}人`, to: `${f.winners}人（合計${num(f.winners)! * 3}人）`, cmd: { type: "game1/setWinnersPerRoom", count: num(f.winners)! } });
   const memberIds = g.rooms.flatMap((r) => r.members.map((m) => m.id));
   if (num(f.ballots) !== null && allBallots.some((b) => b !== num(f.ballots)))
     changes.push({ label: "基本の投票権（全員）", from: allBallots.every((b) => b === allBallots[0]) ? `${commonBallots}票` : "人により違う", to: `${f.ballots}票`, cmd: { type: "game1/setBallots", userIds: memberIds, count: num(f.ballots)! } });
@@ -348,14 +348,14 @@ function Game1Settings() {
       {started && <p className="note note-warn">ゲームの開始後です。変更は例外として扱い、どの回戦から適用されるかを操作ログに記録します。確定済みの結果は再計算しません。</p>}
       <div className="form-grid">
         {f.names.map((n, i) => (
-          <Field key={i} label={`教室${i + 1}の名前`}>
+          <Field key={i} label={`チーム${i + 1}の名前`}>
             <input className="input" value={n} maxLength={20} onChange={(e) => setF({ ...f, names: f.names.map((x, j) => (j === i ? e.target.value : x)) })} />
           </Field>
         ))}
         <Field label="回戦数" hint="基本 7 回戦（1回戦15分）">
           <input className="input input-num" inputMode="numeric" value={f.turns} onChange={(e) => setF({ ...f, turns: e.target.value })} />
         </Field>
-        <Field label="勝ち残り（各教室）" hint="基本 16 人（合計48人）">
+        <Field label="勝ち残り（各チーム）" hint="基本 16 人（合計48人）">
           <input className="input input-num" inputMode="numeric" value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} />
         </Field>
         <Field label="基本の投票権（全員・毎回戦）" hint="基本 15 票">
@@ -382,7 +382,7 @@ function Game1Settings() {
         <ArmButton
           variant="primary"
           disabled={changes.length === 0 || invalid}
-          reason={invalid ? "数値・教室名を確認してください" : null}
+          reason={invalid ? "数値・チーム名を確認してください" : null}
           confirm={<>{changes.length} 件の設定を反映します{started ? "（開始後の変更として記録）" : ""}</>}
           confirmLabel="設定を反映する"
           run={() => sendAll(send, changes.map((c) => c.cmd))}
@@ -406,13 +406,13 @@ function Game1Assign() {
     <div>
       <div className="row">
         <ArmCommand
-          reason={g.phase !== "setup" ? "開始後は自動で振り分けられません。表の「教室の移動」で1人ずつ移動してください" : null}
-          confirm={<>勝ち残りで在室している参加者を3教室に振り分け直します（今の振り分けは消えます）</>}
+          reason={g.phase !== "setup" ? "開始後は自動で振り分けられません。表の「チームの移動」で1人ずつ移動してください" : null}
+          confirm={<>勝ち残りで在室している参加者を3チームに振り分け直します（今の振り分けは消えます）</>}
           confirmLabel="振り分ける"
           command={{ type: "game1/autoAssign" }}
           doneText="振り分けました"
         >
-          3教室に自動で振り分け
+          3チームに自動で振り分け
         </ArmCommand>
       </div>
       {g.unassigned.length > 0 ? (
@@ -420,12 +420,12 @@ function Game1Assign() {
           {/* 多いときは、まず自動の振り分けを促し、1人ずつの一覧は必要なときだけ開く */}
           {g.unassigned.length > 10 && g.phase === "setup" && (
             <p className="note note-warn">
-              どの教室にも入っていない勝ち残りが {g.unassigned.length} 人います。まず上の「3教室に自動で振り分け」を使い、その後で必要な人だけ移動してください。
+              どのチームにも入っていない勝ち残りが {g.unassigned.length} 人います。まず上の「3チームに自動で振り分け」を使い、その後で必要な人だけ移動してください。
             </p>
           )}
           <details className="unassigned-list" open={g.unassigned.length <= 10}>
             <summary>
-              <b>どの教室にも入っていない勝ち残り（{g.unassigned.length} 人）</b>
+              <b>どのチームにも入っていない勝ち残り（{g.unassigned.length} 人）</b>
               {g.unassigned.length > 10 && <span className="muted small">　1人ずつ振り分ける場合は開く</span>}
             </summary>
             <ul className="assign-grid">
@@ -436,7 +436,7 @@ function Game1Assign() {
           </details>
         </div>
       ) : (
-        <p className="muted">未所属の勝ち残りはいません。教室の移動は、詳細の表から行えます。</p>
+        <p className="muted">未所属の勝ち残りはいません。チームの移動は、詳細の表から行えます。</p>
       )}
     </div>
   );
@@ -451,8 +451,8 @@ function UnassignedRow({ id, name }: { id: string; name: string }) {
       <span className="assign-name" title={name}>
         {name}
       </span>
-      <select className="select select-sm" value={room} onChange={(e) => setRoom(e.target.value)} aria-label={`${name}の教室`}>
-        <option value="">教室を選ぶ</option>
+      <select className="select select-sm" value={room} onChange={(e) => setRoom(e.target.value)} aria-label={`${name}のチーム`}>
+        <option value="">チームを選ぶ</option>
         {view.game1.rooms.map((r) => (
           <option key={r.no} value={r.no}>
             {r.name}
@@ -485,7 +485,7 @@ function Game1Transfer() {
   const error = !a || !b ? "移動元と移動先を選んでください" : a.id === b.id ? "同じ人は選べません" : n <= 0 ? "1以上を入力してください" : n > have ? `移動できるのは ${have} ${kind === "ballots" ? "票（未使用分）" : "票"}までです` : null;
   const cmd: Command | null =
     a && b ? (kind === "ballots" ? { type: "game1/transferBallots", from: a.id, to: b.id, count: n, scope } : { type: "game1/transferVotes", from: a.id, to: b.id, count: n }) : null;
-  const when = kind === "votes" ? "累計得票（順位に反映。教室が違ってもよい）" : scope === "permanent" ? "以降のすべての回戦の基本の投票権" : g.phase === "voting" ? `ターン${g.turn}の持ち票だけ` : `次の回戦（ターン${g.turn + 1}）の持ち票だけ`;
+  const when = kind === "votes" ? "累計得票（順位に反映。チームが違ってもよい）" : scope === "permanent" ? "以降のすべての回戦の基本の投票権" : g.phase === "voting" ? `ターン${g.turn}の持ち票だけ` : `次の回戦（ターン${g.turn + 1}）の持ち票だけ`;
   return (
     <div className="transfer">
       <div className="seg">
@@ -522,7 +522,7 @@ function Game1Transfer() {
           <thead>
             <tr>
               <th></th>
-              <th>教室</th>
+              <th>チーム</th>
               <th className="num">移動前</th>
               <th className="num">移動後</th>
             </tr>

@@ -71,8 +71,8 @@ describe("ゲーム1：英雄ゲーム", () => {
     const s = votingSession();
     const vote = (votes: Record<string, number>) => s.dispatch(player("a"), { type: "game1/vote", votes });
     expect(() => vote({ a: 1 })).toThrow("自分には投票できません");
-    expect(() => vote({ d: 1 })).toThrow("同じ部屋の人にだけ");
-    expect(() => vote({ zzz: 1 })).toThrow("同じ部屋の人にだけ");
+    expect(() => vote({ d: 1 })).toThrow("同じチームの人にだけ");
+    expect(() => vote({ zzz: 1 })).toThrow("同じチームの人にだけ");
     expect(() => vote({ b: 6, c: 5 })).toThrow("票が足りません");
     expect(() => vote({ b: -1 })).toThrow("0以上の整数");
     expect(() => vote({ b: 1.5 })).toThrow("0以上の整数");
@@ -186,7 +186,7 @@ describe("ゲーム1：英雄ゲーム", () => {
     expect(playerGame(s, "a").ranking.find((r) => r.id === "c")?.total).toBe(3);
     expect(playerGame(s, "d").ranking.find((r) => r.id === "d")?.total).toBe(1);
     run(s, { type: "game1/assign", userId: "e", room: null });
-    expect(() => run(s, { type: "game1/transferVotes", from: "d", to: "e", count: 1 })).toThrow("部屋に入っていない");
+    expect(() => run(s, { type: "game1/transferVotes", from: "d", to: "e", count: 1 })).toThrow("チームに入っていない");
     expect(() => s.dispatch(player("a"), { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("管理者のみ");
     run(s, { type: "game1/setWinnersPerRoom", count: 1 }, { type: "game1/settle", winners: ["c", "d"] });
     expect(() => run(s, { type: "game1/transferVotes", from: "c", to: "b", count: 1 })).toThrow("確定した後");
@@ -349,8 +349,8 @@ describe("ゲーム1：英雄ゲーム", () => {
     run(s, { type: "game1/close" }, { type: "game1/setWinnersPerRoom", count: 0 });
     expect(() => run(s, { type: "game1/settle", winners: ["a", "d"] })).toThrow("勝者の人数");
     run(s, { type: "game1/setWinnersPerRoom", count: 1 });
-    expect(() => run(s, { type: "game1/settle", winners: ["a"] })).toThrow("332教室の勝者が 0 人です");
-    expect(() => run(s, { type: "game1/settle", winners: ["a", "b", "d"] })).toThrow("331教室の勝者が 2 人です");
+    expect(() => run(s, { type: "game1/settle", winners: ["a"] })).toThrow("チーム小の勝者が 0 人です");
+    expect(() => run(s, { type: "game1/settle", winners: ["a", "b", "d"] })).toThrow("チーム黄の勝者が 2 人です");
     expect(s.state.users.c?.status).toBe("active");
     expect(s.state.game1.phase).toBe("result");
   });
