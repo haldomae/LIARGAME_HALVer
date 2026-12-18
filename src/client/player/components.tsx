@@ -14,7 +14,7 @@ export const pad2 = (n: number) => String(n).padStart(2, "0");
  * 全体の枠：ノイズ・角飾り・上部バー・本文・フッター・下部の固定メニュー・エラー表示
  * out（敗退）のときは、画面全体をモノクロ基調に切り替える（有効なメダルはゴールドのまま）
  */
-export function NoirShell(props: { top: ReactNode; footer?: ReactNode; dock?: ReactNode; out?: boolean; toast?: string | null; children: ReactNode }) {
+export function NoirShell(props: { top?: ReactNode; footer?: ReactNode; dock?: ReactNode; out?: boolean; toast?: string | null; children: ReactNode }) {
   return (
     <div className={`noir ${props.out ? "is-out" : ""} ${props.dock ? "has-dock" : ""}`}>
       <NoiseLayer />

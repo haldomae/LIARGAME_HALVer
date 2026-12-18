@@ -1,7 +1,7 @@
 // サーバーが持つ状態のすべて。この1つのオブジェクトをJSONとして保存する
 import { DEFAULT_RULES, PREVIOUS_DEFAULT_RULES, type RuleText } from "../../shared/rules";
 import type { ScreenId, User, UserId } from "../../shared/types";
-import type { MedalTradeRecord, NoticeView, PublishedRanking, TimerView } from "../../shared/views";
+import type { MedalTradeRecord, PublishedRanking, TimerView } from "../../shared/views";
 import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
 import { DEFAULT_MONEY_FORMAT, type MoneyFormat } from "../../shared/money";
 import { createFinalState, type FinalState } from "./core/final";
@@ -46,8 +46,6 @@ export interface RootState {
   display: { money: MoneyFormat };
   /** タイマー（なければ null） */
   timer: TimerView | null;
-  /** 待機・休憩・移動の案内（なければ null） */
-  notice: NoticeView | null;
   screen: ScreenId;
   /** 画面ごとのルールの文章（管理者が書き換えられる） */
   rules: Record<ScreenId, RuleText>;
@@ -68,7 +66,6 @@ export function createInitialState(): RootState {
     scoring: structuredClone(DEFAULT_SCORING),
     display: { money: { ...DEFAULT_MONEY_FORMAT } },
     timer: null,
-    notice: null,
     screen: "waiting",
     rules: structuredClone(DEFAULT_RULES),
     game1: createGame1State(),
@@ -105,8 +102,8 @@ function migrateRules(rules: Record<ScreenId, RuleText>): Record<ScreenId, RuleT
  */
 export function normalizeState(saved: unknown): RootState {
   const init = createInitialState();
-  // シークレットミッション（missions）は 2026-12-15 に廃止。以前の保存データにあっても読み捨てる
-  const s = withoutKey((saved ?? {}) as Partial<RootState>, "missions");
+  // シークレットミッション（missions）は 2026-12-15、休憩・移動の案内（notice）は 2026-12-18 に廃止。以前の保存データにあっても読み捨てる
+  const s = withoutKeys((saved ?? {}) as Partial<RootState>, ["missions", "notice"]);
   return {
     ...init,
     ...s,

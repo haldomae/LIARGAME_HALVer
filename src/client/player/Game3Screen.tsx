@@ -118,7 +118,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
               );
             })}
           </div>
-          <p className="nr-verdict">
+          <p className={`nr-verdict ${r.majority === null ? "is-void" : ""}`}>
             {r.majority === null ? `${voidReason(r)}のため、このターンは無効です` : `少数派は「${ANSWER_LABEL[r.majority === "yes" ? "no" : "yes"]}」`}
           </p>
           {eliminatedBefore ? (
@@ -157,7 +157,7 @@ export function Game3Screen({ game, me, send }: { game: Game3PlayerView; me: Use
 
       {game.survivorNames && (
         <div className="nr-result">
-          {game.mySurvival === "survivor" ? <Banner tone="win" title="あなたは勝ち残りました" /> : <Banner tone="neutral" title="少数決は終了しました" />}
+          {game.mySurvival === "survivor" ? <Banner tone="win" title="あなたは勝ちました" /> : <Banner tone="neutral" title="少数決は終了しました" />}
           <p className="nr-names">
             <span className="nr-label">勝ち残った人</span>
             {game.survivorNames.length > 0 ? game.survivorNames.join("、") : "なし（0人）"}

@@ -92,25 +92,7 @@ export type FlowCommand =
   /** タイマーを延長する（動いていても止まっていてもよい。負の値で短縮） */
   | { type: "flow/timerExtend"; seconds: number }
   /** タイマーを消す */
-  | { type: "flow/timerClear" }
-  /** 待機・休憩・移動の案内を出す（中継画面・参加者の待機画面に表示する） */
-  | { type: "flow/setNotice"; notice: NoticeInput }
-  /** 案内を消す */
-  | { type: "flow/clearNotice" };
-
-/** 待機・休憩・移動の案内（管理者が入力する） */
-export interface NoticeInput {
-  /** waiting = 待機 / break = 休憩 / move = 移動 */
-  kind: "waiting" | "break" | "move";
-  /** 大きく出す見出し（例：昼食休憩） */
-  title: string;
-  /** 補足（例：13:30 までに会議室Bへ移動してください） */
-  body: string;
-  /** 次のゲーム（例：密輸ゲーム）。空なら出さない */
-  next: string;
-  /** 次の開始予定（例：13:30）。空なら出さない */
-  startAt: string;
-}
+  | { type: "flow/timerClear" };
 
 export type RuleCommand =
   /** ルールの文章を書き換える */

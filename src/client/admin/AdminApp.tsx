@@ -227,7 +227,7 @@ function gameStatus(view: AdminView): string {
     case "final":
       return view.final.published ? "総合ランキング公開中" : view.final.frozen ? "集計済み・未公開" : "未集計";
     default:
-      return view.notice ? `案内：${view.notice.title}` : "";
+      return "";
   }
 }
 

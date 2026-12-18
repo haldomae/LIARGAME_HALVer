@@ -123,6 +123,8 @@ export function Game2Board(props: {
               {g.name}
               {winner === g.no && <span className="g2-win">勝利</span>}
               {myGroup === g.no && <span className="g2-mine">あなたの国</span>}
+              {/* 相手の国にも同じ高さの空きを取り、両方の国の項目の高さをそろえる */}
+              {myGroup != null && myGroup !== g.no && <span className="g2-mine is-spacer" aria-hidden="true">あなたの国</span>}
             </div>
             <Amount label="所持金" value={g.cash} />
             <Amount label="密輸済み資金" value={g.smuggled} />

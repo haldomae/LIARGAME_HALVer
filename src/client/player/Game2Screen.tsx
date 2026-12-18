@@ -17,13 +17,6 @@ export function Game2Screen({ game, me }: { game: Game2PlayerView; me: User }) {
         live={game.phase === "playing"}
         right={game.phase === "setup" ? `全${game.battles.totalBattles}回戦` : `第${game.battles.nextBattle}回戦 / 全${game.battles.totalBattles}回戦`}
       />
-      {game.phase === "playing" && (
-        <ActionCard
-          tone="wait"
-          title={myGroup ? `${myGroup.name}で対戦中です` : "対戦中です"}
-          sub={me.status === "eliminated" && !myGroup ? "敗退しているため、密輸ゲームには参加しません" : "順番と役割は運営が案内します"}
-        />
-      )}
       {game.phase === "setup" && <ActionCard tone="wait" title="まもなく密輸ゲームが始まります" sub={myGroup ? `あなたは ${myGroup.name} です` : undefined} />}
       {game.winner !== null && game.myGroup !== null && (
         <Banner tone={game.winner === game.myGroup ? "win" : "lose"} title={game.winner === game.myGroup ? "あなたの国の勝利です" : "あなたの国は敗北しました"} />

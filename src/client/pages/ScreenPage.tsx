@@ -8,7 +8,7 @@ import type { FinalScreenView } from "../../shared/final";
 import type { Game1Phase, Game1ScreenRoom, Game1ScreenView } from "../../shared/games/game1";
 import type { Game2Phase, Game2ScreenView } from "../../shared/games/game2";
 import { voidReason, type Game3Phase, type Game3ScreenView } from "../../shared/games/game3";
-import type { NoticeView, ScreenView, TimerView } from "../../shared/views";
+import type { ScreenView, TimerView } from "../../shared/views";
 import { Game2Board } from "../components/Game2Board";
 import { useGameConnection, type ConnectionStatus } from "../lib/connection";
 import { formatRemaining, useTimerRemaining } from "../lib/timer";
@@ -77,18 +77,11 @@ function monitorRoom(): number | null {
 
 function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: ConnectionStatus; clockOffset: number }) {
   const game = view.game;
-  const common = { status, timer: view.timer, clockOffset, notice: game.screen === "waiting" ? null : view.notice };
+  const common = { status, timer: view.timer, clockOffset };
   switch (game.screen) {
     case "waiting":
-      // 待機画面ではタイマーを本文に大きく出すので、上部には出さない
-      return (
-        <BcFrame
-          {...common}
-          timer={null}
-          head={{ eyebrow: "HGT LIVE", title: view.notice ? NOTICE_LABEL[view.notice.kind] : "待機中" }}
-          body={<BcWaiting view={view} clockOffset={clockOffset} />}
-        />
-      );
+      // 待機画面は上部（ロゴ・見出し）を出さない。タイマーは本文に大きく出す
+      return <BcFrame {...common} timer={null} body={<BcWaiting view={view} clockOffset={clockOffset} />} />;
     case "game1":
       return (
         <BcFrame
@@ -146,7 +139,6 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
   }
 }
 
-const NOTICE_LABEL = { waiting: "待機中", break: "休憩中", move: "移動" } as const;
 const GAME1_LABEL: Record<Game1Phase, string> = { setup: "準備中", voting: "投票受付中", result: "結果発表", finished: "勝者発表" };
 const GAME2_LABEL: Record<Game2Phase, string> = { setup: "準備中", playing: "対戦中", finished: "決着" };
 const GAME3_LABEL: Record<Game3Phase, string> = {
@@ -176,54 +168,50 @@ interface BcHead {
  * ゲーム名とターンは会場の後ろからでも読めるよう大きく出し、ページが自動で切り替わっても固定する
  */
 function BcFrame(props: {
-  head: BcHead;
+  /** 省略すると上部を出さない（待機画面） */
+  head?: BcHead;
   status: ConnectionStatus;
   body: ReactNode;
   timer?: TimerView | null;
   clockOffset?: number;
-  notice?: NoticeView | null;
 }) {
   const h = props.head;
   return (
     <>
-      <div className="bc-head">
-        <HgtLogo />
-        <div className="bc-title-block">
-          <span className="bc-eyebrow">{h.eyebrow}</span>
-          <h1 className="bc-title">{h.title}</h1>
-        </div>
-        <div className="bc-head-side">
-          {!!h.turn && (
-            <span className="bc-turn">
-              <span className="bc-turn-label">{h.turnLabel ?? "ターン"}</span>
-              <span className="bc-turn-no">{pad2(h.turn)}</span>
-              {!!h.totalTurns && <span className="bc-turn-total">/ {pad2(h.totalTurns)}</span>}
-            </span>
-          )}
-          <div className="bc-head-meta">
-            {h.badge && (
-              <span className={`bc-badge ${h.live ? "is-live" : ""}`}>
-                <span className="nr-dot" />
-                {h.badge}
+      {h && (
+        <div className="bc-head">
+          <HgtLogo />
+          <div className="bc-title-block">
+            <span className="bc-eyebrow">{h.eyebrow}</span>
+            <h1 className="bc-title">{h.title}</h1>
+          </div>
+          <div className="bc-head-side">
+            {!!h.turn && (
+              <span className="bc-turn">
+                <span className="bc-turn-label">{h.turnLabel ?? "ターン"}</span>
+                <span className="bc-turn-no">{pad2(h.turn)}</span>
+                {!!h.totalTurns && <span className="bc-turn-total">/ {pad2(h.totalTurns)}</span>}
               </span>
             )}
-            {props.timer && <BcTimer timer={props.timer} clockOffset={props.clockOffset ?? 0} />}
-            <span className={`bc-conn is-${props.status}`} title={STATUS_LABEL[props.status]}>
-              <span className="nr-dot" />
-              {props.status !== "open" && STATUS_LABEL[props.status]}
-            </span>
+            <div className="bc-head-meta">
+              {h.badge && (
+                <span className={`bc-badge ${h.live ? "is-live" : ""}`}>
+                  <span className="nr-dot" />
+                  {h.badge}
+                </span>
+              )}
+              {props.timer && <BcTimer timer={props.timer} clockOffset={props.clockOffset ?? 0} />}
+              <span className={`bc-conn is-${props.status}`} title={STATUS_LABEL[props.status]}>
+                <span className="nr-dot" />
+                {props.status !== "open" && STATUS_LABEL[props.status]}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
       <div className="bc-body">{props.body}</div>
       <div className="bc-foot">
         <span>HAL GAMING TOMOE</span>
-        {props.notice && (
-          <span className="bc-foot-notice">
-            {NOTICE_LABEL[props.notice.kind]}のご案内：{props.notice.title}
-            {props.notice.startAt && `（${props.notice.startAt}）`}
-          </span>
-        )}
         <span className="bc-foot-live">HGT LIVE</span>
       </div>
     </>
@@ -303,9 +291,9 @@ function useRevealNumber(value: number, ms = 1400): number {
   return shown;
 }
 
-// ---------- 待機・休憩・移動 ----------
+// ---------- 待機 ----------
 
-/** 待機画面で順番に見せる情報（運営の案内は常に左に大きく出し、右側だけを自動で切り替える） */
+/** 待機画面で順番に見せる情報（左は HGT のマーク。右側だけを自動で切り替える） */
 type WaitingPanel = "ranking" | "recap";
 const WAITING_ROTATE_MS = 15000;
 const RANK_ROWS = 10;
@@ -326,44 +314,21 @@ function BcWaiting({ view, clockOffset }: { view: ScreenView; clockOffset: numbe
   }, [panels.length, rankPager.pages]);
   const panel = panels[Math.min(panelIndex, panels.length - 1)];
   const room = monitorRoom();
-  const notice = view.notice;
   return (
     // 右側に出すもの（ランキング・直近の結果）がないときは、HGT のマークと案内を画面の中央に出す
     <div className={`bc-waiting ${panels.length === 0 ? "is-single" : ""}`}>
       <div className="bc-waiting-main">
         {room !== null && <p className="bc-waiting-room">{ROOM_LABELS[room]}</p>}
-        {notice ? (
-          <div className="bc-notice">
-            <span className="bc-notice-kind">{NOTICE_LABEL[notice.kind]}のご案内</span>
-            <p className="bc-notice-title">{notice.title}</p>
-            {notice.body && <p className="bc-notice-body">{notice.body}</p>}
-            {(notice.next || notice.startAt) && (
-              <p className="bc-notice-next">
-                {notice.next && (
-                  <>
-                    次のゲーム <b>{notice.next}</b>
-                  </>
-                )}
-                {notice.startAt && (
-                  <>
-                    開始予定 <b>{notice.startAt}</b>
-                  </>
-                )}
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="bc-waiting-emblem">
-            <HgtEmblem />
-            <p className="bc-waiting-msg">次のゲームまでお待ちください</p>
-          </div>
-        )}
+        <div className="bc-waiting-emblem">
+          <HgtEmblem />
+          <p className="bc-waiting-msg">次のゲームまでお待ちください</p>
+        </div>
         {view.timer && <BcTimer timer={view.timer} clockOffset={clockOffset} large />}
       </div>
       {panel === "ranking" && (
         <div className="bc-panel bc-medal-rank" key={`rank-${rankPager.page}`}>
           <h2 className="bc-panel-title">
-            メダルランキング
+            メダルポイントランキング
             <small>{new Date(view.medalRanking!.at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点</small>
             <PageDots page={rankPager.page} pages={rankPager.pages} />
           </h2>
@@ -635,7 +600,8 @@ function BcGame3({ game }: { game: Game3ScreenView }) {
           勝ち残り <b>{game.activeCount}</b> 名
         </span>
       </p>
-      {game.question ? (
+      {/* 終了後は勝者だけを大きく出す（質問は出さない） */}
+      {game.survivorNames ? null : game.question ? (
         <div className="bc-question">
           <span className="bc-question-label">
             {game.revote ? "再投票" : "質問"}
@@ -665,10 +631,13 @@ function BcGame3({ game }: { game: Game3ScreenView }) {
       {showResult && r && !game.survivorNames && <BcGame3Result key={`${r.turn}-${r.revote}`} result={r} activeCount={game.activeCount} />}
 
       {game.survivorNames && (
-        <div className="bc-survivors">
-          <p className="bc-survivors-title">勝ち残り</p>
+        <div className={`bc-survivors ${game.survivorNames.length === 1 ? "is-winner" : ""}`}>
+          {game.survivorNames.length > 0 && <span className="bc-champion-label">WINNER</span>}
+          <p className="bc-survivors-title">{game.survivorNames.length === 0 ? "勝者なし" : "勝者"}</p>
           {game.survivorNames.length === 0 ? (
-            <p className="bc-center-sub">勝ち残りはいません</p>
+            <p className="bc-center-sub">勝ち残った人はいません</p>
+          ) : game.survivorNames.length === 1 ? (
+            <p className="bc-champion-name">{game.survivorNames[0]}</p>
           ) : (
             <ul>
               {game.survivorNames.map((name, i) => (
