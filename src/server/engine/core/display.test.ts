@@ -45,12 +45,12 @@ describe("廃止した機能の保存データ", () => {
     expect("missionPoints" in s.scoring).toBe(false);
     expect(s.scoring.pointsPerMedal).toBe(100);
     expect(s.display.money).toEqual(DEFAULT_MONEY_FORMAT);
-    expect(s.game1.roomNames).toEqual(["チーム黄", "チーム小", "チーム花"]);
+    expect(s.game1.roomNames).toEqual(["331教室", "332教室", "334教室"]);
   });
 });
 
 describe("英雄ゲームの部屋の名前（使用教室）", () => {
-  it("初期値はチーム黄・チーム小・チーム花。管理画面で変えられ、参加者の所属に出る", () => {
+  it("初期値は 331・332・334 教室。管理画面で変えられ、参加者の所属に出る", () => {
     const s = sessionWithUsers(["a", "b", "c"]);
     run(s, { type: "flow/setScreen", screen: "game1" }, { type: "game1/assign", userId: "a", room: 1 });
     const g = () => {
@@ -58,19 +58,11 @@ describe("英雄ゲームの部屋の名前（使用教室）", () => {
       if (v.screen !== "game1") throw new Error("game1 のはず");
       return v;
     };
-    expect(g().myRoomName).toBe("チーム小");
+    expect(g().myRoomName).toBe("332教室");
     run(s, { type: "game1/setRoomNames", names: ["A室", " B室 ", "C室"] });
     expect(g().myRoomName).toBe("B室");
     expect(() => run(s, { type: "game1/setRoomNames", names: ["A室", "A室", "C室"] })).toThrow("重複");
-    expect(() => run(s, { type: "game1/setRoomNames", names: ["A室", ""] })).toThrow("3チーム");
+    expect(() => run(s, { type: "game1/setRoomNames", names: ["A室", ""] })).toThrow("3部屋");
     expect(() => s.dispatch(player("a"), { type: "game1/setRoomNames", names: ["x", "y", "z"] })).toThrow("管理者のみ");
-  });
-
-  it("保存データのチーム名が以前の初期値（331・332・334教室）のままなら新しい初期値に、書き換えた名前はそのまま", () => {
-    const st = JSON.parse(JSON.stringify(sessionWithUsers(["a"]).state));
-    st.game1.roomNames = ["331教室", "332教室", "334教室"];
-    expect(normalizeState(st).game1.roomNames).toEqual(["チーム黄", "チーム小", "チーム花"]);
-    st.game1.roomNames = ["赤", "青", "緑"];
-    expect(normalizeState(st).game1.roomNames).toEqual(["赤", "青", "緑"]);
   });
 });

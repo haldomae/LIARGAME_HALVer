@@ -230,7 +230,7 @@ function ParticipantCard({ view }: { view: PlayerView }) {
 /** 今のゲームでの所属（部屋・国） */
 function affiliation(view: PlayerView): { label: string; value: string } | null {
   const g = view.game;
-  if (g.screen === "game1") return g.myRoomName ? { label: "チーム", value: g.myRoomName } : null;
+  if (g.screen === "game1") return g.myRoomName ? { label: "部屋", value: g.myRoomName } : null;
   if (g.screen === "game2") return { label: "所属", value: g.myGroup === null ? "なし" : (g.groups[g.myGroup]?.name ?? "-") };
   return null;
 }

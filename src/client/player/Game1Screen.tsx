@@ -55,7 +55,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
       />
 
       {game.myRoom === null ? (
-        <Notice title="あなたはどのチームにも入っていません" sub="運営の案内をお待ちください" />
+        <Notice title="あなたはどの部屋にも入っていません" sub="運営の案内をお待ちください" />
       ) : (
         <>
           <Game1Action game={game} remaining={remaining} />
@@ -73,7 +73,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
               </span>
             </div>
           )}
-          {game.winnersPerRoom > 0 && <p className="nr-hint">勝ち残りは各チーム {game.winnersPerRoom} 名（累計得票の多い順）</p>}
+          {game.winnersPerRoom > 0 && <p className="nr-hint">勝ち残りは各部屋 {game.winnersPerRoom} 名（累計得票の多い順）</p>}
 
           {game.myResult === "winner" && <Banner tone="win" title="あなたは勝ち残りました" />}
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
@@ -188,7 +188,7 @@ function Game1Action({ game, remaining }: { game: Game1PlayerView; remaining: nu
     if (remaining > 0) {
       return (
         <ActionCard
-          title={`同じチームの人に投票してください（残り ${remaining} 票）`}
+          title={`同じ部屋の人に投票してください（残り ${remaining} 票）`}
           sub={game.used > 0 ? `${game.used} 票は投票済み。残りを追加で投票できます` : `${game.ballots} 票を、勝ち残らせたい人に振り分けます`}
         />
       );
@@ -208,7 +208,7 @@ function RoomRankings({ game, meId }: { game: Game1PlayerView; meId: string }) {
   if (!current) return <Ranking ranking={game.ranking} meId={meId} phase={game.phase} />;
   return (
     <>
-      <div className="nr-room-tabs" role="tablist" aria-label="チーム">
+      <div className="nr-room-tabs" role="tablist" aria-label="教室">
         {rooms.map((r) => (
           <button key={r.no} type="button" role="tab" aria-selected={r.no === current.no} className={`nr-room-tab ${r.no === current.no ? "is-current" : ""}`} onClick={() => setRoom(r.no)}>
             {r.name}

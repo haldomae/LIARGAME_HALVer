@@ -5,7 +5,7 @@ import type { MedalTradeRecord, NoticeView, PublishedRanking, TimerView } from "
 import { DEFAULT_SCORING, type ScoringSettings } from "../../shared/scoring";
 import { DEFAULT_MONEY_FORMAT, type MoneyFormat } from "../../shared/money";
 import { createFinalState, type FinalState } from "./core/final";
-import { GAME1_PREVIOUS_ROOM_NAMES, createGame1State, type Game1State } from "./games/game1";
+import { createGame1State, type Game1State } from "./games/game1";
 import { createGame2State, type Game2State } from "./games/game2";
 import { createGame3State, type Game3State } from "./games/game3";
 
@@ -121,9 +121,7 @@ export function normalizeState(saved: unknown): RootState {
       ...init.game1,
       // 使い切り（自動で均等に配る）は 2026-12-17 に廃止。以前の設定は読み捨て、使わなかった票の扱いは初期値（消滅）にする
       ...withoutKeys(s.game1, ["autoVotes", "requireAllBallots"]),
-      // チームの名前：保存がない、または以前の初期値（331・332・334教室）のままなら、今の初期値（チーム黄・小・花）にする
-      roomNames:
-        !s.game1?.roomNames || GAME1_PREVIOUS_ROOM_NAMES.some((p) => p.join() === s.game1!.roomNames!.join()) ? init.game1.roomNames : s.game1.roomNames,
+      roomNames: s.game1?.roomNames ?? init.game1.roomNames,
       // 発表の操作がなかった頃は、勝者の確定と同時に公開していた。確定済みのデータは発表済みとして扱う
       announced: s.game1?.announced ?? s.game1?.phase === "finished",
       // 取り消し用の記録がない（この機能より前の）発表は取り消せない

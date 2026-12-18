@@ -6,7 +6,7 @@ import { downloadBackup, restoreBackup } from "../lib/backup";
 import { Card, useAdmin } from "./ui";
 
 const RESETS: { command: ResetCommand; label: string; detail: string; danger?: boolean }[] = [
-  { command: { type: "reset/game", game: "game1" }, label: "英雄ゲームをリセット", detail: "チーム・票数・得票・勝者などを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
+  { command: { type: "reset/game", game: "game1" }, label: "英雄ゲームをリセット", detail: "教室・票数・得票・勝者などを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
   { command: { type: "reset/game", game: "game2" }, label: "密輸ゲームをリセット", detail: "国の振り分け・金額・勝利した国などを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
   { command: { type: "reset/game", game: "game3" }, label: "少数決をリセット", detail: "オーナー・質問・投票・結果・勝ち残りなどを初期状態に戻します。敗退・勝ち残りの状態は変わりません。" },
   { command: { type: "reset/logs" }, label: "操作履歴をリセット", detail: "操作履歴をすべて消します。" },
