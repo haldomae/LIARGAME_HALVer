@@ -150,6 +150,7 @@ function Game2Groups() {
   const g = view.game2;
   const nameOf = useNameOf();
   const inactive = new Set(g.inactiveMembers);
+  const users = view.users;
   const [a, b] = g.groups.map((x) => x.members.length);
   const mismatch = a !== b || (g.teamSize > 0 && (a !== g.teamSize || b !== g.teamSize));
   return (
@@ -182,13 +183,18 @@ function Game2Groups() {
               {gr.members.map((m) => (
                 <li key={m.id} className={inactive.has(m.id) ? "is-out" : ""}>
                   <span className="name">{m.name}</span>
-                  {inactive.has(m.id) && <Badge tone="warn">敗退・退室</Badge>}
+                  {inactive.has(m.id) && <Badge tone="warn">{users.find((u) => u.id === m.id)?.left ? "退室" : "敗退"}</Badge>}
+                  {/* 敗退・退室した人は対戦に出ないので、移動・外すのボタンは出さない */}
+                  {!inactive.has(m.id) && (
+                    <>
                   <CommandButton size="sm" command={{ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo }} doneText="">
                     {gr.no === 1 ? "南の国へ →" : "← 北の国へ"}
                   </CommandButton>
                   <ArmCommand size="sm" variant="ghost" confirm={<>{m.name} を{gr.name}から外します</>} confirmLabel="外す" command={{ type: "game2/assign", userId: m.id, group: null }}>
                     外す
                   </ArmCommand>
+                    </>
+                  )}
                 </li>
               ))}
               {gr.members.length === 0 && <li className="muted">まだ誰もいません</li>}

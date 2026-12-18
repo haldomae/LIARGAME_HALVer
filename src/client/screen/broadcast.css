@@ -351,11 +351,11 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-rank-table { position: relative; list-style: none; margin: 0; padding: 0; width: 100%; max-width: calc(var(--u) * 1640); display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(6, auto); column-gap: calc(var(--u) * 64); animation: bc-rise .6s ease-out both; }
 .noir.bc .bc-rank-table li { display: grid; grid-template-columns: calc(var(--u) * 110) 1fr calc(var(--u) * 120) calc(var(--u) * 200); align-items: baseline; gap: calc(var(--u) * 16); padding: calc(var(--u) * 7) calc(var(--u) * 12); border-bottom: 1px solid rgba(185, 160, 106, .25); }
 .noir.bc .bc-rank-table li.is-champion { background: rgba(185, 160, 106, .12); }
-.noir.bc .bc-rank-no { font-family: var(--font-display); font-size: calc(var(--u) * 30); color: var(--gold); text-align: right; }
-.noir.bc .bc-rank-name { font-family: var(--font-mincho); font-weight: 600; font-size: calc(var(--u) * 32); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.noir.bc .bc-rank-medal { font-size: calc(var(--u) * 22); color: var(--ivory-dim); text-align: right; white-space: nowrap; }
-.noir.bc .bc-rank-pt { font-family: var(--font-display); font-size: calc(var(--u) * 32); color: var(--gold-bright); text-align: right; white-space: nowrap; }
-.noir.bc .bc-rank-pt small { font-size: .55em; margin-left: .3em; color: var(--ivory-dim); }
+.noir.bc .bc-rank-table .bc-rank-no { font-family: var(--font-display); font-size: calc(var(--u) * 30); color: var(--gold); text-align: right; }
+.noir.bc .bc-rank-table .bc-rank-name { font-family: var(--font-mincho); font-weight: 600; font-size: calc(var(--u) * 32); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.noir.bc .bc-rank-table .bc-rank-medal { font-size: calc(var(--u) * 22); color: var(--ivory-dim); text-align: right; white-space: nowrap; }
+.noir.bc .bc-rank-table .bc-rank-pt { font-family: var(--font-display); font-size: calc(var(--u) * 32); color: var(--gold-bright); text-align: right; white-space: nowrap; }
+.noir.bc .bc-rank-table .bc-rank-pt small { font-size: .55em; margin-left: .3em; color: var(--ivory-dim); }
 .noir.bc .bc-final.has-champion .bc-champion { flex: none; }
 .noir.bc .bc-final.has-champion .bc-champion-name { font-size: calc(var(--u) * 120); }
 .noir.bc .bc-final.has-champion .bc-champion.is-n2 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n3 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
@@ -375,3 +375,5 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .lotus-stamen { stroke-width: max(.8px, calc(var(--u) * 1.4)); }
 /* 回転させる大きな花紋は、別の層で動かして描き直しを減らす */
 .noir.bc .bc-final-lotus { will-change: transform; }
+/* 待機画面のメダルランキング：順位と名前の間をあける */
+.noir.bc .bc-rank-row .bc-rank-no { margin-right: calc(var(--u) * 18); }
