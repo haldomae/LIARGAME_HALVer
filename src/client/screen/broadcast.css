@@ -360,3 +360,6 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-final.has-champion .bc-champion-name { font-size: calc(var(--u) * 120); }
 .noir.bc .bc-final.has-champion .bc-champion.is-n2 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n3 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
 .noir.bc .bc-final.has-champion .bc-final-next { position: absolute; right: calc(var(--u) * 40); top: 0; margin: 0; font-size: calc(var(--u) * 24); }
+
+/* 待機画面で右側のパネルがないときは1列にして、中央に出す */
+.noir.bc .bc-waiting.is-single { grid-template-columns: minmax(0, 1fr); justify-items: center; }
