@@ -113,8 +113,10 @@ function Broadcast({ view, status, clockOffset }: { view: ScreenView; status: Co
             title: "密輸ゲーム",
             badge: GAME2_LABEL[game.phase],
             live: game.phase === "playing",
-            turn: game.battles.turn,
-            totalTurns: game.battles.totalTurns,
+            // 表記は「第N回戦 / 全M回戦」（全体で何回目の対戦か）
+            turn: game.phase === "setup" ? 0 : game.battles.nextBattle,
+            totalTurns: game.battles.totalBattles,
+            turnLabel: "回戦",
           }}
           body={<BcGame2 game={game} />}
         />
@@ -165,6 +167,8 @@ interface BcHead {
   live?: boolean;
   turn?: number;
   totalTurns?: number;
+  /** 番号の見出し（初期値「ターン」。密輸ゲームは「回戦」） */
+  turnLabel?: string;
 }
 
 /**
@@ -191,7 +195,7 @@ function BcFrame(props: {
         <div className="bc-head-side">
           {!!h.turn && (
             <span className="bc-turn">
-              <span className="bc-turn-label">ターン</span>
+              <span className="bc-turn-label">{h.turnLabel ?? "ターン"}</span>
               <span className="bc-turn-no">{pad2(h.turn)}</span>
               {!!h.totalTurns && <span className="bc-turn-total">/ {pad2(h.totalTurns)}</span>}
             </span>
@@ -561,7 +565,7 @@ function ProgressRing({ ratio }: { ratio: number }) {
 /** 過去の対戦の一覧の1ページの件数 */
 const G2_BATTLE_ROWS = 6;
 
-/** 密輸ゲーム：A・Bグループを左右に。下に対戦の状況と、これまでの対戦（自動でページ送り） */
+/** 密輸ゲーム：南の国・北の国を左右に。下に対戦の状況と、これまでの対戦（自動でページ送り） */
 function BcGame2({ game }: { game: Game2ScreenView }) {
   const b = game.battles;
   const pager = usePager(b.recent.length, G2_BATTLE_ROWS, 12000, String(b.total));
@@ -572,13 +576,12 @@ function BcGame2({ game }: { game: Game2ScreenView }) {
       <Game2Board groups={game.groups} winner={game.winner} lastSmuggle={game.lastSmuggle} />
       <div className="bc-g2-battles">
         <div className="bc-g2-status">
-          <span className="bc-eyebrow">ターン</span>
+          <span className="bc-eyebrow">回戦</span>
           <p>
-            <b>{b.turn}</b>
-            {b.totalTurns > 0 && <> / {b.totalTurns}</>}（第 {b.total} 戦）
+            第 <b>{b.nextBattle}</b> 回戦 / 全 {b.totalBattles} 回戦
           </p>
           <p className="bc-g2-counts">
-            密輸した回数 A <b>{b.counts[0]}</b> ・ B <b>{b.counts[1]}</b>
+            密輸した回数 南 <b>{b.counts[0]}</b> ・ 北 <b>{b.counts[1]}</b>
           </p>
         </div>
         <div className="bc-g2-log">
@@ -592,7 +595,7 @@ function BcGame2({ game }: { game: Game2ScreenView }) {
             <ol key={pager.page}>
               {rows.map((r, i) => (
                 <li key={r.no} className={r.result === "smuggled" ? "is-smuggled" : "is-caught"} style={{ "--i": i } as CSSProperties}>
-                  <span className="bc-g2-no">T{r.turn}・第{r.no}戦</span>
+                  <span className="bc-g2-no">第{r.no}回戦</span>
                   <span className="bc-g2-who">
                     {name(r.attacker)}
                     {r.smugglerName && `（${r.smugglerName}）`}

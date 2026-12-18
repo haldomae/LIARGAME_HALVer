@@ -19,7 +19,7 @@ import type { UserId } from "../../../shared/types";
 import { requireAdmin } from "../actor";
 import { GameError } from "../errors";
 import { shuffle } from "../random";
-import { judgeBattle } from "../../../shared/games/game2";
+import { GAME2_TEAM_NAMES, judgeBattle } from "../../../shared/games/game2";
 import { formatYen } from "../../../shared/money";
 import { activeUserIds, userName, type RootState } from "../state";
 import type { GameModule } from "./types";
@@ -68,7 +68,7 @@ export function createGame2State(): Game2State {
     lastSmuggle: null,
     settings: { ...GAME2_DEFAULT_SETTINGS },
     battles: [],
-    // 全24回戦（A・Bチームがそれぞれ12回密輸する）を基本にする
+    // 全24回戦（北の国・南の国がそれぞれ12回密輸する）を基本にする
     totalTurns: 12,
     teamSize: 24,
     overtime: 0,
@@ -151,7 +151,7 @@ function personStats(state: RootState, id: UserId): Game2PersonStats {
   return st;
 }
 
-const GROUP_NAMES = ["Aグループ", "Bグループ"] as const;
+const GROUP_NAMES = GAME2_TEAM_NAMES;
 
 /** 最終資金（所持金＋密輸額）が多いグループ。同点・対戦前は null */
 function leaderOf(g: Game2State): Game2GroupNo | null {
@@ -162,7 +162,7 @@ function leaderOf(g: Game2State): Game2GroupNo | null {
 const KIND_NAMES = { cash: "所持金", smuggled: "密輸額" } as const;
 
 function assertGroup(group: number): asserts group is Game2GroupNo {
-  if (group !== 0 && group !== 1) throw new GameError("グループは0か1で指定してください");
+  if (group !== 0 && group !== 1) throw new GameError("国は0か1で指定してください");
 }
 
 function assertAmount(n: number): void {
@@ -197,7 +197,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         ids.forEach((id, i) => (g.groups[id] = (i % 2) as Game2GroupNo));
         const [a, b] = [Math.ceil(ids.length / 2), Math.floor(ids.length / 2)];
         const warn = g.teamSize > 0 && (a !== g.teamSize || b !== g.teamSize) ? `（目安の ${g.teamSize} 人ずつと違います）` : "";
-        return `勝ち残りの参加者 ${ids.length} 人を2グループに自動で振り分け（A ${a} 人・B ${b} 人）${warn}`;
+        return `勝ち残りの参加者 ${ids.length} 人を南の国・北の国に自動で振り分け（南 ${a} 人・北 ${b} 人）${warn}`;
       }
       case "game2/setTeamSize":
         if (!Number.isInteger(cmd.count) || cmd.count < 0 || cmd.count > 500) throw new GameError("チームの人数は0〜500で指定してください");
@@ -206,7 +206,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
       case "game2/addOvertime": {
         const [ca, cb] = battleCounts(g);
         if (g.phase !== "playing") throw new GameError("延長戦は進行中に追加できます");
-        if (ca < g.totalTurns || cb < g.totalTurns) throw new GameError(`まだ設定した回数を終えていません（A ${ca} 回・B ${cb} 回 / 各 ${g.totalTurns} 回）`);
+        if (ca < g.totalTurns || cb < g.totalTurns) throw new GameError(`まだ設定した回数を終えていません（南 ${ca} 回・北 ${cb} 回 / 各 ${g.totalTurns} 回）`);
         g.totalTurns += 1;
         g.overtime += 1;
         return `密輸ゲームの延長戦（${g.overtime}回目）を追加（全 ${g.totalTurns * 2} 回戦・各チーム ${g.totalTurns} 回）`;
@@ -215,7 +215,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         if (!draft.users[cmd.userId]) throw new GameError(`ユーザー「${cmd.userId}」は存在しません`);
         if (cmd.group === null) {
           delete g.groups[cmd.userId];
-          return `${userName(draft, cmd.userId)} をグループから外した`;
+          return `${userName(draft, cmd.userId)} を国から外した`;
         }
         assertGroup(cmd.group);
         g.groups[cmd.userId] = cmd.group;
@@ -289,7 +289,7 @@ export const game2: GameModule<Game2Command, Game2PlayerView, Game2ScreenView, G
         ];
         g.battles = [];
         g.lastSmuggle = null;
-        return `両グループの所持金を初期資金（${formatYen(g.settings.initialCash)}）にし、密輸額と対戦の記録を消去`;
+        return `両国の所持金を初期資金（${formatYen(g.settings.initialCash)}）にし、密輸額と対戦の記録を消去`;
       case "game2/recordBattle": {
         const b = cmd.battle;
         if (!b) throw new GameError("対戦の内容を読み取れませんでした");
