@@ -2,6 +2,7 @@
 // 表示するデータはサーバーから届いたものだけ。ここでは見せ方だけを決める
 import { useEffect, useRef, useState } from "react";
 import type { Game2GroupNo, Game2GroupView, Game2SmuggleEvent } from "../../shared/games/game2";
+import { GAME2_TEAM_NAMES, northFirst } from "../../shared/games/game2";
 import { formatYen } from "../../shared/money";
 
 /** 値が変わったら、前の値から新しい値まで数字を動かす */
@@ -68,7 +69,7 @@ function SmuggleBanner({ event }: { event: Game2SmuggleEvent | null }) {
   }, [event?.no]);
   if (!visible) return null;
   // 検査したのは、密輸した側の相手グループ
-  const inspector = visible.group === 0 ? "Bグループ" : "Aグループ";
+  const inspector = GAME2_TEAM_NAMES[visible.group === 0 ? 1 : 0];
   if (visible.kind === "caught") {
     return (
       <div className="g2-banner is-caught" key={visible.no}>
@@ -106,13 +107,14 @@ export function Game2Board(props: {
   myGroup?: Game2GroupNo | null;
 }) {
   const { groups, winner, lastSmuggle, myGroup } = props;
-  const totals = groups.map((g) => g.cash + g.smuggled);
-  const sum = totals.reduce((a, b) => a + b, 0);
+  // 北の国を左に出す
+  const ordered = northFirst(groups);
+  const sum = ordered.reduce((a, g) => a + g.cash + g.smuggled, 0);
   return (
     <div className="g2-board">
       <SmuggleBanner event={lastSmuggle} />
       <div className="g2-groups">
-        {groups.map((g) => (
+        {ordered.map((g) => (
           <div
             key={g.no}
             className={`g2-group g2-group-${g.no} ${winner === g.no ? "win" : ""} ${winner !== null && winner !== g.no ? "lose" : ""} ${myGroup === g.no ? "mine" : ""}`}
@@ -120,7 +122,9 @@ export function Game2Board(props: {
             <div className="g2-name">
               {g.name}
               {winner === g.no && <span className="g2-win">勝利</span>}
-              {myGroup === g.no && <span className="g2-mine">あなたのグループ</span>}
+              {myGroup === g.no && <span className="g2-mine">あなたの国</span>}
+              {/* 相手の国にも同じ高さの空きを取り、両方の国の項目の高さをそろえる */}
+              {myGroup != null && myGroup !== g.no && <span className="g2-mine is-spacer" aria-hidden="true">あなたの国</span>}
             </div>
             <Amount label="所持金" value={g.cash} />
             <Amount label="密輸済み資金" value={g.smuggled} />
@@ -134,9 +138,9 @@ export function Game2Board(props: {
       </div>
       {/* 所持金＋密輸済み資金の合計（最終資金）の比較バー */}
       <div className="g2-bar" title="所持金＋密輸済み資金の合計の比較">
-        {groups.map((g, i) => (
-          <div key={g.no} className={`g2-bar-${g.no}`} style={{ flexGrow: sum > 0 ? totals[i]! : 1 }}>
-            {g.name} {formatYen(totals[i]!)}
+        {ordered.map((g) => (
+          <div key={g.no} className={`g2-bar-${g.no}`} style={{ flexGrow: sum > 0 ? (g.cash + g.smuggled) : 1 }}>
+            {g.name} {formatYen((g.cash + g.smuggled))}
           </div>
         ))}
       </div>

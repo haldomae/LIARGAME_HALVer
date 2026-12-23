@@ -1,4 +1,4 @@
-// イベント設定：メダル・ポイント・金額の表示・案内（休憩・移動）・ルールの文章
+// イベント設定：メダル・ポイント・金額の表示・ルールの文章
 // グレードの倍率・交換ボーナス・シークレットミッションは本番では使わないため出さない（保存データはそのまま）
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
@@ -12,7 +12,6 @@ export function SettingsPage() {
     <div className="page">
       <MedalSettings />
       <MoneySettings />
-      <NoticeSettings />
       <Fold id="settings-rules" title="ルールの文章（参加者の「ルール確認」）">
         <RulesEditor />
       </Fold>
@@ -97,45 +96,6 @@ function MoneySettings() {
       <CommandButton variant="primary" disabled={!changed || (kind === "custom" && !unit)} command={{ type: "display/setMoney", format: sample }}>
         この表示にする
       </CommandButton>
-    </Card>
-  );
-}
-
-function NoticeSettings() {
-  const { view } = useAdmin();
-  const [n, setN] = useState(() => view.notice ?? { kind: "break" as const, title: "", body: "", next: "", startAt: "" });
-  return (
-    <Card title={<>休憩・移動の案内 {view.notice ? <Badge tone="ok">表示中：{view.notice.title}</Badge> : <Badge tone="muted">表示なし</Badge>}</>}>
-      <p className="muted small">参加者の待機画面と中継画面（待機画面）に大きく出します。休憩時間は固定せず、運営が消すまで表示します。</p>
-      <div className="form-grid">
-        <Field label="種類">
-          <select className="select" value={n.kind} onChange={(e) => setN({ ...n, kind: e.target.value as typeof n.kind })}>
-            <option value="waiting">待機</option>
-            <option value="break">休憩</option>
-            <option value="move">移動</option>
-          </select>
-        </Field>
-        <Field label="見出し（必須）">
-          <input className="input" value={n.title} maxLength={40} onChange={(e) => setN({ ...n, title: e.target.value })} placeholder="例：昼食休憩" />
-        </Field>
-        <Field label="次のゲーム">
-          <input className="input" value={n.next} maxLength={40} onChange={(e) => setN({ ...n, next: e.target.value })} placeholder="例：密輸ゲーム" />
-        </Field>
-        <Field label="開始予定">
-          <input className="input" value={n.startAt} maxLength={20} onChange={(e) => setN({ ...n, startAt: e.target.value })} placeholder="例：13:00" />
-        </Field>
-        <Field label="補足" wide>
-          <input className="input" value={n.body} maxLength={200} onChange={(e) => setN({ ...n, body: e.target.value })} placeholder="例：331・332・337教室へ移動してください" />
-        </Field>
-      </div>
-      <div className="row">
-        <CommandButton variant="primary" disabled={!n.title.trim()} command={() => ({ type: "flow/setNotice", notice: n })}>
-          この案内を表示
-        </CommandButton>
-        <CommandButton disabled={!view.notice} command={{ type: "flow/clearNotice" }}>
-          案内を消す
-        </CommandButton>
-      </div>
     </Card>
   );
 }

@@ -205,6 +205,11 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-survivors-title { font-family: var(--font-mincho); font-size: calc(var(--u) * 56); letter-spacing: .4em; color: var(--gold-bright); }
 .noir.bc .bc-survivors ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 20) calc(var(--u) * 56); max-width: calc(var(--u) * 1500); }
 .noir.bc .bc-survivors li { font-family: var(--font-mincho); font-size: calc(var(--u) * 52); letter-spacing: .12em; animation: bc-rise .7s ease-out both; animation-delay: calc(var(--i) * 180ms); }
+/* 少数決の最後の1人：総合1位と同じように、勝者として大きく出す */
+.noir.bc .bc-survivors .bc-champion-label { animation: bc-rise .7s ease-out both; }
+.noir.bc .bc-survivors.is-winner { gap: calc(var(--u) * 12); }
+.noir.bc .bc-survivors.is-winner .bc-survivors-title { font-size: calc(var(--u) * 64); animation: bc-rise .7s ease-out .2s both; }
+.noir.bc .bc-survivors.is-winner .bc-champion-name { margin-top: calc(var(--u) * 16); animation: bc-champion 1.6s ease-out .5s both; }
 
 /* ---------- 最終結果 ---------- */
 .noir.bc .bc-final { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 40); }
@@ -232,7 +237,6 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-timer.is-paused .bc-timer-value { color: var(--ivory-faint); }
 .noir.bc .bc-timer.is-large { flex-direction: column; align-items: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 32); font-size: calc(var(--u) * 26); }
 .noir.bc .bc-timer.is-large .bc-timer-value { font-size: calc(var(--u) * 120); }
-.noir.bc .bc-foot-notice { font-family: var(--font-body); letter-spacing: .1em; color: var(--gold-bright); }
 .noir.bc .bc-foot-live { letter-spacing: .3em; }
 .noir.bc .bc-dots { display: inline-flex; gap: calc(var(--u) * 8); margin-left: auto; }
 .noir.bc .bc-dots span { width: calc(var(--u) * 10); height: calc(var(--u) * 10); border: 1px solid var(--gold-dim); border-radius: 50%; }
@@ -242,12 +246,6 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-waiting { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(var(--u) * 72); align-items: center; }
 .noir.bc .bc-waiting-main { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
 .noir.bc .bc-waiting-room { margin-bottom: calc(var(--u) * 24); padding: calc(var(--u) * 6) calc(var(--u) * 36); border: 1px solid var(--gold); font-family: var(--font-mincho); font-size: calc(var(--u) * 40); letter-spacing: .3em; color: var(--gold-bright); }
-.noir.bc .bc-notice { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 18); text-align: center; }
-.noir.bc .bc-notice-kind { font-size: calc(var(--u) * 26); letter-spacing: .3em; color: var(--gold); }
-.noir.bc .bc-notice-title { font-family: var(--font-mincho); font-weight: 600; font-size: calc(var(--u) * 84); letter-spacing: .14em; line-height: 1.2; color: var(--gold-bright); word-break: auto-phrase; text-wrap: balance; }
-.noir.bc .bc-notice-body { font-size: calc(var(--u) * 34); line-height: 1.5; color: var(--ivory); word-break: auto-phrase; text-wrap: balance; }
-.noir.bc .bc-notice-next { display: flex; gap: calc(var(--u) * 40); font-size: calc(var(--u) * 28); color: var(--ivory-dim); }
-.noir.bc .bc-notice-next b { margin-left: .4em; font-family: var(--font-mincho); font-size: 1.4em; color: var(--ivory); }
 .noir.bc .bc-panel-title { display: flex; align-items: baseline; gap: calc(var(--u) * 20); }
 .noir.bc .bc-panel-title small { font-family: var(--font-body); font-weight: 400; font-size: .55em; letter-spacing: .1em; color: var(--ivory-faint); }
 .noir.bc .bc-rank-row.is-top .bc-rank-val { color: var(--gold-bright); }
@@ -351,12 +349,29 @@ body:has(.noir.bc) { overflow: hidden; }
 .noir.bc .bc-rank-table { position: relative; list-style: none; margin: 0; padding: 0; width: 100%; max-width: calc(var(--u) * 1640); display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(6, auto); column-gap: calc(var(--u) * 64); animation: bc-rise .6s ease-out both; }
 .noir.bc .bc-rank-table li { display: grid; grid-template-columns: calc(var(--u) * 110) 1fr calc(var(--u) * 120) calc(var(--u) * 200); align-items: baseline; gap: calc(var(--u) * 16); padding: calc(var(--u) * 7) calc(var(--u) * 12); border-bottom: 1px solid rgba(185, 160, 106, .25); }
 .noir.bc .bc-rank-table li.is-champion { background: rgba(185, 160, 106, .12); }
-.noir.bc .bc-rank-no { font-family: var(--font-display); font-size: calc(var(--u) * 30); color: var(--gold); text-align: right; }
-.noir.bc .bc-rank-name { font-family: var(--font-mincho); font-weight: 600; font-size: calc(var(--u) * 32); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.noir.bc .bc-rank-medal { font-size: calc(var(--u) * 22); color: var(--ivory-dim); text-align: right; white-space: nowrap; }
-.noir.bc .bc-rank-pt { font-family: var(--font-display); font-size: calc(var(--u) * 32); color: var(--gold-bright); text-align: right; white-space: nowrap; }
-.noir.bc .bc-rank-pt small { font-size: .55em; margin-left: .3em; color: var(--ivory-dim); }
+.noir.bc .bc-rank-table .bc-rank-no { font-family: var(--font-display); font-size: calc(var(--u) * 30); color: var(--gold); text-align: right; }
+.noir.bc .bc-rank-table .bc-rank-name { font-family: var(--font-mincho); font-weight: 600; font-size: calc(var(--u) * 32); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.noir.bc .bc-rank-table .bc-rank-medal { font-size: calc(var(--u) * 22); color: var(--ivory-dim); text-align: right; white-space: nowrap; }
+.noir.bc .bc-rank-table .bc-rank-pt { font-family: var(--font-display); font-size: calc(var(--u) * 32); color: var(--gold-bright); text-align: right; white-space: nowrap; }
+.noir.bc .bc-rank-table .bc-rank-pt small { font-size: .55em; margin-left: .3em; color: var(--ivory-dim); }
 .noir.bc .bc-final.has-champion .bc-champion { flex: none; }
 .noir.bc .bc-final.has-champion .bc-champion-name { font-size: calc(var(--u) * 120); }
 .noir.bc .bc-final.has-champion .bc-champion.is-n2 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n3 .bc-champion-name, .noir.bc .bc-final.has-champion .bc-champion.is-n4 .bc-champion-name { font-size: calc(var(--u) * 64); }
 .noir.bc .bc-final.has-champion .bc-final-next { position: absolute; right: calc(var(--u) * 40); top: 0; margin: 0; font-size: calc(var(--u) * 24); }
+
+/* 待機画面で右側のパネルがないときは1列にして、中央に出す */
+.noir.bc .bc-waiting.is-single { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+
+/* 合計（最終資金）は枠の幅いっぱいに1行で出す */
+.noir.bc .g2-group .g2-total { grid-column: 1 / -1; flex-direction: row; justify-content: center; align-items: baseline; gap: calc(var(--u) * 20); margin-top: calc(var(--u) * 6); }
+.noir.bc .g2-group .g2-total .g2-label { font-size: calc(var(--u) * 22); }
+.noir.bc .g2-group .g2-total-value { font-size: calc(var(--u) * 40); }
+
+/* 花紋の線：会場のモニターでは線を太くして、参考動画のような存在感にする（画面の大きさに合わせる） */
+.noir.bc .lotus-petal { stroke-width: max(1.6px, calc(var(--u) * 3.4)); }
+.noir.bc .lotus-vein { stroke-width: max(.7px, calc(var(--u) * 1.3)); }
+.noir.bc .lotus-stamen { stroke-width: max(.8px, calc(var(--u) * 1.4)); }
+/* 回転させる大きな花紋は、別の層で動かして描き直しを減らす */
+.noir.bc .bc-final-lotus { will-change: transform; }
+/* 待機画面のメダルランキング：順位と名前の間をあける */
+.noir.bc .bc-rank-row .bc-rank-no { margin-right: calc(var(--u) * 18); }

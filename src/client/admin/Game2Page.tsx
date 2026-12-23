@@ -1,7 +1,7 @@
-// 密輸ゲーム：グループ管理と対戦の記録を優先して上に置く。資金・履歴・個人の記録・設定・修正は必要なときに開く
+// 密輸ゲーム：チーム（南の国・北の国）の管理と対戦の記録を優先して上に置く。資金・履歴・個人の記録・設定・修正は必要なときに開く
 import { useState } from "react";
 import type { Command } from "../../shared/commands";
-import { judgeBattle, type Game2AmountKind, type Game2GroupNo } from "../../shared/games/game2";
+import { judgeBattle, northFirst, type Game2AmountKind, type Game2GroupNo } from "../../shared/games/game2";
 import { formatYen, parseYen } from "../../shared/money";
 import { ArmButton, ArmCommand, Badge, Card, ChangeList, CommandButton, Field, Fold, phaseLabel, sendAll, useAdmin, useNameOf } from "./ui";
 
@@ -47,10 +47,10 @@ function Game2Progress() {
       <ArmCommand
         variant="primary"
         size="lg"
-        reason={n[0] === 0 || n[1] === 0 ? "先にA・Bグループに振り分けてください" : null}
+        reason={n[0] === 0 || n[1] === 0 ? "先に南の国・北の国に振り分けてください" : null}
         confirm={
           <>
-            A {n[0]}人・B {n[1]}人で始めます（全{b.totalBattles}回戦）。進行中はメダル取引を受け付けません{n[0] !== n[1] && <b className="danger-text">（人数が違います）</b>}
+            北の国 {n[1]}人・南の国 {n[0]}人で始めます（全{b.totalBattles}回戦）。進行中はメダル取引を受け付けません{n[0] !== n[1] && <b className="danger-text">（人数が違います）</b>}
           </>
         }
         confirmLabel="開始する"
@@ -68,7 +68,7 @@ function Game2Progress() {
           延長戦を追加
         </ArmCommand>
         {!tie &&
-          g.groups.map((gr) => (
+          northFirst(g.groups).map((gr) => (
             <ArmCommand
               key={gr.no}
               variant={g.leader === gr.no ? "primary" : "default"}
@@ -76,7 +76,7 @@ function Game2Progress() {
               reason={!even ? "両チームの対戦回数がそろっていません" : null}
               confirm={
                 <>
-                  {gr.name}の勝利を確定します。相手グループの勝ち残り {g.groups[1 - gr.no]!.members.length} 人は敗退になります
+                  {gr.name}の勝利を確定します。相手の国の勝ち残り {g.groups[1 - gr.no]!.members.length} 人は敗退になります
                 </>
               }
               confirmLabel="勝利を確定"
@@ -113,7 +113,7 @@ function Game2Progress() {
             </tr>
           </thead>
           <tbody>
-            {g.groups.map((gr) => (
+            {northFirst(g.groups).map((gr) => (
               <tr key={gr.no} className={g.leader === gr.no ? "is-lead" : ""}>
                 <td>
                   <b>{gr.name}</b> {g.leader === gr.no && <Badge tone="ok">リード</Badge>}
@@ -144,27 +144,28 @@ function Game2Progress() {
   );
 }
 
-/** A・Bグループのメンバー（移動・外す）。敗退者は通常は出さない */
+/** 南の国・北の国のメンバー（移動・外す）。敗退者は通常は出さない */
 function Game2Groups() {
   const { view } = useAdmin();
   const g = view.game2;
   const nameOf = useNameOf();
   const inactive = new Set(g.inactiveMembers);
+  const users = view.users;
   const [a, b] = g.groups.map((x) => x.members.length);
   const mismatch = a !== b || (g.teamSize > 0 && (a !== g.teamSize || b !== g.teamSize));
   return (
     <Card
       title={
         <>
-          グループ管理
+          チーム管理
           <Badge tone={mismatch ? "warn" : "ok"}>
-            A {a}人 ・ B {b}人{g.teamSize ? `（目安 ${g.teamSize}人ずつ）` : ""}
+            北の国 {b}人 ・ 南の国 {a}人{g.teamSize ? `（目安 ${g.teamSize}人ずつ）` : ""}
           </Badge>
         </>
       }
       actions={
         g.phase === "setup" && (
-          <ArmCommand size="sm" confirm="勝ち残りで在室している人を、A・Bに半分ずつ振り分け直します（今の振り分けは消えます）" confirmLabel="振り分ける" command={{ type: "game2/autoAssign" }}>
+          <ArmCommand size="sm" confirm="勝ち残りで在室している人を、北の国・南の国に半分ずつ振り分け直します（今の振り分けは消えます）" confirmLabel="振り分ける" command={{ type: "game2/autoAssign" }}>
             自動で振り分け
           </ArmCommand>
         )
@@ -172,7 +173,7 @@ function Game2Groups() {
     >
       {mismatch && <p className="note note-warn">チームの人数がそろっていません。名前の横の「→」で移動して調整してください。</p>}
       <div className="grid2">
-        {g.groups.map((gr) => (
+        {northFirst(g.groups).map((gr) => (
           <div key={gr.no} className="group-col">
             <div className="group-col-head">
               <b>{gr.name}</b>
@@ -182,13 +183,18 @@ function Game2Groups() {
               {gr.members.map((m) => (
                 <li key={m.id} className={inactive.has(m.id) ? "is-out" : ""}>
                   <span className="name">{m.name}</span>
-                  {inactive.has(m.id) && <Badge tone="warn">敗退・退室</Badge>}
+                  {inactive.has(m.id) && <Badge tone="warn">{users.find((u) => u.id === m.id)?.left ? "退室" : "敗退"}</Badge>}
+                  {/* 敗退・退室した人は対戦に出ないので、移動・外すのボタンは出さない */}
+                  {!inactive.has(m.id) && (
+                    <>
                   <CommandButton size="sm" command={{ type: "game2/assign", userId: m.id, group: (1 - gr.no) as Game2GroupNo }} doneText="">
-                    {gr.no === 0 ? "Bへ →" : "← Aへ"}
+                    {gr.no === 1 ? "南の国へ →" : "← 北の国へ"}
                   </CommandButton>
                   <ArmCommand size="sm" variant="ghost" confirm={<>{m.name} を{gr.name}から外します</>} confirmLabel="外す" command={{ type: "game2/assign", userId: m.id, group: null }}>
                     外す
                   </ArmCommand>
+                    </>
+                  )}
                 </li>
               ))}
               {gr.members.length === 0 && <li className="muted">まだ誰もいません</li>}
@@ -203,11 +209,11 @@ function Game2Groups() {
             {g.unassigned.map((id) => (
               <li key={id}>
                 <span>{nameOf(id)}</span>
-                <CommandButton size="sm" command={{ type: "game2/assign", userId: id, group: 0 }} doneText="">
-                  Aへ
-                </CommandButton>
                 <CommandButton size="sm" command={{ type: "game2/assign", userId: id, group: 1 }} doneText="">
-                  Bへ
+                  北の国へ
+                </CommandButton>
+                <CommandButton size="sm" command={{ type: "game2/assign", userId: id, group: 0 }} doneText="">
+                  南の国へ
                 </CommandButton>
               </li>
             ))}
@@ -225,8 +231,8 @@ function BattleForm() {
   const { view, send } = useAdmin();
   const g = view.game2;
   const b = g.battles;
-  // 次に密輸するのは回数の少ないチーム（同じならA）
-  const nextAttacker: Game2GroupNo = b.counts[1] < b.counts[0] ? 1 : 0;
+  // 次に密輸するのは回数の少ない国（同じなら北の国。運営が選び直せる）
+  const nextAttacker: Game2GroupNo = b.counts[0] < b.counts[1] ? 0 : 1;
   const [attacker, setAttacker] = useState<Game2GroupNo>(nextAttacker);
   const [f, setF] = useState(emptyBattle);
   const att = attacker;
@@ -272,7 +278,7 @@ function BattleForm() {
       <div className="form-grid">
         <Field label="密輸する側">
           <div className="seg">
-            {g.groups.map((gr) => (
+            {northFirst(g.groups).map((gr) => (
               <button key={gr.no} type="button" className={`seg-item ${attacker === gr.no ? "is-selected" : ""}`} onClick={() => (setAttacker(gr.no), setF({ ...f, smuggler: "", inspector: "" }))}>
                 {gr.name}（{b.counts[gr.no]}回目まで済）
               </button>
@@ -440,7 +446,7 @@ function PeopleStats() {
         <thead>
           <tr>
             <th>名前</th>
-            <th>グループ</th>
+            <th>国</th>
             <th className="num">密輸役（成功 / 回数）</th>
             <th className="num">密輸した額</th>
             <th className="num">没収された額</th>
@@ -515,7 +521,7 @@ function Game2Settings() {
     <div className="settings">
       {started && <p className="note note-warn">開始後の変更です。変更は次の回戦から適用し、記録済みの対戦は再計算しません。</p>}
       <div className="form-grid">
-        <Field label="回戦数（全体）" hint="基本 全24回戦（A・B各12回）。偶数">
+        <Field label="回戦数（全体）" hint="基本 全24回戦（南北それぞれ12回）。偶数">
           <input className="input input-num" inputMode="numeric" value={f.battles} onChange={(e) => setF({ ...f, battles: e.target.value })} />
         </Field>
         <Field label="1チームの人数（目安）" hint="基本 24人（0 は半分ずつ）">
@@ -570,7 +576,7 @@ function Game2Fix() {
       <div className="row">
         <span>金額を直接修正：</span>
         <select className="select select-sm" value={group} onChange={(e) => setGroup(Number(e.target.value) as Game2GroupNo)}>
-          {g.groups.map((gr) => (
+          {northFirst(g.groups).map((gr) => (
             <option key={gr.no} value={gr.no}>
               {gr.name}
             </option>

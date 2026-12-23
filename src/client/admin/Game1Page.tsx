@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GAME1_DEFAULT_BALLOTS, type Game1AdminRoom, type Game1RoomNo, type Game1TieMode, type Game1TransferScope, type Game1UnusedMode } from "../../shared/games/game1";
 import type { Command } from "../../shared/commands";
-import { ArmButton, ArmCommand, Badge, Card, ChangeList, CommandButton, Field, Fold, Stat, UserPicker, phaseLabel, sendAll, useAdmin, useNameOf } from "./ui";
+import { ActionButton, ArmButton, ArmCommand, Badge, Card, ChangeList, CommandButton, Field, Fold, Stat, UserPicker, phaseLabel, sendAll, useAdmin, useNameOf } from "./ui";
 
 export function Game1Page() {
   const { view } = useAdmin();
@@ -417,24 +417,52 @@ function Game1Assign() {
       </div>
       {g.unassigned.length > 0 ? (
         <div className="unassigned">
-          <b>どの教室にも入っていない勝ち残り（{g.unassigned.length} 人）</b>
-          <ul className="assign-list">
-            {g.unassigned.map((id) => (
-              <li key={id}>
-                <span>{nameOf(id)}</span>
-                {g.rooms.map((r) => (
-                  <CommandButton key={r.no} size="sm" command={{ type: "game1/assign", userId: id, room: r.no }} doneText="">
-                    {r.name}へ
-                  </CommandButton>
-                ))}
-              </li>
-            ))}
-          </ul>
+          {/* 多いときは、まず自動の振り分けを促し、1人ずつの一覧は必要なときだけ開く */}
+          {g.unassigned.length > 10 && g.phase === "setup" && (
+            <p className="note note-warn">
+              どの教室にも入っていない勝ち残りが {g.unassigned.length} 人います。まず上の「3教室に自動で振り分け」を使い、その後で必要な人だけ移動してください。
+            </p>
+          )}
+          <details className="unassigned-list" open={g.unassigned.length <= 10}>
+            <summary>
+              <b>どの教室にも入っていない勝ち残り（{g.unassigned.length} 人）</b>
+              {g.unassigned.length > 10 && <span className="muted small">　1人ずつ振り分ける場合は開く</span>}
+            </summary>
+            <ul className="assign-grid">
+              {g.unassigned.map((id) => (
+                <UnassignedRow key={id} id={id} name={nameOf(id)} />
+              ))}
+            </ul>
+          </details>
         </div>
       ) : (
         <p className="muted">未所属の勝ち残りはいません。教室の移動は、詳細の表から行えます。</p>
       )}
     </div>
+  );
+}
+
+/** 未所属の1人を、教室を選んで振り分ける（ボタンを3つ並べず、選択欄1つにして一覧を短くする） */
+function UnassignedRow({ id, name }: { id: string; name: string }) {
+  const { view, send } = useAdmin();
+  const [room, setRoom] = useState("");
+  return (
+    <li>
+      <span className="assign-name" title={name}>
+        {name}
+      </span>
+      <select className="select select-sm" value={room} onChange={(e) => setRoom(e.target.value)} aria-label={`${name}の教室`}>
+        <option value="">教室を選ぶ</option>
+        {view.game1.rooms.map((r) => (
+          <option key={r.no} value={r.no}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+      <ActionButton size="sm" disabled={room === ""} run={() => send({ type: "game1/assign", userId: id, room: Number(room) as Game1RoomNo }, { quiet: true })} doneText="">
+        入れる
+      </ActionButton>
+    </li>
   );
 }
 

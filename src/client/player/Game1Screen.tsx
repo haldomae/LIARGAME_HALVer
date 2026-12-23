@@ -75,7 +75,7 @@ export function Game1Screen({ game, me, send }: { game: Game1PlayerView; me: Use
           )}
           {game.winnersPerRoom > 0 && <p className="nr-hint">勝ち残りは各部屋 {game.winnersPerRoom} 名（累計得票の多い順）</p>}
 
-          {game.myResult === "winner" && <Banner tone="win" title="あなたは勝ち残りました" />}
+          {game.myResult === "winner" && <Banner tone="win" title="あなたは勝ちました" />}
           {game.myResult === "loser" && <Banner tone="lose" title="敗退しました" sub="あなたのメダルは無効になりました" />}
 
           {game.phase === "setup" && <Notice title="まもなく投票が始まります" />}
@@ -195,30 +195,14 @@ function Game1Action({ game, remaining }: { game: Game1PlayerView; remaining: nu
     }
     return <ActionCard tone="done" title={`${game.ballots} 票すべて投票しました`} sub="締切までお待ちください" />;
   }
-  if (game.phase === "setup") return <ActionCard tone="wait" title="まもなく投票が始まります" />;
   if (game.phase === "result") return <ActionCard tone="wait" title="このターンの投票は締め切りました" sub="次のターンをお待ちください" />;
   return null;
 }
 
-/** 3教室の公開済みランキング（自分の教室を最初に開く）。締め切った回戦までの結果だけが届く */
+/** 自分の部屋の公開済みランキング（部屋の切り替えは出さない）。締め切った回戦までの結果だけが届く */
 function RoomRankings({ game, meId }: { game: Game1PlayerView; meId: string }) {
-  const [room, setRoom] = useState<number>(game.myRoom ?? 0);
-  const rooms = game.rooms.length ? game.rooms : [];
-  const current = rooms.find((r) => r.no === room) ?? rooms[0];
-  if (!current) return <Ranking ranking={game.ranking} meId={meId} phase={game.phase} />;
-  return (
-    <>
-      <div className="nr-room-tabs" role="tablist" aria-label="教室">
-        {rooms.map((r) => (
-          <button key={r.no} type="button" role="tab" aria-selected={r.no === current.no} className={`nr-room-tab ${r.no === current.no ? "is-current" : ""}`} onClick={() => setRoom(r.no)}>
-            {r.name}
-            {r.no === game.myRoom && <small>あなた</small>}
-          </button>
-        ))}
-      </div>
-      <Ranking ranking={current.ranking} meId={meId} phase={game.phase} />
-    </>
-  );
+  const current = game.rooms.find((r) => r.no === game.myRoom);
+  return <Ranking ranking={current ? current.ranking : game.ranking} meId={meId} phase={game.phase} />;
 }
 
 function Ranking({ ranking, meId, phase }: { ranking: Game1RankEntry[]; meId: string; phase: Game1Phase }) {

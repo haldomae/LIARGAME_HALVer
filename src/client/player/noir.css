@@ -211,6 +211,8 @@ body:has(.noir) { background: #050a18; }
   transform: rotate(3deg);
 }
 .noir .nr-verdict { text-align: center; font-family: var(--font-mincho); font-size: 20px; letter-spacing: .14em; padding: var(--space-2) 0; }
+/* 無効の理由は長いので、1行に収まるよう画面幅に合わせて小さくする */
+.noir .nr-verdict.is-void { font-size: clamp(12px, 3.9vw, 18px); letter-spacing: .04em; white-space: nowrap; }
 .noir .nr-banner { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: var(--space-4); padding: var(--space-4); border: var(--rule); text-align: center; }
 .noir .nr-banner-sub { font-size: 12.5px; color: var(--ivory-dim); letter-spacing: .06em; }
 .noir .nr-banner-ja { font-family: var(--font-mincho); font-size: 18px; letter-spacing: .12em; }
@@ -354,24 +356,6 @@ body:has(.noir) { background: #050a18; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .noir .nr-noise-scan { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 3px); }
-.noir .nr-noise-glitch {
-  position: absolute; left: -5%; right: -5%;
-  background:
-    repeating-linear-gradient(180deg, rgba(200, 215, 255, .09) 0 1px, transparent 1px 2px),
-    linear-gradient(90deg, transparent, rgba(160, 185, 255, .08) 30%, rgba(160, 185, 255, .05) 70%, transparent);
-  animation-name: nr-glitch;
-  animation-timing-function: steps(4, end);
-  animation-fill-mode: forwards;
-  will-change: transform, opacity;
-}
-
-@keyframes nr-glitch {
-  0% { transform: translateX(0); opacity: 0; }
-  20% { transform: translateX(-3%); opacity: 1; }
-  45% { transform: translateX(2%); opacity: .7; }
-  70% { transform: translateX(-1%); opacity: .9; }
-  100% { transform: translateX(0); opacity: 0; }
-}
 @keyframes nr-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @keyframes nr-fade { from { opacity: 0; } }
 @keyframes nr-pop { from { opacity: 0; transform: scale(.97); } }
@@ -381,7 +365,6 @@ body:has(.noir) { background: #050a18; }
 /* 端末で「視差効果を減らす」が有効なとき：動きを止める（静的なグレインと走査線だけ残す） */
 @media (prefers-reduced-motion: reduce) {
   .noir *, .noir *::before, .noir *::after { animation: none !important; transition: none !important; }
-  .noir .nr-noise-glitch { display: none; }
 }
 
 /* ---------- 英雄ゲーム：投票 ---------- */
@@ -475,6 +458,7 @@ html:has(.noir .nr-ballot-dock) { scroll-padding-bottom: 170px; }
 .noir .g2-group.mine { box-shadow: inset 0 0 0 1px var(--gold-dim); }
 .noir .g2-group.win.mine { box-shadow: inset 0 0 0 1px var(--gold); }
 .noir .g2-name { font-family: var(--font-mincho); font-size: 16px; font-weight: 600; letter-spacing: .1em; margin-bottom: var(--space-2); }
+.noir .g2-mine.is-spacer { visibility: hidden; }
 .noir .g2-mine { display: block; width: fit-content; margin: 4px auto 0; padding: 0 8px; border: 1px solid var(--gold-dim); border-radius: 0; background: none; color: var(--gold-bright); font-size: 10.5px; font-weight: 400; }
 .noir .g2-win { display: block; color: var(--gold-bright); font-size: 12px; letter-spacing: .2em; }
 .noir .g2-amount { position: relative; margin: var(--space-3) 0; }
@@ -649,6 +633,8 @@ body:has(.noir.is-out) { background: #0b0b0c; }
 .noir .nr-out-flash {
   position: fixed; inset: 0; z-index: 50; pointer-events: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2);
+  /* 下の固定メニューの分を除いた範囲で上下中央にする */
+  padding-bottom: var(--dock-h, 0px);
   background: rgba(0, 0, 0, .82);
   animation: nr-out-flash 2.6s ease both;
 }
@@ -660,7 +646,32 @@ body:has(.noir.is-out) { background: #0b0b0c; }
 }
 
 /* 英雄ゲーム：3教室のランキングの切り替え（2026-12-17） */
-.noir .nr-room-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
-.noir .nr-room-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: var(--space-2); border: var(--rule-faint); background: transparent; color: var(--ivory-dim); font: inherit; font-size: 14px; letter-spacing: .06em; cursor: pointer; }
-.noir .nr-room-tab small { font-size: 10px; color: var(--gold); }
-.noir .nr-room-tab.is-current { border-color: var(--gold); color: var(--ivory); background: rgba(185, 160, 106, .08); }
+
+/* 合計（最終資金）：見出しと金額を別の行にして、金額の途中で折り返さない */
+.noir .g2-total { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: var(--space-2); }
+.noir .g2-total .g2-label { font-size: 11px; }
+.noir .g2-total-value { white-space: nowrap; font-family: var(--font-display); font-size: 20px; color: var(--gold-bright); }
+
+/* ---------- ロゴの1文字ずつの回転・花紋の細部（2026-12-18） ----------
+ * 回転は transform だけ（GPU で合成）。12秒ごとに H → G → T の順に1回ずつ回る
+ */
+.noir .nr-emblem-title { perspective: 900px; }
+.noir .nr-flip { display: inline-block; transform-origin: 50% 55%; animation: nr-letter-flip 12s cubic-bezier(.45, .05, .3, 1) infinite; animation-delay: calc(3s + var(--i) * 1.5s); will-change: transform; }
+@keyframes nr-letter-flip {
+  0% { transform: rotateY(0); }
+  10% { transform: rotateY(360deg); }
+  100% { transform: rotateY(360deg); }
+}
+.noir .lotus-petal { stroke-width: 1.6; }
+.noir .lotus-vein { stroke-width: .7; opacity: .55; }
+.noir .lotus-stamen { stroke-width: .8; opacity: .85; }
+.noir .nr-emblem-lotus { opacity: .62; }
+
+/* 定期的な横ノイズ（数本の白い筋と、画面全体のわずかな暗転） */
+.noir .nr-noise-burst { position: absolute; inset: 0; animation: nr-burst-dim var(--ms, 420ms) steps(6, end) forwards; background: rgba(0, 0, 10, .12); will-change: opacity; }
+.noir .nr-noise-streak { position: absolute; height: 2px; background: linear-gradient(90deg, transparent, rgba(235, 240, 255, .55) 12%, rgba(255, 255, 255, .7) 50%, rgba(235, 240, 255, .45) 88%, transparent); animation: nr-streak var(--ms, 420ms) steps(4, end) forwards; will-change: transform, opacity; }
+@keyframes nr-burst-dim { 0% { opacity: 0; } 25% { opacity: 1; } 60% { opacity: .6; } 100% { opacity: 0; } }
+@keyframes nr-streak { 0% { opacity: 0; transform: translateX(-4%); } 30% { opacity: 1; transform: translateX(3%); } 70% { opacity: .7; transform: translateX(-2%); } 100% { opacity: 0; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .noir .nr-noise-burst { display: none; }
+}

@@ -3,4 +3,6 @@ dist/
 .wrangler/
 .dev.vars
 *.log
+# 管理画面で保存したバックアップ（参加者の名前・ログイン ID を含む）
+hgt-backup-*.json
 .DS_Store
