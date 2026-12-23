@@ -3,13 +3,20 @@
 イベント用のスマホ向けWebゲーム（LIAR GAME）。2名で Claude Code を使って開発する。
 要件は `docs/requirements.md`、設計は `docs/architecture.md` を必ず参照すること。
 
+## 現在の状態（2026-12 イベント終了・停止中）
+
+- イベントは終了し、公開サーバーは停止する方針。**利用者の指示なしにデプロイしない**
+- 復旧（再公開）・停止の手順は `docs/restore.md`。復旧を頼まれたら、まずこれを読む
+- マスターデータは `restore/master-data.json`。管理画面の「ファイルから復元」で読み込む
+- リポジトリは公開。参加者の名前・ログイン ID を含むバックアップ（`hgt-backup-*.json`）は絶対にコミットしない
+
 ## コマンド
 
 - `npm run dev` … ローカル実行（http://localhost:5173 。`/admin` が管理画面、`/screen` が投影用。管理キーは `.dev.vars` の ADMIN_KEY。初回は `.dev.vars.example` をコピー）
 - `npm test` … エンジンのテスト
 - `npm run typecheck` … 型チェック
 - `npm run loadtest -- http://localhost:5173 100 admin` … 100人同時接続のテスト（dev 起動中に別ターミナルで）
-- `npm run deploy` … 手元から直接デプロイ（通常は master へのマージで自動デプロイされるので使わない）
+- `npm run deploy` … 手元から直接デプロイ（使わない。デプロイは GitHub Actions の手動実行で行う）
 - `npm run cf-typegen` … `wrangler.jsonc` を変えたら実行（`worker-configuration.d.ts` を再生成）
 
 作業の最後に必ず `npm run typecheck` と `npm test` を通すこと。
@@ -40,7 +47,7 @@
 
 `.claude/settings.json` で、よく使うコマンド（npm・git・gh の参照系）は確認なしで実行できるようにしてある。
 PR のマージは毎回確認を求め、master への直接プッシュ・強制プッシュ・手元からのデプロイは禁止している
-（本番への反映は master へのマージ後に GitHub Actions が行う）。
+（本番への反映は GitHub Actions の手動実行で行う）。
 
 ## Git の運用
 
@@ -48,5 +55,5 @@ PR のマージは毎回確認を求め、master への直接プッシュ・強�
 - 1つの PR は1つの機能に絞る。PR の説明に「何を・なぜ・どう確認したか」を書く
 - PR を作ったら CI（型チェック・テスト・ビルド）の結果を `gh pr checks` で確認し、失敗していれば直す
 - マージの指示を受けたら `gh pr merge <番号> --squash --delete-branch` でマージする
-- **master に取り込まれると Cloudflare へ自動デプロイされる。** マージ後は `gh run watch` でデプロイの成否を確認し、結果を報告する
+- **自動デプロイは停止中。** master に取り込んでもデプロイされない。再公開は `docs/restore.md` の手順で行い、`gh run watch` で成否を確認して報告する
 - 担当ゲームを分けて作業する（例：ゲーム1 と ゲーム3）。共通ファイルの変更は小さく、早めにマージする
