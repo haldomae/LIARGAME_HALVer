@@ -2,6 +2,8 @@
 
 イベント用のスマホ向けWebゲーム。Cloudflare Workers + Durable Objects + React。
 
+> **イベントは終了し、公開サーバーは停止しています。** もう一度公開する手順は [docs/restore.md](docs/restore.md) を参照。
+
 - 要件：[docs/requirements.md](docs/requirements.md)
 - 設計：[docs/architecture.md](docs/architecture.md)
 - Claude Code 向けのルール：[CLAUDE.md](CLAUDE.md)
@@ -41,7 +43,7 @@ npm run loadtest -- http://localhost:5173 100 admin
 
 ## デプロイ（Cloudflare）
 
-**master に取り込まれると、GitHub Actions が自動でデプロイします**（`.github/workflows/deploy.yml`）。
+**自動デプロイは停止中です。** デプロイは GitHub Actions の［Deploy］を手動で実行します（`.github/workflows/deploy.yml`）。復旧の手順は [docs/restore.md](docs/restore.md) を参照。
 Pull Request を作ると、型チェック・テスト・ビルドが自動で走ります（`.github/workflows/ci.yml`）。
 
 ### 初回だけ必要な設定
@@ -56,7 +58,7 @@ Pull Request を作ると、型チェック・テスト・ビルドが自動で�
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウントID（ダッシュボードの右側などに表示） |
 | `ADMIN_KEY` | 本番の管理画面に入るためのキー（`admin` 以外にする） |
 
-登録前に master へ取り込んだ場合、デプロイは警告を出してスキップされます。
+登録していない場合、デプロイは警告を出してスキップされます。
 登録後に GitHub の［Actions］→［Deploy］→［Run workflow］（または `gh workflow run deploy.yml`）で手動実行できます。
 
 デプロイ先の URL は `https://liargame-halver.<サブドメイン>.workers.dev` です。
